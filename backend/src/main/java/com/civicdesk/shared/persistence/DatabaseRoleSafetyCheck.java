@@ -3,8 +3,7 @@ package com.civicdesk.shared.persistence;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import org.springframework.boot.ApplicationArguments;
-import org.springframework.boot.ApplicationRunner;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -19,9 +18,12 @@ import org.springframework.stereotype.Component;
  *
  * <p>Migrations run through a separate owner account ({@code spring.flyway.user}); only that
  * account may own tables.
+ *
+ * <p>The check runs once all beans exist but before the web server starts listening, so an
+ * unsafe configuration never serves a single request.
  */
 @Component
-class DatabaseRoleSafetyCheck implements ApplicationRunner {
+class DatabaseRoleSafetyCheck implements SmartInitializingSingleton {
 
 	private static final Logger log = LoggerFactory.getLogger(DatabaseRoleSafetyCheck.class);
 
@@ -32,7 +34,7 @@ class DatabaseRoleSafetyCheck implements ApplicationRunner {
 	}
 
 	@Override
-	public void run(ApplicationArguments args) {
+	public void afterSingletonsInstantiated() {
 		RoleFacts facts = this.jdbcTemplate.queryForObject("""
 				SELECT current_user AS role_name,
 				       r.rolsuper,

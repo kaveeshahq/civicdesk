@@ -36,7 +36,6 @@ Every error is an RFC 9457 problem document (`application/problem+json`):
   "title": "Conflict",
   "status": 409,
   "detail": "An institution with code 'BOR' already exists.",
-  "instance": "/api/v1/platform/institutions",
   "code": "institution.code-already-exists",
   "requestId": "0193a5c2-7d1e-7c3a-9f4b-2a6d8e1f0b3c"
 }

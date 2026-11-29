@@ -8,8 +8,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,7 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest(properties = { "springdoc.api-docs.enabled=true" })
 @AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
+@ContextConfiguration(initializers = PostgresTestDatabase.class)
 class ApplicationSmokeIT {
 
 	@Autowired
@@ -77,6 +77,7 @@ class ApplicationSmokeIT {
 	@Test
 	void applicationRoleCannotChangeTheSchema() {
 		assertThatThrownBy(() -> this.jdbcTemplate.execute("CREATE TABLE should_not_be_allowed (id int)"))
+			.rootCause()
 			.hasMessageContaining("permission denied");
 	}
 
