@@ -15,6 +15,9 @@ Rules every endpoint follows. They exist so that clients can rely on one shape e
 ## Requests and responses
 
 - JSON, camelCase property names.
+- Every `POST`, `PUT`, `PATCH` or `DELETE` must send `Content-Type: application/json`, even
+  when it has no body. Anything else is answered `415`. This blocks forged cross-site form
+  posts.
 - Timestamps are ISO-8601 in UTC (`2026-11-28T12:30:00Z`).
 - A single resource is returned as-is, with no wrapper object.
 - Creating a resource returns `201` with a `Location` header.
@@ -58,11 +61,36 @@ Every error is an RFC 9457 problem document (`application/problem+json`):
 
 ## Security
 
+- Sign-in is HTTP Basic with email and password, checked on every request. This is a Phase 2
+  stopgap for Platform Administrators calling the API directly; Phase 3 replaces it with a
+  session cookie and CSRF protection. A `401` never carries a `WWW-Authenticate` header, so
+  browsers do not show their own password prompt.
 - Default-deny: an endpoint is unreachable until it is explicitly opened in `SecurityConfig`.
 - Authorization is checked on the server for every request. Hiding something in a client is
   not access control.
 - A request for another institution's resource is answered `404`, not `403`, so that the
   existence of the resource is not revealed.
+
+## Institution endpoints (Platform Administrators)
+
+All under `/api/v1/platform/institutions`. Full details are in the Swagger page.
+
+| Method and path | Purpose |
+|---|---|
+| `POST /` | Create an institution. It starts as `PENDING`. |
+| `GET /?status=&q=&page=&size=&sort=` | List, filtered by status and by text in the name or code. Sortable by `code`, `name`, `status`, `createdAt`, `updatedAt`. |
+| `GET /{id}` | Get one institution. |
+| `PUT /{id}` | Replace its details. Needs `version`. The code can change only while `PENDING`. |
+| `POST /{id}/activate` | `PENDING` → `ACTIVE`. |
+| `POST /{id}/suspend` | `ACTIVE` → `SUSPENDED`. Body: `{"reason": "..."}`. |
+| `POST /{id}/reinstate` | `SUSPENDED` → `ACTIVE`. |
+| `POST /{id}/deactivate` | Any status → `DEACTIVATED`, permanently. Body: `{"reason": "..."}`. |
+| `GET /{id}/status-history` | Every status change, oldest first, with who and why. |
+
+Error codes specific to institutions: `institution.not-found`,
+`institution.code-already-exists`, `institution.code-locked`,
+`institution.invalid-status-transition`, `institution.stale-version`,
+`institution.deactivated`.
 
 ## Request tracing
 

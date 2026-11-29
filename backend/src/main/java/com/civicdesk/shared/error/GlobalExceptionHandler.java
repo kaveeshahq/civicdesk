@@ -8,6 +8,7 @@ import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -61,6 +62,13 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		body.setProperty(CODE, "validation.failed");
 		body.setProperty(ERRORS, errors);
 		return handleExceptionInternal(ex, body, new HttpHeaders(), HttpStatus.BAD_REQUEST, request);
+	}
+
+	/** Two people saved the same record at the same moment; the second one is told to retry. */
+	@ExceptionHandler(OptimisticLockingFailureException.class)
+	ResponseEntity<Object> handleConcurrentChange(OptimisticLockingFailureException ex, WebRequest request) {
+		return problem(ex, HttpStatus.CONFLICT, "resource.stale-version",
+				"The record was changed by someone else at the same time. Reload it and try again.", request);
 	}
 
 	@ExceptionHandler(AuthenticationException.class)

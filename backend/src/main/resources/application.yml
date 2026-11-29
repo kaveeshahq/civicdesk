@@ -26,10 +26,28 @@ spring:
     hibernate:
       # Flyway owns the schema. Hibernate only checks that the entities match it.
       ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
 
   mvc:
     problemdetails:
       enabled: true
+
+  data:
+    web:
+      pageable:
+        default-page-size: 20
+        max-page-size: 100
+
+civicdesk:
+  bootstrap:
+    # Used once, to create the first Platform Administrator on an empty system. Leave unset
+    # afterwards. See PlatformAdminBootstrap.
+    platform-admin:
+      email: ${CIVICDESK_BOOTSTRAP_PLATFORM_ADMIN_EMAIL:}
+      password: ${CIVICDESK_BOOTSTRAP_PLATFORM_ADMIN_PASSWORD:}
 
 management:
   endpoints:

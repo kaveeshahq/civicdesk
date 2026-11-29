@@ -23,8 +23,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * Proves the security policy is default-deny: a path that nobody has deliberately opened is
  * closed, whether or not the caller is signed in.
+ *
+ * <p>Naming this class as the only "controller" loads no real controllers at all, which is
+ * what a test about unopened paths needs.
  */
-@WebMvcTest
+@WebMvcTest(controllers = SecurityConfigTest.class)
 @Import(SecurityConfig.class)
 class SecurityConfigTest {
 
@@ -32,7 +35,7 @@ class SecurityConfigTest {
 	private MockMvc mockMvc;
 
 	@ParameterizedTest
-	@ValueSource(strings = { "/", "/api/v1/platform/institutions", "/api/v1/anything", "/actuator/env", "/error" })
+	@ValueSource(strings = { "/", "/api/v1/platform/anything", "/api/v1/anything", "/actuator/env", "/error" })
 	void anonymousCallerIsRejectedEverywhereThatIsNotExplicitlyOpen(String path) throws Exception {
 		this.mockMvc.perform(get(path))
 			.andExpect(status().isUnauthorized())
@@ -54,6 +57,23 @@ class SecurityConfigTest {
 		this.mockMvc.perform(get("/api/v1/anything"))
 			.andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE))
 			.andExpect(header().doesNotExist(HttpHeaders.WWW_AUTHENTICATE));
+	}
+
+	@Test
+	@WithMockUser
+	void signedInCallerWithoutThePlatformPermissionIsForbiddenOnPlatformPaths() throws Exception {
+		this.mockMvc.perform(get("/api/v1/platform/anything"))
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.code").value("auth.forbidden"));
+	}
+
+	/** Being a Platform Administrator opens the platform paths only, nothing else. */
+	@Test
+	@WithMockUser(authorities = Authorities.PLATFORM_INSTITUTION_MANAGE)
+	void platformAdministratorIsStillForbiddenOutsidePlatformPaths() throws Exception {
+		this.mockMvc.perform(get("/api/v1/institutions/0193a5c2-7d1e-7c3a-9f4b-2a6d8e1f0b3c/cases"))
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.code").value("auth.forbidden"));
 	}
 
 	@Test

@@ -21,7 +21,9 @@ import org.springframework.context.ConfigurableApplicationContext;
  *
  * <p>Use it on an integration test with
  * {@code @ContextConfiguration(initializers = PostgresTestDatabase.class)}. One container is
- * started for the whole test run and removed when the JVM exits.
+ * started for the whole test run and removed when the JVM exits. Because every test shares
+ * that one database and the application role cannot delete rows, tests create their own
+ * uniquely named data instead of assuming an empty table.
  *
  * <p>The connection settings are supplied under the same names the real environment uses
  * ({@code CIVICDESK_DB_URL} and so on), so the tests also exercise {@code application.yml}.
@@ -31,6 +33,11 @@ import org.springframework.context.ConfigurableApplicationContext;
 public class PostgresTestDatabase implements ApplicationContextInitializer<ConfigurableApplicationContext> {
 
 	public static final String POSTGRES_IMAGE = "postgres:18.7";
+
+	/** The Platform Administrator that the application creates on first start in tests. */
+	public static final String ADMIN_EMAIL = "admin@civicdesk.test";
+
+	public static final String ADMIN_PASSWORD = "test-admin-password";
 
 	private static final String OWNER_PASSWORD = "test-owner-password";
 
@@ -54,7 +61,11 @@ public class PostgresTestDatabase implements ApplicationContextInitializer<Confi
 		startOnce();
 		TestPropertyValues
 			.of("CIVICDESK_DB_URL=" + POSTGRES.getJdbcUrl(), "CIVICDESK_DB_APP_PASSWORD=" + APP_PASSWORD,
-					"CIVICDESK_DB_OWNER_PASSWORD=" + OWNER_PASSWORD)
+					"CIVICDESK_DB_OWNER_PASSWORD=" + OWNER_PASSWORD,
+					"CIVICDESK_BOOTSTRAP_PLATFORM_ADMIN_EMAIL=" + ADMIN_EMAIL,
+					"CIVICDESK_BOOTSTRAP_PLATFORM_ADMIN_PASSWORD=" + ADMIN_PASSWORD,
+					// Adds a table that exists only in tests, used to prove institution isolation.
+					"spring.flyway.locations=classpath:db/migration,classpath:db/test-migration")
 			.applyTo(applicationContext.getEnvironment());
 	}
 
