@@ -1,0 +1,9 @@
+# Production. Activate with: SPRING_PROFILES_ACTIVE=prod
+#
+# Everything environment-specific is supplied through environment variables (see
+# .env.example for the list). API documentation stays off, as set in application.yml.
+
+logging:
+  structured:
+    format:
+      console: ecs

@@ -1,0 +1,17 @@
+# Local development. Activate with: SPRING_PROFILES_ACTIVE=local
+#
+# Credentials are read from the same .env file that docker-compose uses (copy .env.example
+# to .env in the repository root). Both paths are listed so that it works whether the
+# application is started from the repository root or from backend/.
+
+spring:
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../.env[.properties]
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true

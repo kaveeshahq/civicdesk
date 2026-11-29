@@ -1,0 +1,10 @@
+# Keep line endings predictable on Windows, Linux and CI.
+* text=auto
+
+# Shell scripts must stay LF or they break on Linux and in containers.
+mvnw text eol=lf
+*.sh text eol=lf
+*.cmd text eol=crlf
+
+# SQL is run inside Linux containers.
+*.sql text eol=lf

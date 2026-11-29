@@ -1,0 +1,52 @@
+# Defaults shared by every environment. This file holds no secrets: every credential comes
+# from an environment variable, and the application fails to start if one is missing.
+
+spring:
+  application:
+    name: civicdesk
+
+  # The application connects with a restricted role that cannot change the schema.
+  datasource:
+    url: ${CIVICDESK_DB_URL}
+    username: ${CIVICDESK_DB_APP_USER:civicdesk_app}
+    password: ${CIVICDESK_DB_APP_PASSWORD}
+
+  # Migrations run through a separate owner role. Giving Flyway its own credentials makes
+  # Spring Boot open a dedicated connection for it instead of reusing the application's.
+  flyway:
+    url: ${spring.datasource.url}
+    user: ${CIVICDESK_DB_OWNER_USER:civicdesk_owner}
+    password: ${CIVICDESK_DB_OWNER_PASSWORD}
+    # Migrations grant privileges to "${appRole}" rather than hard-coding the role name.
+    placeholders:
+      appRole: ${spring.datasource.username}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Flyway owns the schema. Hibernate only checks that the entities match it.
+      ddl-auto: validate
+
+  mvc:
+    problemdetails:
+      enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+# API documentation is off unless a profile turns it on (see application-local.yml).
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+logging:
+  pattern:
+    correlation: "[%X{requestId:-}] "
