@@ -20,6 +20,7 @@ import org.springframework.security.authentication.AuthenticationTrustResolverIm
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -74,6 +75,18 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler(AuthenticationException.class)
 	ResponseEntity<Object> handleAuthentication(AuthenticationException ex, WebRequest request) {
 		return unauthenticated(ex, request);
+	}
+
+	/**
+	 * A request that changes something arrived without a valid CSRF token. This is reported on
+	 * its own, and not as "not signed in" or "no permission", because the fix is different:
+	 * fetch a token and send it in the {@code X-XSRF-TOKEN} header.
+	 */
+	@ExceptionHandler(CsrfException.class)
+	ResponseEntity<Object> handleCsrf(CsrfException ex, WebRequest request) {
+		return problem(ex, HttpStatus.FORBIDDEN, "auth.csrf-token-invalid",
+				"The request is missing a valid CSRF token. Fetch one and send it in the X-XSRF-TOKEN header.",
+				request);
 	}
 
 	@ExceptionHandler(AccessDeniedException.class)

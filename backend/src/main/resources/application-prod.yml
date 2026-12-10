@@ -3,6 +3,13 @@
 # Everything environment-specific is supplied through environment variables (see
 # .env.example for the list). API documentation stays off, as set in application.yml.
 
+server:
+  servlet:
+    session:
+      cookie:
+        # The session cookie is sent over HTTPS only.
+        secure: true
+
 logging:
   structured:
     format:

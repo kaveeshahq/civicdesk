@@ -15,3 +15,7 @@ springdoc:
     enabled: true
   swagger-ui:
     enabled: true
+    # Makes the Swagger page send the CSRF token with each request, so "Try it out" works
+    # for requests that change something. Call "Get a CSRF token" once first.
+    csrf:
+      enabled: true

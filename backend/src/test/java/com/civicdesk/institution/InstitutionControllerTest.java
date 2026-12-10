@@ -32,6 +32,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static com.civicdesk.TestCsrf.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -71,16 +72,16 @@ class InstitutionControllerTest {
 	/** Every endpoint of the controller, with a request that would succeed for an administrator. */
 	static Stream<MockHttpServletRequestBuilder> everyEndpoint() {
 		return Stream.of(get(BASE), get(BASE + "/" + ID), get(BASE + "/" + ID + "/status-history"),
-				post(BASE).contentType(MediaType.APPLICATION_JSON).content(VALID_BODY),
-				put(BASE + "/" + ID).contentType(MediaType.APPLICATION_JSON)
+				post(BASE).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(VALID_BODY),
+				put(BASE + "/" + ID).with(csrf()).contentType(MediaType.APPLICATION_JSON)
 					.content("""
 							{"code": "BOR", "name": "Bureau", "type": "STATUTORY_BODY", "version": 0}
 							"""),
-				post(BASE + "/" + ID + "/activate").contentType(MediaType.APPLICATION_JSON),
-				post(BASE + "/" + ID + "/reinstate").contentType(MediaType.APPLICATION_JSON),
-				post(BASE + "/" + ID + "/suspend").contentType(MediaType.APPLICATION_JSON)
+				post(BASE + "/" + ID + "/activate").with(csrf()).contentType(MediaType.APPLICATION_JSON),
+				post(BASE + "/" + ID + "/reinstate").with(csrf()).contentType(MediaType.APPLICATION_JSON),
+				post(BASE + "/" + ID + "/suspend").with(csrf()).contentType(MediaType.APPLICATION_JSON)
 					.content("{\"reason\": \"Audit in progress\"}"),
-				post(BASE + "/" + ID + "/deactivate").contentType(MediaType.APPLICATION_JSON)
+				post(BASE + "/" + ID + "/deactivate").with(csrf()).contentType(MediaType.APPLICATION_JSON)
 					.content("{\"reason\": \"Merged into another body\"}"));
 	}
 
@@ -131,7 +132,7 @@ class InstitutionControllerTest {
 	void createReturnsTheNewInstitutionAndWhereToFindIt() throws Exception {
 		when(this.service.create(any(), any())).thenReturn(institution());
 
-		this.mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+		this.mockMvc.perform(post(BASE).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
 			.andExpect(status().isCreated())
 			.andExpect(header().string(HttpHeaders.LOCATION, BASE + "/" + ID))
 			.andExpect(jsonPath("$.id").value(ID.toString()))
@@ -147,7 +148,7 @@ class InstitutionControllerTest {
 		when(this.service.create(any(), any())).thenReturn(institution());
 
 		this.mockMvc
-			.perform(post(BASE).contentType(MediaType.APPLICATION_JSON)
+			.perform(post(BASE).with(csrf()).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"code\": \"  ds-polonnaruwa \", \"name\": \"District Secretariat\", \"type\": \"OTHER\"}"))
 			.andExpect(status().isCreated());
 
@@ -158,7 +159,7 @@ class InstitutionControllerTest {
 	@MethodSource("invalidCreateBodies")
 	@WithMockUser(authorities = Authorities.PLATFORM_INSTITUTION_MANAGE)
 	void invalidInputIsRejectedNamingTheField(String body, String field) throws Exception {
-		this.mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON).content(body))
+		this.mockMvc.perform(post(BASE).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("validation.failed"))
 			.andExpect(jsonPath("$.errors", hasSize(1)))
@@ -188,7 +189,7 @@ class InstitutionControllerTest {
 	@WithMockUser(authorities = Authorities.PLATFORM_INSTITUTION_MANAGE)
 	void unknownInstitutionTypeIsABadRequest() throws Exception {
 		this.mockMvc
-			.perform(post(BASE).contentType(MediaType.APPLICATION_JSON)
+			.perform(post(BASE).with(csrf()).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"code\": \"BOR\", \"name\": \"N\", \"type\": \"SPACE_AGENCY\"}"))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("request.invalid"));
@@ -284,7 +285,7 @@ class InstitutionControllerTest {
 	@WithMockUser(authorities = Authorities.PLATFORM_INSTITUTION_MANAGE)
 	void updateRequiresTheVersionTheClientLastSaw() throws Exception {
 		this.mockMvc
-			.perform(put(BASE + "/" + ID).contentType(MediaType.APPLICATION_JSON)
+			.perform(put(BASE + "/" + ID).with(csrf()).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"code\": \"BOR\", \"name\": \"Bureau\", \"type\": \"STATUTORY_BODY\"}"))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.errors[0].field").value("version"));
@@ -295,7 +296,7 @@ class InstitutionControllerTest {
 	@MethodSource("actionsNeedingAReason")
 	@WithMockUser(authorities = Authorities.PLATFORM_INSTITUTION_MANAGE)
 	void suspendingAndDeactivatingRequireAReason(String action, String body) throws Exception {
-		this.mockMvc.perform(post(BASE + "/" + ID + "/" + action).contentType(MediaType.APPLICATION_JSON).content(body))
+		this.mockMvc.perform(post(BASE + "/" + ID + "/" + action).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
 			.andExpect(status().isBadRequest());
 		verifyNoInteractions(this.service);
 	}

@@ -77,3 +77,45 @@ optional).
   and are never edited once pushed.
 - Integration tests run against real PostgreSQL in Docker. No in-memory database.
 - Java 25, Spring Boot 4.2, PostgreSQL 18.
+
+## 7. Session sign-in (replaces HTTP Basic)
+
+**Decision.** From Phase 3A, sign-in creates a server-side session held in an `HttpOnly`
+cookie. Requests that change something need a CSRF token (the `XSRF-TOKEN` cookie value sent
+back in the `X-XSRF-TOKEN` header). HTTP Basic is removed.
+
+**Why.** This is what the blueprint specifies, and it is what a browser application needs: the
+password is sent once, and scripts in the page can never read the session.
+
+**Consequences.**
+- Signing in discards any session the browser already had and issues a new CSRF token, so
+  values planted before sign-in do not survive it.
+- The user's permissions are re-read from the database on every request. A revoked grant or a
+  disabled account takes effect immediately, not at the next sign-in.
+- An unknown email, a wrong password and a disabled account all get the same answer.
+- Five failed sign-ins for one email within 15 minutes block that email until the window ends.
+
+**Known limits, accepted for now.**
+- Sessions are kept in the application's memory: restarting the application signs everyone
+  out, and only one copy of the application can run. Moving sessions into PostgreSQL is a
+  deployment-phase task.
+- The failed sign-in counts are also in memory, and someone who knows an email address can
+  keep that account locked out by failing on purpose. Limiting by network address as well
+  needs the real client address behind the reverse proxy, which is configured at deployment.
+
+## 8. Phase 3 decisions
+
+- **Platform Administrators can never be members of an institution.** Otherwise an
+  administrator could add themselves to any institution and read its data, which the
+  blueprint forbids.
+- **New people join by invitation.** An administrator enters an email, the system produces a
+  one-time link, and the person sets their own password. No administrator ever knows another
+  person's password. Until email sending exists, the link is shown to the inviting
+  administrator to pass on.
+- **Four built-in roles for now:** Institution Administrator, IT Officer, Department Manager,
+  Staff. The tables allow institutions to define their own roles later.
+- **A member has at most one department and one location,** both optional.
+- **An institution can be activated only once at least one Institution Administrator has been
+  assigned to it.**
+- **The institution is named in the URL** (`/api/v1/institutions/{id}/...`). On every request
+  the server checks that the caller is an active member and that the institution is `ACTIVE`.

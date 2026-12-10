@@ -4,7 +4,9 @@ import java.util.UUID;
 
 import com.civicdesk.PostgresTestDatabase;
 import com.civicdesk.TestData;
+import com.civicdesk.TestSessions;
 import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,16 +14,16 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
-import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static com.civicdesk.TestCsrf.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -48,12 +50,16 @@ class InstitutionApiIT {
 	@Autowired
 	private PasswordEncoder passwordEncoder;
 
-	private static RequestPostProcessor admin() {
-		return httpBasic(PostgresTestDatabase.ADMIN_EMAIL, PostgresTestDatabase.ADMIN_PASSWORD);
+	private MockHttpSession adminSession;
+
+	@BeforeEach
+	void signInAsTheAdministrator() throws Exception {
+		this.adminSession = TestSessions.signInAsAdmin(this.mockMvc);
 	}
 
 	private ResultActions asAdmin(MockHttpServletRequestBuilder request) throws Exception {
-		return this.mockMvc.perform(request.with(admin()).contentType(MediaType.APPLICATION_JSON));
+		return this.mockMvc
+			.perform(request.session(this.adminSession).with(csrf()).contentType(MediaType.APPLICATION_JSON));
 	}
 
 	private static String body(String code, String name) {
@@ -320,77 +326,59 @@ class InstitutionApiIT {
 	// --- who may use it ---------------------------------------------------------------------
 
 	@Test
-	void nobodyGetsInWithoutValidCredentials() throws Exception {
+	void anonymousCallerIsRejected() throws Exception {
 		this.mockMvc.perform(get(BASE)).andExpect(status().isUnauthorized());
-		this.mockMvc.perform(get(BASE).with(httpBasic(PostgresTestDatabase.ADMIN_EMAIL, "wrong-password")))
-			.andExpect(status().isUnauthorized())
-			.andExpect(jsonPath("$.code").value("auth.unauthenticated"));
-		this.mockMvc.perform(get(BASE).with(httpBasic("nobody@civicdesk.test", "whatever-password")))
-			.andExpect(status().isUnauthorized());
-	}
-
-	@Test
-	void theEmailIsNotCaseSensitiveAtSignIn() throws Exception {
-		this.mockMvc
-			.perform(get(BASE)
-				.with(httpBasic(PostgresTestDatabase.ADMIN_EMAIL.toUpperCase(), PostgresTestDatabase.ADMIN_PASSWORD)))
-			.andExpect(status().isOk());
 	}
 
 	@Test
 	void anOrdinaryAccountIsNotAPlatformAdministrator() throws Exception {
-		String email = newAccount(true);
+		String email = TestData.insertAccount(this.jdbcTemplate, this.passwordEncoder, true);
+		MockHttpSession session = TestSessions.signIn(this.mockMvc, email, TestData.USER_PASSWORD);
 
-		this.mockMvc.perform(get(BASE).with(httpBasic(email, "ordinary-user-password")))
+		this.mockMvc.perform(get(BASE).session(session))
 			.andExpect(status().isForbidden())
 			.andExpect(jsonPath("$.code").value("auth.forbidden"));
 		this.mockMvc
-			.perform(post(BASE).with(httpBasic(email, "ordinary-user-password"))
+			.perform(post(BASE).session(session)
+				.with(csrf())
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(body(TestData.uniqueInstitutionCode(), "Should not exist")))
 			.andExpect(status().isForbidden());
 	}
 
+	/** The session stays open, but permissions are re-read from the database on every request. */
 	@Test
-	void aRevokedAdministratorLosesAccessImmediately() throws Exception {
-		String email = newAccount(true);
-		UUID userId = this.jdbcTemplate.queryForObject("SELECT id FROM user_account WHERE email = ?", UUID.class,
-				email);
-		UUID adminId = TestData.adminId(this.jdbcTemplate);
-		this.jdbcTemplate.update("INSERT INTO platform_admin (user_id, granted_by) VALUES (?, ?)", userId, adminId);
+	void aRevokedAdministratorLosesAccessOnTheVeryNextRequest() throws Exception {
+		String email = TestData.insertAccount(this.jdbcTemplate, this.passwordEncoder, true);
+		TestData.grantPlatformAdmin(this.jdbcTemplate, email);
+		MockHttpSession session = TestSessions.signIn(this.mockMvc, email, TestData.USER_PASSWORD);
 
-		this.mockMvc.perform(get(BASE).with(httpBasic(email, "ordinary-user-password"))).andExpect(status().isOk());
+		this.mockMvc.perform(get(BASE).session(session)).andExpect(status().isOk());
 
-		this.jdbcTemplate.update("UPDATE platform_admin SET revoked_at = now(), revoked_by = ? WHERE user_id = ?",
-				adminId, userId);
+		this.jdbcTemplate.update("""
+				UPDATE platform_admin SET revoked_at = now(), revoked_by = ?
+				 WHERE user_id = (SELECT id FROM user_account WHERE email = ?)
+				""", TestData.adminId(this.jdbcTemplate), email);
 
-		this.mockMvc.perform(get(BASE).with(httpBasic(email, "ordinary-user-password")))
-			.andExpect(status().isForbidden());
+		this.mockMvc.perform(get(BASE).session(session))
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.code").value("auth.forbidden"));
 	}
 
 	@Test
-	void aDisabledAccountCannotSignIn() throws Exception {
-		String email = newAccount(false);
+	void aDisabledAccountIsSignedOutOnTheVeryNextRequest() throws Exception {
+		String email = TestData.insertAccount(this.jdbcTemplate, this.passwordEncoder, true);
+		TestData.grantPlatformAdmin(this.jdbcTemplate, email);
+		MockHttpSession session = TestSessions.signIn(this.mockMvc, email, TestData.USER_PASSWORD);
 
-		this.mockMvc.perform(get(BASE).with(httpBasic(email, "ordinary-user-password")))
-			.andExpect(status().isUnauthorized());
-	}
+		this.mockMvc.perform(get(BASE).session(session)).andExpect(status().isOk());
 
-	@Test
-	void passwordsAreNeverReturnedOrStoredInTheClear() throws Exception {
-		String stored = this.jdbcTemplate.queryForObject("SELECT password_hash FROM user_account WHERE email = ?",
-				String.class, PostgresTestDatabase.ADMIN_EMAIL);
+		this.jdbcTemplate.update("UPDATE user_account SET enabled = false WHERE email = ?", email);
 
-		assertThat(stored).startsWith("{bcrypt}").doesNotContain(PostgresTestDatabase.ADMIN_PASSWORD);
-	}
-
-	/** Creates an account with no platform-administrator grant and returns its email. */
-	private String newAccount(boolean enabled) {
-		String email = "user-" + UUID.randomUUID() + "@civicdesk.test";
-		this.jdbcTemplate.update(
-				"INSERT INTO user_account (email, display_name, password_hash, enabled) VALUES (?, ?, ?, ?)", email,
-				"Ordinary User", this.passwordEncoder.encode("ordinary-user-password"), enabled);
-		return email;
+		this.mockMvc.perform(get(BASE).session(session))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("auth.unauthenticated"));
+		assertThat(session.isInvalid()).isTrue();
 	}
 
 }

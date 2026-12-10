@@ -1,56 +1,88 @@
 package com.civicdesk.shared.security;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
-import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
-import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
+import org.springframework.security.web.savedrequest.NullRequestCache;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
  * The single HTTP security policy for the application. It is default-deny: a path is reachable
  * only if it is listed here, so a new endpoint is closed until someone deliberately opens it.
  *
- * <p>Sign-in is HTTP Basic for now, checked on every request with no server-side session.
- * That is a stopgap for Phase 2, where the only users are Platform Administrators calling the
- * API directly. Phase 3 replaces it with a session cookie and CSRF protection for the
- * browser application; the authorization rules below stay as they are.
+ * <p>Sign-in creates a server-side session. The browser holds only a session cookie that
+ * scripts cannot read. Because the browser sends that cookie automatically, every request
+ * that changes something must also carry a CSRF token, which a page on another site has no
+ * way to obtain.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableMethodSecurity
 public class SecurityConfig {
 
+	public static final String LOGIN_PATH = "/api/v1/auth/login";
+
+	public static final String LOGOUT_PATH = "/api/v1/auth/logout";
+
+	public static final String CSRF_PATH = "/api/v1/auth/csrf";
+
+	public static final String CURRENT_USER_PATH = "/api/v1/auth/me";
+
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http, AuthenticationEntryPoint authenticationEntryPoint,
 			AccessDeniedHandler accessDeniedHandler,
-			@Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver) throws Exception {
-		http
-			// No server-side session and no cookies: nothing for a cross-site request to ride on.
-			.sessionManagement((session) -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-			.csrf(AbstractHttpConfigurer::disable)
+			@Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver,
+			SecurityContextRepository securityContextRepository, CsrfTokenRepository csrfTokenRepository,
+			ObjectProvider<UserDetailsService> userDetailsService,
+			@Value("${server.servlet.session.cookie.name:JSESSIONID}") String sessionCookieName) throws Exception {
+		http.securityContext((context) -> context.securityContextRepository(securityContextRepository))
+			// The token travels in a cookie the front end can read and must be sent back in the
+			// X-XSRF-TOKEN header.
+			.csrf((csrf) -> csrf.spa().csrfTokenRepository(csrfTokenRepository))
 			.formLogin(AbstractHttpConfigurer::disable)
-			.logout(AbstractHttpConfigurer::disable)
-			.requestCache(AbstractHttpConfigurer::disable)
-			// The custom entry point answers 401 without a "WWW-Authenticate" header, so a
-			// browser never shows its own password prompt or remembers the credentials.
-			.httpBasic((basic) -> basic.authenticationEntryPoint(authenticationEntryPoint))
-			.addFilterBefore(new JsonOnlyWriteFilter(resolver), BasicAuthenticationFilter.class)
+			.httpBasic(AbstractHttpConfigurer::disable)
+			// Never remember "where the user was going": that would create a session for
+			// every anonymous visitor. The cache must be replaced, not just switched off,
+			// because the 401 handling falls back to a session-backed one otherwise.
+			.requestCache((cache) -> cache.requestCache(new NullRequestCache()))
+			.logout((logout) -> logout.logoutUrl(LOGOUT_PATH)
+				.logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT))
+				.deleteCookies(sessionCookieName))
+			.addFilterBefore(new JsonOnlyWriteFilter(resolver), CsrfFilter.class)
 			.authorizeHttpRequests((requests) -> requests
 				.requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
 				// Reachable only where springdoc is switched on (the local profile); otherwise 404.
 				.requestMatchers("/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**").permitAll()
+				.requestMatchers(HttpMethod.GET, CSRF_PATH).permitAll()
+				.requestMatchers(HttpMethod.POST, LOGIN_PATH).permitAll()
+				.requestMatchers(HttpMethod.GET, CURRENT_USER_PATH).authenticated()
 				.requestMatchers("/api/v1/platform/**").hasAuthority(Authorities.PLATFORM_INSTITUTION_MANAGE)
 				.anyRequest().denyAll())
 			.exceptionHandling((exceptions) -> exceptions.authenticationEntryPoint(authenticationEntryPoint)
 				.accessDeniedHandler(accessDeniedHandler));
+		userDetailsService.ifAvailable((users) -> http.addFilterBefore(new CurrentUserRefreshFilter(users),
+				AuthorizationFilter.class));
 		return http.build();
 	}
 
@@ -68,6 +100,25 @@ public class SecurityConfig {
 	@Bean
 	AccessDeniedHandler accessDeniedHandler(@Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver) {
 		return (request, response, exception) -> resolver.resolveException(request, response, null, exception);
+	}
+
+	/** Checks an email and password against the stored accounts. Used by {@link SessionLogin}. */
+	@Bean
+	AuthenticationManager authenticationManager(AuthenticationConfiguration configuration) throws Exception {
+		return configuration.getAuthenticationManager();
+	}
+
+	/** Where the signed-in user is kept between requests: in the server-side session. */
+	@Bean
+	SecurityContextRepository securityContextRepository() {
+		return new HttpSessionSecurityContextRepository();
+	}
+
+	@Bean
+	CsrfTokenRepository csrfTokenRepository() {
+		CookieCsrfTokenRepository repository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+		repository.setCookieCustomizer((cookie) -> cookie.sameSite("Lax"));
+		return repository;
 	}
 
 	/**

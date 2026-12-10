@@ -61,15 +61,42 @@ Every error is an RFC 9457 problem document (`application/problem+json`):
 
 ## Security
 
-- Sign-in is HTTP Basic with email and password, checked on every request. This is a Phase 2
-  stopgap for Platform Administrators calling the API directly; Phase 3 replaces it with a
-  session cookie and CSRF protection. A `401` never carries a `WWW-Authenticate` header, so
-  browsers do not show their own password prompt.
+- Sign-in creates a server-side session, held by the browser in the `CIVICDESK_SESSION`
+  cookie. The cookie is `HttpOnly` (scripts cannot read it), `SameSite=Lax`, and `Secure` in
+  production. A session ends after 30 minutes without a request.
+- Every request that changes something must carry a CSRF token: the value of the
+  `XSRF-TOKEN` cookie, sent back in the `X-XSRF-TOKEN` header. Without it the answer is `403`
+  with code `auth.csrf-token-invalid`. The token is replaced at sign-in, so read it from the
+  cookie each time.
+- Permissions are re-read from the database on every request. Revoking a grant or disabling
+  an account takes effect on that person's very next request, without waiting for them to
+  sign in again.
+- A `401` never carries a `WWW-Authenticate` header, so browsers do not show their own
+  password prompt.
 - Default-deny: an endpoint is unreachable until it is explicitly opened in `SecurityConfig`.
 - Authorization is checked on the server for every request. Hiding something in a client is
   not access control.
 - A request for another institution's resource is answered `404`, not `403`, so that the
   existence of the resource is not revealed.
+
+## Sign-in endpoints
+
+| Method and path | Purpose |
+|---|---|
+| `GET /api/v1/auth/csrf` | Returns the CSRF token and the header to send it in. Also sets the `XSRF-TOKEN` cookie. Open to everyone. |
+| `POST /api/v1/auth/login` | Body: `{"email": "...", "password": "..."}`. Starts a session and returns the user. Needs a CSRF token. |
+| `GET /api/v1/auth/me` | The signed-in user: `id`, `email`, `displayName`, `platformAdministrator`. |
+| `POST /api/v1/auth/logout` | Ends the session. Answers `204`. Needs a CSRF token. |
+
+A typical client: `GET /auth/csrf`, then `POST /auth/login` with the token, then use the API,
+sending the current `XSRF-TOKEN` cookie value in `X-XSRF-TOKEN` on every change.
+
+Sign-in errors:
+
+- `auth.invalid-credentials` (`401`): the same answer for an unknown email, a wrong password
+  and a disabled account, so the response does not reveal which emails have accounts.
+- `auth.too-many-attempts` (`429`): five failed attempts for one email within 15 minutes
+  block further attempts for that email until the 15 minutes are over.
 
 ## Institution endpoints (Platform Administrators)
 
