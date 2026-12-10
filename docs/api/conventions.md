@@ -171,6 +171,28 @@ Roles and what they permit so far:
 
 A member may hold several roles; their permissions are added together.
 
+## Departments and locations
+
+Under `/api/v1/institutions/{institutionId}/departments` and `.../locations`. Both work the
+same way. Reading needs `institution.structure.view` (every role has it); changing needs
+`institution.structure.manage` (Institution Administrators).
+
+| Method and path | Purpose |
+|---|---|
+| `POST /` | Create. Department: `code`, `name`, optional `nameSi`, `nameTa`. Location adds `type` (required), `address`, `district`, `contactPhone`. |
+| `GET /?active=&q=&page=&size=&sort=` | List. `active=true` or `false` narrows to those in use or not; `q` matches text in the name or code. Sortable by `code`, `name`, `createdAt`, `updatedAt`. |
+| `GET /{id}` | Get one. |
+| `PUT /{id}` | Replace the details. Needs `version`. |
+| `POST /{id}/deactivate` | Mark as no longer in use. Nothing is ever deleted. |
+| `POST /{id}/reactivate` | Bring back into use. |
+
+A code is unique within its institution, not across institutions. A department or location
+of another institution answers `404`, exactly as if it did not exist.
+
+Error codes (the same set with `location.` in place of `department.`):
+`department.not-found`, `department.code-already-exists`, `department.stale-version`,
+`department.already-inactive`, `department.already-active`.
+
 ## Request tracing
 
 Every response carries `X-Request-Id`. A client may send its own (letters, digits, `.`, `_`,

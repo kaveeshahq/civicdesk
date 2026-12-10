@@ -149,9 +149,59 @@ insert into and read `institution_status_change`, so history cannot be rewritten
 application refuses to start if it is connected as a superuser, as a role that bypasses
 row-level security, or as a role that owns tables.
 
+## Department and location tables (institution-owned)
+
+Added in Phase 3C. They describe an institution's internal structure and are managed by its
+own administrators.
+
+```mermaid
+erDiagram
+    institution ||--o{ department : "has"
+    institution ||--o{ location : "operates from"
+
+    department {
+        uuid id PK
+        uuid institution_id FK
+        varchar code "unique within the institution: IT, FINANCE"
+        varchar name "English"
+        varchar name_si "Sinhala, optional"
+        varchar name_ta "Tamil, optional"
+        boolean active
+        bigint version
+        timestamptz created_at
+        uuid created_by FK
+        timestamptz updated_at
+        uuid updated_by FK
+    }
+
+    location {
+        uuid id PK
+        uuid institution_id FK
+        varchar code "unique within the institution: HQ, CENTRE-POLONNARUWA"
+        varchar name "English"
+        varchar name_si "Sinhala, optional"
+        varchar name_ta "Tamil, optional"
+        varchar location_type "HEAD_OFFICE, DISTRICT_OFFICE, CENTRE, OTHER"
+        varchar address
+        varchar district
+        varchar contact_phone
+        boolean active
+        bigint version
+        timestamptz created_at
+        uuid created_by FK
+        timestamptz updated_at
+        uuid updated_by FK
+    }
+```
+
+- A code is unique within its institution only: two institutions can each have an `IT`
+  department. The code follows the same shape as an institution code.
+- Neither is ever deleted. One that is no longer used is marked inactive, so that records
+  which refer to it later (members, cases, assets) keep making sense.
+
 ## The pattern for institution-owned tables
 
-Memberships already follow it. Departments, locations, cases, assets and letters will too.
+Memberships, departments and locations already follow it. Cases, assets and letters will too.
 Every such table must be built like this, as defined in migration `V0003`:
 
 ```sql
