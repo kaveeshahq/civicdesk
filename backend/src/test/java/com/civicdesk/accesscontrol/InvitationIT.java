@@ -120,7 +120,7 @@ class InvitationIT {
 			.inviteAdministratorRequest(this.mockMvc, this.platformAdmin, this.institution, email)
 			.andExpect(status().isCreated())
 			.andExpect(jsonPath("$.email").value(email))
-			.andExpect(jsonPath("$.role").value("INSTITUTION_ADMIN"))
+			.andExpect(jsonPath("$.roles[0]").value("INSTITUTION_ADMIN"))
 			.andExpect(jsonPath("$.token").isNotEmpty())
 			.andExpect(jsonPath("$.expiresAt").isNotEmpty())
 			.andReturn()

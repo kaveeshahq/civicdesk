@@ -3,6 +3,7 @@ package com.civicdesk.accesscontrol;
 import java.time.Instant;
 import java.util.UUID;
 
+import com.civicdesk.shared.error.ConflictException;
 import com.civicdesk.shared.tenancy.InstitutionScopedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -13,6 +14,12 @@ import jakarta.persistence.Table;
 /**
  * One person's belonging to one institution. The institution is filled in automatically
  * from the current institution when the membership is created.
+ *
+ * <pre>
+ * INVITED ──► ACTIVE ◄──► SUSPENDED
+ *    │           │            │
+ *    └───────────┴────────────┴──► REMOVED ──► INVITED (if invited again)
+ * </pre>
  */
 @Entity
 @Table(name = "institution_membership")
@@ -33,6 +40,12 @@ class InstitutionMembership extends InstitutionScopedEntity {
 
 	@Column(name = "accepted_at")
 	private Instant acceptedAt;
+
+	@Column(name = "department_id")
+	private UUID departmentId;
+
+	@Column(name = "location_id")
+	private UUID locationId;
 
 	protected InstitutionMembership() {
 	}
@@ -80,6 +93,49 @@ class InstitutionMembership extends InstitutionScopedEntity {
 		this.acceptedAt = now;
 	}
 
+	/** Bars a working member from the institution until they are reinstated. */
+	void suspend() {
+		require(MembershipStatus.ACTIVE, "suspended");
+		this.status = MembershipStatus.SUSPENDED;
+	}
+
+	void reinstate() {
+		require(MembershipStatus.SUSPENDED, "reinstated");
+		this.status = MembershipStatus.ACTIVE;
+	}
+
+	/**
+	 * Ends the membership. For someone who has not accepted yet, this also cancels their
+	 * invitation link. The record is kept, and the person can be invited again later.
+	 */
+	void remove() {
+		if (this.status == MembershipStatus.REMOVED) {
+			throw invalidTransition("removed");
+		}
+		this.status = MembershipStatus.REMOVED;
+		this.invitationTokenHash = null;
+		this.invitationExpiresAt = null;
+		this.departmentId = null;
+		this.locationId = null;
+	}
+
+	/** Places the member in a department and at a location. Either may be {@code null}. */
+	void placeIn(UUID departmentId, UUID locationId) {
+		this.departmentId = departmentId;
+		this.locationId = locationId;
+	}
+
+	private void require(MembershipStatus required, String action) {
+		if (this.status != required) {
+			throw invalidTransition(action);
+		}
+	}
+
+	private ConflictException invalidTransition(String action) {
+		return new ConflictException("membership.invalid-status-transition",
+				"A member who is " + this.status + " cannot be " + action + ".");
+	}
+
 	UUID getUserId() {
 		return this.userId;
 	}
@@ -90,6 +146,18 @@ class InstitutionMembership extends InstitutionScopedEntity {
 
 	Instant getInvitationExpiresAt() {
 		return this.invitationExpiresAt;
+	}
+
+	Instant getAcceptedAt() {
+		return this.acceptedAt;
+	}
+
+	UUID getDepartmentId() {
+		return this.departmentId;
+	}
+
+	UUID getLocationId() {
+		return this.locationId;
 	}
 
 }

@@ -4,11 +4,13 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
+import com.civicdesk.shared.error.ConflictException;
 import com.civicdesk.shared.security.Authorities;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class InstitutionMembershipTest {
 
@@ -64,6 +66,55 @@ class InstitutionMembershipTest {
 		assertThat(membership.canBeInvited()).isFalse();
 		assertThatIllegalStateException().isThrownBy(() -> membership.inviteAgain("hash-2", EXPIRY));
 		assertThat(membership.getStatus()).isEqualTo(MembershipStatus.ACTIVE);
+	}
+
+	// --- suspending, reinstating, removing --------------------------------------------------
+
+	private static InstitutionMembership active() {
+		InstitutionMembership membership = invited();
+		membership.accept(NOW);
+		return membership;
+	}
+
+	@Test
+	void onlyAWorkingMemberCanBeSuspendedAndOnlyASuspendedOneReinstated() {
+		InstitutionMembership membership = active();
+
+		assertThatThrownBy(membership::reinstate).isInstanceOf(ConflictException.class);
+		membership.suspend();
+		assertThat(membership.getStatus()).isEqualTo(MembershipStatus.SUSPENDED);
+		assertThatThrownBy(membership::suspend).isInstanceOfSatisfying(ConflictException.class,
+				(ex) -> assertThat(ex.code()).isEqualTo("membership.invalid-status-transition"));
+		membership.reinstate();
+		assertThat(membership.getStatus()).isEqualTo(MembershipStatus.ACTIVE);
+
+		assertThatThrownBy(() -> invited().suspend()).isInstanceOf(ConflictException.class);
+	}
+
+	@Test
+	void removingEndsTheMembershipCancelsAnyInvitationAndClearsThePlacement() {
+		InstitutionMembership waiting = invited();
+		waiting.placeIn(UUID.randomUUID(), UUID.randomUUID());
+
+		waiting.remove();
+
+		assertThat(waiting.getStatus()).isEqualTo(MembershipStatus.REMOVED);
+		assertThat(waiting.hasUsableInvitation(NOW)).isFalse();
+		assertThat(waiting.getDepartmentId()).isNull();
+		assertThat(waiting.getLocationId()).isNull();
+		assertThatThrownBy(waiting::remove).isInstanceOf(ConflictException.class);
+	}
+
+	@Test
+	void aRemovedMemberCanBeInvitedBack() {
+		InstitutionMembership membership = active();
+		membership.remove();
+
+		membership.inviteAgain("hash-2", EXPIRY);
+
+		assertThat(membership.getStatus()).isEqualTo(MembershipStatus.INVITED);
+		assertThat(membership.hasUsableInvitation(NOW)).isTrue();
+		assertThat(membership.getAcceptedAt()).isNull();
 	}
 
 	// --- roles ------------------------------------------------------------------------------

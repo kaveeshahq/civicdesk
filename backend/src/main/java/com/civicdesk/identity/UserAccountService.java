@@ -1,7 +1,11 @@
 package com.civicdesk.identity;
 
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -33,6 +37,15 @@ class UserAccountService implements UserAccounts {
 	@Transactional(readOnly = true)
 	public Optional<UserRef> findById(UUID userId) {
 		return this.accounts.findById(userId).map(UserAccountService::toRef);
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public Map<UUID, UserRef> findByIds(Collection<UUID> userIds) {
+		return this.accounts.findAllById(userIds)
+			.stream()
+			.map(UserAccountService::toRef)
+			.collect(Collectors.toMap(UserRef::id, Function.identity()));
 	}
 
 	@Override

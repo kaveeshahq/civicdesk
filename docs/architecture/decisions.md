@@ -119,3 +119,20 @@ password is sent once, and scripts in the page can never read the session.
   assigned to it.**
 - **The institution is named in the URL** (`/api/v1/institutions/{id}/...`). On every request
   the server checks that the caller is an active member and that the institution is `ACTIVE`.
+
+## 9. An institution always keeps a working administrator
+
+**Decision.** Any change to members that would leave an institution with no `ACTIVE` member
+holding the Institution Administrator role is refused. Nobody can suspend or remove themself.
+
+**Why.** Without a working administrator, nobody inside the institution could manage it, and
+the only way back would be through the platform.
+
+**How it is enforced.** The change is made, then the number of working administrators is
+counted, and if it is zero the whole transaction is undone. Before any such change the
+current administrator rows are locked, so two administrators removing each other in the same
+instant are handled one after the other, and the second is refused. A test fires both
+requests at once to prove it; with the lock removed, that test fails.
+
+**Recovery.** If an institution ever needs a new administrator from outside, a Platform
+Administrator can still invite one.

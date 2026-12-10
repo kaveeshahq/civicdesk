@@ -92,6 +92,44 @@ public final class TestInstitutions {
 			.perform(post("/api/v1/invitations/accept").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body));
 	}
 
+	/** Someone who joined an institution through an invitation from its administrator. */
+	public record JoinedMember(UUID membershipId, String email, MockHttpSession session) {
+	}
+
+	/**
+	 * Has the institution's administrator invite a new person with the given roles, has that
+	 * person accept, and signs them in.
+	 */
+	public static JoinedMember join(MockMvc mockMvc, Institution institution, String... roles) throws Exception {
+		String email = uniqueEmail();
+		String response = inviteMemberRequest(mockMvc, institution, email, null, null, roles)
+			.andExpect(status().isCreated())
+			.andReturn()
+			.getResponse()
+			.getContentAsString();
+		accept(mockMvc, JsonPath.read(response, "$.token"), MEMBER_PASSWORD).andExpect(status().isOk());
+		return new JoinedMember(UUID.fromString(JsonPath.read(response, "$.membershipId")), email,
+				TestSessions.signIn(mockMvc, email, MEMBER_PASSWORD));
+	}
+
+	/** An invitation issued by the institution's own administrator. */
+	public static ResultActions inviteMemberRequest(MockMvc mockMvc, Institution institution, String email,
+			String departmentId, String locationId, String... roles) throws Exception {
+		String body = """
+				{"email": "%s", "displayName": "Invited Person", "roles": [%s], "departmentId": %s, "locationId": %s}
+				""".formatted(email, "\"" + String.join("\", \"", roles) + "\"", quoted(departmentId),
+				quoted(locationId));
+		return mockMvc.perform(post("/api/v1/institutions/" + institution.id() + "/members/invitations")
+			.session(institution.administrator().session())
+			.with(csrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content(body));
+	}
+
+	private static String quoted(String value) {
+		return (value != null) ? "\"" + value + "\"" : "null";
+	}
+
 	public static String uniqueEmail() {
 		return "person-" + UUID.randomUUID() + "@civicdesk.test";
 	}

@@ -3,6 +3,7 @@ package com.civicdesk.accesscontrol;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -40,7 +41,9 @@ class InvitationService {
 
 	private final InstitutionMembershipRepository memberships;
 
-	private final MembershipRoleAssignmentRepository roleAssignments;
+	private final MembershipRoles membershipRoles;
+
+	private final MemberPlacement placement;
 
 	private final InstitutionDirectory institutions;
 
@@ -48,21 +51,25 @@ class InvitationService {
 
 	private final TransactionTemplate transactionTemplate;
 
-	InvitationService(InstitutionMembershipRepository memberships, MembershipRoleAssignmentRepository roleAssignments,
-			InstitutionDirectory institutions, UserAccounts accounts, TransactionTemplate transactionTemplate) {
+	InvitationService(InstitutionMembershipRepository memberships, MembershipRoles membershipRoles,
+			MemberPlacement placement, InstitutionDirectory institutions, UserAccounts accounts,
+			TransactionTemplate transactionTemplate) {
 		this.memberships = memberships;
-		this.roleAssignments = roleAssignments;
+		this.membershipRoles = membershipRoles;
+		this.placement = placement;
 		this.institutions = institutions;
 		this.accounts = accounts;
 		this.transactionTemplate = transactionTemplate;
 	}
 
 	/**
-	 * Invites a person to an institution with a role. If they have no account yet, one is
-	 * created without a password. Inviting someone who is still waiting to accept issues a
-	 * fresh link and cancels the old one.
+	 * Invites a person to an institution. If they have no account yet, one is created
+	 * without a password. Inviting someone who is still waiting to accept, or who was removed
+	 * earlier, issues a fresh link, cancels any old one, and sets their roles and placement to
+	 * what this invitation says.
+	 * @param actorId the signed-in user issuing the invitation
 	 */
-	IssuedInvitation invite(UUID institutionId, String email, String displayName, InstitutionRole role) {
+	IssuedInvitation invite(UUID institutionId, Invitation invitation, UUID actorId) {
 		InstitutionRef institution = this.institutions.findById(institutionId)
 			.orElseThrow(InstitutionAccessResolver::unknownInstitution);
 		if (!OPEN_FOR_INVITATIONS.contains(institution.status())) {
@@ -70,17 +77,20 @@ class InvitationService {
 					"People cannot be invited to an institution that is " + institution.status() + ".");
 		}
 		return InstitutionContext.call(institutionId,
-				() -> this.transactionTemplate.execute((status) -> issue(institutionId, email, displayName, role)));
+				() -> this.transactionTemplate.execute((status) -> issue(institutionId, invitation, actorId)));
 	}
 
-	private IssuedInvitation issue(UUID institutionId, String email, String displayName, InstitutionRole role) {
-		UserRef account = this.accounts.findByEmail(email).orElse(null);
+	private IssuedInvitation issue(UUID institutionId, Invitation invitation, UUID actorId) {
+		this.placement.requireUsableDepartment(invitation.departmentId());
+		this.placement.requireUsableLocation(invitation.locationId());
+
+		UserRef account = this.accounts.findByEmail(invitation.email()).orElse(null);
 		if (account != null && this.accounts.isPlatformAdministrator(account.id())) {
 			throw new ConflictException("membership.platform-administrator-not-allowed",
 					"A Platform Administrator cannot be a member of an institution.");
 		}
 		if (account == null) {
-			account = this.accounts.createInvited(email, displayName);
+			account = this.accounts.createInvited(invitation.email(), invitation.displayName());
 		}
 
 		InvitationToken token = InvitationToken.generate(institutionId);
@@ -96,10 +106,10 @@ class InvitationService {
 			throw new ConflictException("membership.already-exists",
 					account.email() + " is already a member of this institution.");
 		}
-		if (!this.roleAssignments.existsByMembershipIdAndRoleAndRevokedAtIsNull(membership.getId(), role)) {
-			this.roleAssignments.save(MembershipRoleAssignment.of(membership.getId(), role));
-		}
-		return new IssuedInvitation(membership.getId(), account.email(), role.name(), token.value(), expiresAt);
+		membership.placeIn(invitation.departmentId(), invitation.locationId());
+		this.membershipRoles.replace(membership.getId(), invitation.roles(), actorId);
+		return new IssuedInvitation(membership.getId(), account.email(),
+				invitation.roles().stream().map(Enum::name).sorted().toList(), token.value(), expiresAt);
 	}
 
 	/** What an invitation link is for, so the person opening it can see before accepting. */
@@ -147,7 +157,7 @@ class InvitationService {
 
 	/**
 	 * Finds what a token refers to, or fails with one answer whatever the reason: wrong
-	 * token, already used, expired, institution closed or account disabled.
+	 * token, already used, expired, cancelled, institution closed or account disabled.
 	 */
 	private Pending find(InvitationToken token) {
 		InstitutionMembership membership = this.memberships.findByInvitationTokenHash(token.hash())
@@ -174,10 +184,27 @@ class InvitationService {
 	}
 
 	/**
+	 * Who is being invited, and as what.
+	 *
+	 * @param displayName used only if the person has no account yet
+	 * @param departmentId the department to place them in, or {@code null}
+	 * @param locationId the location to place them at, or {@code null}
+	 */
+	record Invitation(String email, String displayName, Set<InstitutionRole> roles, UUID departmentId,
+			UUID locationId) {
+
+		static Invitation administrator(String email, String displayName) {
+			return new Invitation(email, displayName, Set.of(InstitutionRole.INSTITUTION_ADMIN), null, null);
+		}
+
+	}
+
+	/**
 	 * @param token the secret to put in the invitation link; this is the only time it is
 	 * available, since only its hash is stored
 	 */
-	record IssuedInvitation(UUID membershipId, String email, String role, String token, Instant expiresAt) {
+	record IssuedInvitation(UUID membershipId, String email, List<String> roles, String token,
+			Instant expiresAt) {
 
 		@Override
 		public String toString() {

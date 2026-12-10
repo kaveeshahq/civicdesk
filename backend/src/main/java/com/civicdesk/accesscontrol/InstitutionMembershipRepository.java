@@ -4,6 +4,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -15,7 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
  * security then hides every row. Making the whole repository transactional removes that trap.
  */
 @Transactional(readOnly = true)
-interface InstitutionMembershipRepository extends JpaRepository<InstitutionMembership, UUID> {
+interface InstitutionMembershipRepository
+		extends JpaRepository<InstitutionMembership, UUID>, JpaSpecificationExecutor<InstitutionMembership> {
 
 	Optional<InstitutionMembership> findByUserId(UUID userId);
 

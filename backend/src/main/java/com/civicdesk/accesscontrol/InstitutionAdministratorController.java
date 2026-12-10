@@ -2,7 +2,9 @@ package com.civicdesk.accesscontrol;
 
 import java.util.UUID;
 
+import com.civicdesk.accesscontrol.InvitationService.Invitation;
 import com.civicdesk.accesscontrol.InvitationService.IssuedInvitation;
+import com.civicdesk.shared.security.AuthenticatedUser;
 import com.civicdesk.shared.security.Authorities;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -13,6 +15,7 @@ import jakarta.validation.constraints.Size;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -40,9 +43,9 @@ class InstitutionAdministratorController {
 			+ " token to pass on to them. Calling it again for someone who has not accepted yet issues a new"
 			+ " token and cancels the old one.")
 	public IssuedInvitation inviteAdministrator(@PathVariable UUID institutionId,
-			@Valid @RequestBody InviteAdministratorRequest request) {
-		return this.invitations.invite(institutionId, request.email(), request.displayName(),
-				InstitutionRole.INSTITUTION_ADMIN);
+			@Valid @RequestBody InviteAdministratorRequest request, @AuthenticationPrincipal AuthenticatedUser user) {
+		return this.invitations.invite(institutionId, Invitation.administrator(request.email(), request.displayName()),
+				user.userId());
 	}
 
 	/** @param displayName used only if the person has no account yet */

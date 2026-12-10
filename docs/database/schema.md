@@ -85,6 +85,8 @@ erDiagram
         varchar invitation_token_hash "SHA-256 of the link's secret; set only while INVITED"
         timestamptz invitation_expires_at
         timestamptz accepted_at
+        uuid department_id FK "optional; with institution_id, so it must be the same institution"
+        uuid location_id FK "optional; with institution_id, so it must be the same institution"
         bigint version
         timestamptz created_at
         uuid created_by FK
@@ -113,6 +115,9 @@ erDiagram
 - The invitation link's secret is not stored, only its hash. Reading the database is not
   enough to accept an invitation.
 - What each role permits is defined in code (`InstitutionRole`), not in the database.
+- A member may be placed in one department and at one location (added in Phase 3D). The
+  foreign keys pair each with `institution_id`, so the database itself refuses to place a
+  member in another institution's department or location.
 
 Besides the usual institution policy, `institution_membership` has one more, read-only policy:
 a signed-in person may read **their own** membership rows in any institution. That is what

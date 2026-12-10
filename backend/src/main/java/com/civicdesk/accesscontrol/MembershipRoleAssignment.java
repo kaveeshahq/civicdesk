@@ -41,6 +41,14 @@ class MembershipRoleAssignment extends InstitutionScopedEntity {
 		return assignment;
 	}
 
+	/** Takes the role away, keeping the record of who held it and who withdrew it. */
+	void revoke(Instant now, UUID revokedBy) {
+		if (this.revokedAt == null) {
+			this.revokedAt = now;
+			this.revokedBy = revokedBy;
+		}
+	}
+
 	UUID getMembershipId() {
 		return this.membershipId;
 	}

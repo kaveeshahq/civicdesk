@@ -1,5 +1,7 @@
 package com.civicdesk.identity;
 
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -21,6 +23,9 @@ public interface UserAccounts {
 	Optional<UserRef> findByEmail(String email);
 
 	Optional<UserRef> findById(UUID userId);
+
+	/** Looks up several accounts at once. Ids that are not found are left out of the result. */
+	Map<UUID, UserRef> findByIds(Collection<UUID> userIds);
 
 	/**
 	 * Creates an account for someone who has been invited. It has no password, so it cannot

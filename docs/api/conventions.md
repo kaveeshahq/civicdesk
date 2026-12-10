@@ -171,6 +171,39 @@ Roles and what they permit so far:
 
 A member may hold several roles; their permissions are added together.
 
+## Members
+
+Under `/api/v1/institutions/{institutionId}/members`. Reading needs `institution.member.view`
+(Institution Administrators, IT Officers, Department Managers); changing needs
+`institution.member.manage` (Institution Administrators). A member is identified by their
+membership `id`.
+
+| Method and path | Purpose |
+|---|---|
+| `GET /?status=&role=&departmentId=&locationId=&page=&size=&sort=` | List members. Removed members are left out unless `status=REMOVED`. Sortable by `createdAt`, `status`. |
+| `GET /{id}` | Get one member: name, email, status, roles, department, location. |
+| `POST /invitations` | Body: `{"email", "displayName", "roles": [...], "departmentId", "locationId"}`. Invites a person and returns the one-time token. Inviting someone who has not accepted, or who was removed, issues a new token and sets their roles and placement afresh. |
+| `PUT /{id}` | Body: `{"roles": [...], "departmentId", "locationId"}`. Sets exactly these roles and this placement; whatever is left out is cleared. At least one role. |
+| `POST /{id}/suspend` | `ACTIVE` → `SUSPENDED`. The member is locked out on their next request. |
+| `POST /{id}/reinstate` | `SUSPENDED` → `ACTIVE`. |
+| `POST /{id}/remove` | Any status → `REMOVED`. Withdraws all roles, clears the placement, and cancels a pending invitation. The record is kept. |
+
+Rules:
+
+- **An institution always keeps a working administrator.** A change that would leave no
+  `ACTIVE` member holding `INSTITUTION_ADMIN` is refused (`membership.last-administrator`).
+  An administrator who has been invited but has not accepted does not count.
+- Nobody can suspend or remove themself (`membership.cannot-change-own-status`).
+- A member can be placed only in a department and location of their own institution that
+  are still active. One from another institution answers `404`, like a made-up id.
+- Roles are never erased. Taking one away records when and by whom.
+
+Other error codes: `membership.not-found`, `membership.removed`,
+`membership.invalid-status-transition`, `department.inactive`, `location.inactive`.
+
+Not offered yet: searching members by name or email, and sorting by name. Member lists can be
+filtered by status, role, department and location.
+
 ## Departments and locations
 
 Under `/api/v1/institutions/{institutionId}/departments` and `.../locations`. Both work the
