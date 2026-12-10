@@ -63,8 +63,61 @@ erDiagram
     }
 ```
 
-All four tables belong to the platform, not to any one institution. They are what a Platform
+These four tables belong to the platform, not to any one institution. They are what a Platform
 Administrator manages.
+
+## Membership tables (institution-owned)
+
+Added in Phase 3B. These are the first tables owned by an institution, so they are protected
+by row-level security as described further down.
+
+```mermaid
+erDiagram
+    institution  ||--o{ institution_membership : "has members"
+    user_account ||--o{ institution_membership : "belongs through"
+    institution_membership ||--o{ institution_membership_role : "holds"
+
+    institution_membership {
+        uuid id PK
+        uuid institution_id FK
+        uuid user_id FK
+        varchar status "INVITED, ACTIVE, SUSPENDED, REMOVED"
+        varchar invitation_token_hash "SHA-256 of the link's secret; set only while INVITED"
+        timestamptz invitation_expires_at
+        timestamptz accepted_at
+        bigint version
+        timestamptz created_at
+        uuid created_by FK
+        timestamptz updated_at
+        uuid updated_by FK
+    }
+
+    institution_membership_role {
+        uuid id PK
+        uuid institution_id FK
+        uuid membership_id FK "with institution_id, so it must be the same institution"
+        varchar role_code "INSTITUTION_ADMIN, IT_OFFICER, DEPARTMENT_MANAGER, STAFF"
+        timestamptz revoked_at "null = currently held"
+        uuid revoked_by FK
+        bigint version
+        timestamptz created_at
+        uuid created_by FK
+    }
+```
+
+- A person has one membership row per institution (`UNIQUE (institution_id, user_id)`). It is
+  never deleted: someone who leaves becomes `REMOVED`, and the row is reused if they return.
+- Roles are never deleted either. Taking a role away fills in `revoked_at` and `revoked_by`, so
+  who held which role, and when, stays on record. A member holds each role at most once at a
+  time (`uq_membership_role_active`).
+- The invitation link's secret is not stored, only its hash. Reading the database is not
+  enough to accept an invitation.
+- What each role permits is defined in code (`InstitutionRole`), not in the database.
+
+Besides the usual institution policy, `institution_membership` has one more, read-only policy:
+a signed-in person may read **their own** membership rows in any institution. That is what
+lets the application show someone which institutions they belong to before they have chosen
+one. It never allows a change, and it does not extend to roles.
 
 ## Rules the database enforces itself
 
@@ -96,10 +149,10 @@ insert into and read `institution_status_change`, so history cannot be rewritten
 application refuses to start if it is connected as a superuser, as a role that bypasses
 row-level security, or as a role that owns tables.
 
-## Institution-owned tables (from Phase 3)
+## The pattern for institution-owned tables
 
-Departments, locations, cases, assets and letters will each belong to one institution. Every
-such table must follow this pattern, defined in migration `V0003`:
+Memberships already follow it. Departments, locations, cases, assets and letters will too.
+Every such table must be built like this, as defined in migration `V0003`:
 
 ```sql
 CREATE TABLE department (
@@ -128,6 +181,13 @@ independent layers:
 
 With no institution chosen, both layers return no rows. That is what a Platform Administrator
 gets: they manage the registry above and see nothing inside any institution.
+
+**Institution-owned data must be read and written inside a transaction.** The application
+tells the database which institution (and which signed-in user) the work is for at the moment
+a transaction begins. A query run with no transaction counts as belonging to no institution
+and returns nothing. Repositories for institution-owned entities are therefore annotated
+`@Transactional(readOnly = true)`, because Spring Data only makes its built-in methods
+transactional, not the query methods declared on a repository.
 
 `InstitutionTableConventionIT` inspects the database and fails the build if any table with an
 `institution_id` column is missing a required column, row-level security, a policy, or the

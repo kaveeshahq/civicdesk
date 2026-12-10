@@ -123,11 +123,15 @@ class SecurityConfigTest {
 			.andExpect(jsonPath("$.code").value("auth.forbidden"));
 	}
 
-	/** Being a Platform Administrator opens the platform paths only, nothing else. */
+	/**
+	 * Being a Platform Administrator opens the platform paths only, nothing else. That they
+	 * are also kept out of every institution's workspace is proven against the real database
+	 * in InstitutionAccessIT.
+	 */
 	@Test
 	@WithMockUser(authorities = Authorities.PLATFORM_INSTITUTION_MANAGE)
 	void platformAdministratorIsStillForbiddenOutsidePlatformPaths() throws Exception {
-		this.mockMvc.perform(get("/api/v1/institutions/0193a5c2-7d1e-7c3a-9f4b-2a6d8e1f0b3c/cases"))
+		this.mockMvc.perform(get("/api/v1/reports/overview"))
 			.andExpect(status().isForbidden())
 			.andExpect(jsonPath("$.code").value("auth.forbidden"));
 	}

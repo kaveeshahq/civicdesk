@@ -119,6 +119,58 @@ Error codes specific to institutions: `institution.not-found`,
 `institution.invalid-status-transition`, `institution.stale-version`,
 `institution.deactivated`.
 
+## Invitations and memberships
+
+People join an institution by invitation. The invitation token is returned once, when the
+invitation is issued, and is passed to the person as a link.
+
+| Method and path | Who | Purpose |
+|---|---|---|
+| `POST /api/v1/platform/institutions/{id}/administrators` | Platform Administrator | Body: `{"email", "displayName"}`. Invites a person as Institution Administrator and returns the token. Repeating it before they accept issues a new token and cancels the old one. |
+| `POST /api/v1/invitations/lookup` | Anyone with the token | Body: `{"token"}`. Shows the institution, the email, and whether a password must be chosen. |
+| `POST /api/v1/invitations/accept` | Anyone with the token | Body: `{"token", "password"}`. A new person sets their password (12 to 200 characters). Someone who already has an account must be signed in to it instead, and their password is not changed. |
+| `GET /api/v1/me/institutions` | Signed-in user | The institutions the caller is an active member of. |
+| `GET /api/v1/institutions/{id}/membership` | Active member | The caller's roles and permissions in that institution. |
+
+Rules:
+
+- An institution can be activated only once at least one Institution Administrator has been
+  invited (`institution.activation-blocked` otherwise).
+- A Platform Administrator can never be a member of an institution, and cannot enter one.
+- The token goes in the request body, never in the URL, so it does not appear in logs.
+
+Error codes: `invitation.invalid` (wrong, used, expired or cancelled link; one answer for
+all), `invitation.password-required`, `invitation.sign-in-required`,
+`membership.already-exists`, `membership.platform-administrator-not-allowed`,
+`institution.not-open-for-invitations`, `institution.activation-blocked`.
+
+## Working inside an institution
+
+Everything that belongs to an institution lives under `/api/v1/institutions/{institutionId}/`.
+The id in the URL is only a claim. On every request the server checks that the signed-in user
+is an active member and that the institution is `ACTIVE`, and gives the request the
+permissions of the user's roles there. Removing a member, changing their roles or suspending
+the institution therefore takes effect on the very next request.
+
+| Situation | Answer |
+|---|---|
+| Not signed in | `401 auth.unauthenticated` |
+| No such institution, not a member, membership suspended or removed, or the id is malformed | `404 institution.not-found` (identical in every case) |
+| Member, but the institution is suspended, pending or deactivated | `409 institution.not-active` |
+| Platform Administrator | `403 institution.platform-administrator-not-allowed` |
+| Member without the permission the endpoint needs | `403 auth.forbidden` |
+
+Roles and what they permit so far:
+
+| Role | Permissions |
+|---|---|
+| `INSTITUTION_ADMIN` | `institution.member.view`, `institution.member.manage`, `institution.structure.view`, `institution.structure.manage` |
+| `IT_OFFICER` | `institution.member.view`, `institution.structure.view` |
+| `DEPARTMENT_MANAGER` | `institution.member.view`, `institution.structure.view` |
+| `STAFF` | `institution.structure.view` |
+
+A member may hold several roles; their permissions are added together.
+
 ## Request tracing
 
 Every response carries `X-Request-Id`. A client may send its own (letters, digits, `.`, `_`,

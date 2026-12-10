@@ -77,6 +77,13 @@ class InstitutionApiIT {
 		return JsonPath.read(response, "$.id");
 	}
 
+	/** An institution can be activated only once it has an administrator assigned. */
+	private void assignAdministrator(String institutionId) throws Exception {
+		asAdmin(post(BASE + "/" + institutionId + "/administrators").content("{\"email\": \"admin-" + UUID.randomUUID()
+				+ "@civicdesk.test\", \"displayName\": \"Institution Administrator\"}"))
+			.andExpect(status().isCreated());
+	}
+
 	// --- the whole life of an institution ---------------------------------------------------
 
 	@Test
@@ -105,6 +112,7 @@ class InstitutionApiIT {
 			.andExpect(jsonPath("$.name").value("Bureau of Rehabilitation"))
 			.andExpect(jsonPath("$.contactEmail").value("info@bor.example"));
 
+		assignAdministrator(id);
 		asAdmin(post(BASE + "/" + id + "/activate")).andExpect(status().isOk())
 			.andExpect(jsonPath("$.status").value("ACTIVE"))
 			.andExpect(jsonPath("$.version").value(1));
@@ -169,6 +177,7 @@ class InstitutionApiIT {
 		asAdmin(post(BASE + "/" + id + "/suspend").content("{\"reason\": \"x\"}")).andExpect(status().isConflict());
 		asAdmin(post(BASE + "/" + id + "/reinstate")).andExpect(status().isConflict());
 
+		assignAdministrator(id);
 		asAdmin(post(BASE + "/" + id + "/activate")).andExpect(status().isOk());
 
 		// ACTIVE: cannot be activated again or reinstated.
@@ -213,6 +222,7 @@ class InstitutionApiIT {
 			.andExpect(jsonPath("$.status").value("PENDING"))
 			.andExpect(jsonPath("$.version").value(1));
 
+		assignAdministrator(id);
 		asAdmin(post(BASE + "/" + id + "/activate")).andExpect(status().isOk())
 			.andExpect(jsonPath("$.version").value(2));
 
@@ -274,6 +284,7 @@ class InstitutionApiIT {
 			.getResponse()
 			.getContentAsString();
 		String activeId = JsonPath.read(activeResponse, "$.id");
+		assignAdministrator(activeId);
 		asAdmin(post(BASE + "/" + activeId + "/activate")).andExpect(status().isOk());
 
 		// By text in the name, in any letter case, sorted by name.

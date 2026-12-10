@@ -13,6 +13,7 @@ import com.civicdesk.shared.error.NotFoundException;
 import jakarta.persistence.criteria.Predicate;
 import org.hibernate.exception.ConstraintViolationException;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -20,6 +21,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
 /**
@@ -37,9 +39,16 @@ class InstitutionService implements InstitutionDirectory {
 
 	private final InstitutionStatusChangeRepository statusChanges;
 
-	InstitutionService(InstitutionRepository institutions, InstitutionStatusChangeRepository statusChanges) {
+	private final ObjectProvider<ActivationPrecondition> activationPreconditions;
+
+	private final TransactionTemplate transactionTemplate;
+
+	InstitutionService(InstitutionRepository institutions, InstitutionStatusChangeRepository statusChanges,
+			ObjectProvider<ActivationPrecondition> activationPreconditions, TransactionTemplate transactionTemplate) {
 		this.institutions = institutions;
 		this.statusChanges = statusChanges;
+		this.activationPreconditions = activationPreconditions;
+		this.transactionTemplate = transactionTemplate;
 	}
 
 	@Transactional
@@ -92,9 +101,21 @@ class InstitutionService implements InstitutionDirectory {
 		return saveCatchingDuplicateCode(institution);
 	}
 
-	@Transactional
+	/**
+	 * Not one transaction like the other methods: the preconditions are checked first, each
+	 * doing its own database work, and only the status change itself is transactional.
+	 */
 	Institution activate(UUID id) {
-		return changeStatus(id, InstitutionStatus.ACTIVE, InstitutionStatus.PENDING, null);
+		requireStatus(load(id), InstitutionStatus.PENDING);
+		this.activationPreconditions.orderedStream()
+			.map((precondition) -> precondition.reasonActivationIsBlocked(id))
+			.flatMap(Optional::stream)
+			.findFirst()
+			.ifPresent((reason) -> {
+				throw new ConflictException("institution.activation-blocked", reason);
+			});
+		return this.transactionTemplate
+			.execute((status) -> changeStatus(id, InstitutionStatus.ACTIVE, InstitutionStatus.PENDING, null));
 	}
 
 	@Transactional
@@ -143,14 +164,20 @@ class InstitutionService implements InstitutionDirectory {
 	private Institution changeStatus(UUID id, InstitutionStatus target, InstitutionStatus requiredCurrent,
 			String reason) {
 		Institution institution = load(id);
-		if (requiredCurrent != null && institution.getStatus() != requiredCurrent) {
-			throw new ConflictException("institution.invalid-status-transition", "This action applies to an institution"
-					+ " that is " + requiredCurrent + ", but this one is " + institution.getStatus() + ".");
+		if (requiredCurrent != null) {
+			requireStatus(institution, requiredCurrent);
 		}
 		InstitutionStatus previous = institution.transitionTo(target);
 		this.statusChanges.save(InstitutionStatusChange.of(institution.getId(), previous, target, reason));
 		// Flushing here means the returned institution already carries its new version.
 		return this.institutions.saveAndFlush(institution);
+	}
+
+	private static void requireStatus(Institution institution, InstitutionStatus required) {
+		if (institution.getStatus() != required) {
+			throw new ConflictException("institution.invalid-status-transition", "This action applies to an institution"
+					+ " that is " + required + ", but this one is " + institution.getStatus() + ".");
+		}
 	}
 
 	private Institution load(UUID id) {

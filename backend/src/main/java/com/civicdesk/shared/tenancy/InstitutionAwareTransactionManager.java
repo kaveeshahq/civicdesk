@@ -3,31 +3,37 @@ package com.civicdesk.shared.tenancy;
 import java.sql.PreparedStatement;
 import java.util.UUID;
 
+import com.civicdesk.shared.security.AuthenticatedUser;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.Session;
 
 import org.springframework.orm.jpa.EntityManagerFactoryUtils;
 import org.springframework.orm.jpa.JpaTransactionManager;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.TransactionDefinition;
 
 /**
- * Tells the database which institution each transaction is for.
+ * Tells the database who each transaction is for.
  *
- * <p>Right after a transaction begins, the current institution's id is stored in the
- * PostgreSQL setting {@code app.institution_id}, for that transaction only. The row-level
- * security policies on institution-owned tables compare rows against it. PostgreSQL discards
- * the setting itself when the transaction ends, so nothing can carry over to whoever uses
- * the connection next.
+ * <p>Right after a transaction begins, two PostgreSQL settings are stored for that
+ * transaction only: {@code app.institution_id}, the institution the work is being done for,
+ * and {@code app.user_id}, the signed-in user. The row-level security policies on
+ * institution-owned tables compare rows against them. PostgreSQL discards the settings
+ * itself when the transaction ends, so nothing can carry over to whoever uses the connection
+ * next.
  *
- * <p>A transaction with no institution sets nothing, and the policies then match no rows.
+ * <p>A transaction with no institution and no user sets nothing, and the policies then match
+ * no rows.
  *
  * <p>This is the second layer of isolation. The first is Hibernate's own filtering (see
  * {@link InstitutionScopedEntity}); this one still holds when a query bypasses Hibernate.
  */
 class InstitutionAwareTransactionManager extends JpaTransactionManager {
 
-	private static final String SET_INSTITUTION = "SELECT set_config('app.institution_id', ?, true)";
+	private static final String ANNOUNCE = "SELECT set_config('app.institution_id', ?, true),"
+			+ " set_config('app.user_id', ?, true)";
 
 	InstitutionAwareTransactionManager(EntityManagerFactory entityManagerFactory) {
 		super(entityManagerFactory);
@@ -37,24 +43,35 @@ class InstitutionAwareTransactionManager extends JpaTransactionManager {
 	protected void doBegin(Object transaction, TransactionDefinition definition) {
 		super.doBegin(transaction, definition);
 		UUID institutionId = InstitutionContext.current().orElse(null);
-		if (institutionId == null) {
+		UUID userId = signedInUserId();
+		if (institutionId == null && userId == null) {
 			return;
 		}
 		try {
-			announceInstitution(institutionId);
+			announce(institutionId, userId);
 		}
 		catch (RuntimeException ex) {
-			// The transaction has started but must not be used: without the setting it would
-			// run with no institution. Undo the begin so nothing is left bound to this thread.
+			// The transaction has started but must not be used: without the settings it
+			// would run as nobody. Undo the begin so nothing is left bound to this thread.
 			abandon(transaction, ex);
 			throw ex;
 		}
 	}
 
-	private void announceInstitution(UUID institutionId) {
+	private static UUID signedInUserId() {
+		Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+		if (authentication != null && authentication.getPrincipal() instanceof AuthenticatedUser user) {
+			return user.userId();
+		}
+		return null;
+	}
+
+	private void announce(UUID institutionId, UUID userId) {
 		currentEntityManager().unwrap(Session.class).doWork((connection) -> {
-			try (PreparedStatement statement = connection.prepareStatement(SET_INSTITUTION)) {
-				statement.setString(1, institutionId.toString());
+			try (PreparedStatement statement = connection.prepareStatement(ANNOUNCE)) {
+				// An empty value means "none"; the database functions read it as NULL.
+				statement.setString(1, (institutionId != null) ? institutionId.toString() : "");
+				statement.setString(2, (userId != null) ? userId.toString() : "");
 				statement.execute();
 			}
 		});

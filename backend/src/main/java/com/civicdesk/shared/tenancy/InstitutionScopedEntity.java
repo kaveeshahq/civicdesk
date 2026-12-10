@@ -18,6 +18,13 @@ import org.hibernate.annotations.TenantId;
  *
  * <p>The matching database table must follow the pattern described in migration
  * {@code V0003}, which adds the database's own enforcement of the same rule.
+ *
+ * <p><strong>Always read and write these records inside a transaction.</strong> The database
+ * learns which institution the work is for at the moment a transaction begins. A query run
+ * with no transaction is treated as belonging to no institution and returns nothing. Spring
+ * Data only makes its built-in repository methods transactional, so a repository for an
+ * institution-owned entity should itself be annotated {@code @Transactional(readOnly = true)}
+ * to cover the query methods declared on it.
  */
 @MappedSuperclass
 public abstract class InstitutionScopedEntity extends BaseEntity {

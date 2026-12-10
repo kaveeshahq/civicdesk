@@ -40,6 +40,17 @@ class UserAccount extends BaseEntity {
 		return email.strip().toLowerCase(Locale.ROOT);
 	}
 
+	/**
+	 * Gives a password to an account that has none, which is how an invited person completes
+	 * their account. An existing password can never be replaced through here.
+	 */
+	void setInitialPassword(String passwordHash) {
+		if (this.passwordHash != null) {
+			throw new IllegalStateException("This account already has a password.");
+		}
+		this.passwordHash = passwordHash;
+	}
+
 	String getEmail() {
 		return this.email;
 	}

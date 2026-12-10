@@ -55,6 +55,7 @@ public class SecurityConfig {
 			@Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver,
 			SecurityContextRepository securityContextRepository, CsrfTokenRepository csrfTokenRepository,
 			ObjectProvider<UserDetailsService> userDetailsService,
+			ObjectProvider<InstitutionAccessResolver> institutionAccessResolver,
 			@Value("${server.servlet.session.cookie.name:JSESSIONID}") String sessionCookieName) throws Exception {
 		http.securityContext((context) -> context.securityContextRepository(securityContextRepository))
 			// The token travels in a cookie the front end can read and must be sent back in the
@@ -77,12 +78,25 @@ public class SecurityConfig {
 				.requestMatchers(HttpMethod.GET, CSRF_PATH).permitAll()
 				.requestMatchers(HttpMethod.POST, LOGIN_PATH).permitAll()
 				.requestMatchers(HttpMethod.GET, CURRENT_USER_PATH).authenticated()
+				// An invitation link is opened by someone who may not have an account yet.
+				.requestMatchers(HttpMethod.POST, "/api/v1/invitations/lookup", "/api/v1/invitations/accept")
+				.permitAll()
+				.requestMatchers("/api/v1/me/**").authenticated()
 				.requestMatchers("/api/v1/platform/**").hasAuthority(Authorities.PLATFORM_INSTITUTION_MANAGE)
+				// Being signed in is only the first condition here. InstitutionContextFilter then
+				// requires active membership of the institution in the URL, and each endpoint
+				// requires a permission held within it.
+				.requestMatchers(InstitutionContextFilter.PATH_PREFIX + "**").authenticated()
 				.anyRequest().denyAll())
 			.exceptionHandling((exceptions) -> exceptions.authenticationEntryPoint(authenticationEntryPoint)
 				.accessDeniedHandler(accessDeniedHandler));
+		// Order matters, and filters added before the same filter run in the order they are
+		// added: first bring the signed-in user up to date, then decide what they are within
+		// the institution, and only then apply the authorization rules above.
 		userDetailsService.ifAvailable((users) -> http.addFilterBefore(new CurrentUserRefreshFilter(users),
 				AuthorizationFilter.class));
+		institutionAccessResolver.ifAvailable((access) -> http
+			.addFilterBefore(new InstitutionContextFilter(access, resolver), AuthorizationFilter.class));
 		return http.build();
 	}
 
