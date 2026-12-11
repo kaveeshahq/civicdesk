@@ -136,3 +136,21 @@ requests at once to prove it; with the lock removed, that test fails.
 
 **Recovery.** If an institution ever needs a new administrator from outside, a Platform
 Administrator can still invite one.
+
+## 10. Phase 4 decisions: IT cases
+
+- **Two kinds of case with fixed stages.** A service request goes Reported → In Progress →
+  Waiting → Resolved → Closed. An equipment repair follows the ten stages of the blueprint.
+  A repair fixed on site may skip the transfer stages; a case never moves backwards; either
+  kind can be cancelled before it finishes. Institutions defining their own stages is left
+  for later.
+- **Who sees what.** Staff see the cases they reported. Department Managers also see their
+  department's cases and decide the approval step. IT Officers and Institution Administrators
+  see and work on every case.
+- **Fixed categories and priorities for now.** Institution-managed categories can be added
+  later.
+- **Closing needs a resolution note.** IT staff close cases; the reporter does not have to
+  confirm.
+- **Equipment is described in words** on the case until the asset register (Phase 7) exists.
+  Stages such as "Dispatched" are status changes with a note until correspondence (Phase 5)
+  and equipment transfer (Phase 6) attach real records to them.

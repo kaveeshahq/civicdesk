@@ -60,7 +60,8 @@ class InstitutionAccessService implements InstitutionAccessResolver, ActivationP
 			roles.add(assignment.getRole().name());
 			permissions.addAll(assignment.getRole().permissions());
 		}
-		return new InstitutionAccess(institutionId, membership.getId(), roles, permissions);
+		return new InstitutionAccess(institutionId, membership.getId(), membership.getDepartmentId(),
+				membership.getLocationId(), roles, permissions);
 	}
 
 	/**

@@ -204,6 +204,74 @@ erDiagram
 - Neither is ever deleted. One that is no longer used is marked inactive, so that records
   which refer to it later (members, cases, assets) keep making sense.
 
+## Case tables (institution-owned)
+
+Added in Phase 4A.
+
+```mermaid
+erDiagram
+    institution ||--o{ service_case : "has"
+    institution_membership ||--o{ service_case : "reported by / assigned to"
+    department ||--o{ service_case : "filed under"
+    location ||--o{ service_case : "at"
+    service_case ||--o{ service_case_activity : "history"
+
+    service_case {
+        uuid id PK
+        uuid institution_id FK
+        varchar case_number "IT-2026-0042, unique within the institution"
+        varchar case_type "SERVICE_REQUEST, EQUIPMENT_REPAIR"
+        varchar category
+        varchar priority "LOW, NORMAL, HIGH, URGENT"
+        varchar status
+        varchar title
+        varchar description
+        varchar equipment_description "in words, until the asset register exists"
+        varchar equipment_identifier "serial or inventory number"
+        uuid reported_by FK "a membership"
+        uuid assigned_to FK "a membership, optional"
+        uuid department_id FK
+        uuid location_id FK
+        varchar next_action
+        varchar resolution "required to close"
+        timestamptz closed_at
+        bigint version
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    service_case_activity {
+        uuid id PK
+        uuid institution_id FK
+        uuid case_id FK
+        varchar activity_type "REPORTED, DETAILS_CHANGED, STATUS_CHANGED, ASSIGNED, NEXT_ACTION_CHANGED, COMMENT"
+        uuid actor FK "the membership of whoever did it"
+        timestamptz occurred_at
+        varchar from_status
+        varchar to_status
+        uuid from_assignee FK
+        uuid to_assignee FK
+        varchar note
+    }
+
+    service_case_number {
+        uuid institution_id PK
+        integer year PK
+        integer last_number
+    }
+```
+
+- People on a case are referred to by their **membership**, and every reference to a member,
+  department or location is paired with `institution_id`. A case can therefore only ever
+  point at people and places of its own institution.
+- `service_case_activity` is the case's history and timeline. The application may only read
+  it and add to it, never change or delete.
+- `service_case_number` holds the last number handed out per institution and year. A new case
+  takes the next one inside its own transaction, which locks that row until the transaction
+  ends: no two cases share a number, and a report that fails gives its number back.
+- A closed case must have a resolution, and only a closed case has a closing time
+  (`ck_service_case_resolution`, `ck_service_case_closed_at`).
+
 ## The pattern for institution-owned tables
 
 Memberships, departments and locations already follow it. Cases, assets and letters will too.

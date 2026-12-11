@@ -164,12 +164,46 @@ Roles and what they permit so far:
 
 | Role | Permissions |
 |---|---|
-| `INSTITUTION_ADMIN` | `institution.member.view`, `institution.member.manage`, `institution.structure.view`, `institution.structure.manage` |
-| `IT_OFFICER` | `institution.member.view`, `institution.structure.view` |
-| `DEPARTMENT_MANAGER` | `institution.member.view`, `institution.structure.view` |
-| `STAFF` | `institution.structure.view` |
+| `INSTITUTION_ADMIN` | Everything below, plus `institution.member.manage` and `institution.structure.manage` |
+| `IT_OFFICER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-all`, `institution.case.manage` |
+| `DEPARTMENT_MANAGER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-department`, `institution.case.approve` |
+| `STAFF` | `institution.structure.view`, `institution.case.report` |
 
 A member may hold several roles; their permissions are added together.
+
+## Cases
+
+Under `/api/v1/institutions/{institutionId}/cases`. Every member may use these endpoints
+(`institution.case.report`); what each person finds differs.
+
+**Who sees which cases**
+
+| Person | Sees |
+|---|---|
+| Anyone | The cases they reported |
+| Department Manager (`institution.case.view-department`) | Also every case of the department they are placed in |
+| IT Officer, Institution Administrator (`institution.case.view-all`) | Every case in the institution |
+
+A case a person may not see answers `404 case.not-found`, exactly as if it did not exist.
+
+| Method and path | Purpose |
+|---|---|
+| `POST /` | Report a case. Body: `type` (`SERVICE_REQUEST` or `EQUIPMENT_REPAIR`), `category`, `title`, `description`; optional `priority` (default `NORMAL`), `equipmentDescription`, `equipmentIdentifier`, `departmentId`, `locationId`. If no department or location is given, the reporter's own is used. |
+| `GET /?status=&type=&category=&priority=&departmentId=&locationId=&mine=&q=&page=&size=&sort=` | List the cases the caller may see, newest first. `mine=true` narrows to cases the caller reported; `q` matches text in the title or case number. Sortable by `createdAt`, `updatedAt`, `caseNumber`, `status`. |
+| `GET /{id}` | Get one case. |
+| `PUT /{id}` | Correct the details. Needs `version`. |
+
+- **Categories:** `COMPUTER`, `PRINTER`, `NETWORK`, `SOFTWARE`, `EMAIL_ACCOUNT`, `OTHER`.
+  **Priorities:** `LOW`, `NORMAL`, `HIGH`, `URGENT`.
+- **Case numbers** look like `IT-2026-0042`: per institution, in order, starting again each
+  year. Two cases reported at the same moment never share a number, and none is skipped.
+- **Who may correct a case:** IT staff (`institution.case.manage`) until the case is closed or
+  cancelled; the person who reported it until IT staff have started on it
+  (`case.change-not-allowed` after that).
+- Everything that happens to a case is written to an add-only history.
+
+Error codes: `case.not-found`, `case.stale-version`, `case.change-not-allowed`,
+`case.finished`.
 
 ## Members
 

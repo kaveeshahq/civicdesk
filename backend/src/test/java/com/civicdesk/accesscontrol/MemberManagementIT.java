@@ -36,7 +36,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -160,7 +163,8 @@ class MemberManagementIT {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.roles", containsInAnyOrder("IT_OFFICER", "STAFF")))
 			.andExpect(jsonPath("$.permissions",
-					containsInAnyOrder("institution.member.view", "institution.structure.view")));
+					hasItems("institution.member.view", "institution.structure.view")))
+			.andExpect(jsonPath("$.permissions", not(hasItem("institution.member.manage"))));
 	}
 
 	@Test
@@ -234,7 +238,8 @@ class MemberManagementIT {
 		String finance = department(this.a, "FIN");
 		String headOffice = location(this.a, "HQ");
 		JoinedMember member = TestInstitutions.join(this.mockMvc, this.a, "STAFF");
-		enter(this.a, member.session()).andExpect(jsonPath("$.permissions", contains("institution.structure.view")));
+		enter(this.a, member.session()).andExpect(jsonPath("$.permissions", hasItem("institution.structure.view")))
+			.andExpect(jsonPath("$.permissions", not(hasItem("institution.member.view"))));
 
 		update(this.a, member.membershipId(), """
 				{"roles": ["DEPARTMENT_MANAGER", "STAFF"], "departmentId": "%s", "locationId": "%s"}
@@ -246,7 +251,8 @@ class MemberManagementIT {
 		// The member's very next request already carries the new role's permissions.
 		enter(this.a, member.session()).andExpect(jsonPath("$.roles", containsInAnyOrder("DEPARTMENT_MANAGER", "STAFF")))
 			.andExpect(jsonPath("$.permissions",
-					containsInAnyOrder("institution.member.view", "institution.structure.view")));
+					hasItems("institution.member.view", "institution.structure.view")))
+			.andExpect(jsonPath("$.permissions", not(hasItem("institution.member.manage"))));
 
 		// Leaving the placement out clears it.
 		update(this.a, member.membershipId(), "{\"roles\": [\"STAFF\"]}").andExpect(status().isOk())

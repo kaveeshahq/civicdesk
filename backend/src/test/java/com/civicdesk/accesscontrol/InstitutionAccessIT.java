@@ -26,7 +26,10 @@ import static com.civicdesk.TestCsrf.csrf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -91,7 +94,7 @@ class InstitutionAccessIT {
 			.andExpect(jsonPath("$.institutionId").value(this.a.id().toString()))
 			.andExpect(jsonPath("$.membershipId").isNotEmpty())
 			.andExpect(jsonPath("$.roles", containsInAnyOrder("INSTITUTION_ADMIN")))
-			.andExpect(jsonPath("$.permissions", containsInAnyOrder("institution.member.view",
+			.andExpect(jsonPath("$.permissions", hasItems("institution.member.view",
 					"institution.member.manage", "institution.structure.view", "institution.structure.manage")));
 	}
 
@@ -102,10 +105,11 @@ class InstitutionAccessIT {
 		MockHttpSession session = this.a.administrator().session();
 
 		enter(this.a.id(), session).andExpect(jsonPath("$.roles", containsInAnyOrder("INSTITUTION_ADMIN")))
-			.andExpect(jsonPath("$.permissions", hasSize(4)));
+			.andExpect(jsonPath("$.permissions", hasItem("institution.member.manage")));
 		enter(this.b.id(), session).andExpect(status().isOk())
 			.andExpect(jsonPath("$.roles", containsInAnyOrder("STAFF")))
-			.andExpect(jsonPath("$.permissions", containsInAnyOrder("institution.structure.view")));
+			.andExpect(jsonPath("$.permissions", hasItem("institution.structure.view")))
+			.andExpect(jsonPath("$.permissions", not(hasItem("institution.member.manage"))));
 	}
 
 	@Test
@@ -118,7 +122,8 @@ class InstitutionAccessIT {
 		enter(this.a.id(), TestSessions.signIn(this.mockMvc, email, TestData.USER_PASSWORD))
 			.andExpect(jsonPath("$.roles", containsInAnyOrder("STAFF", "IT_OFFICER")))
 			.andExpect(jsonPath("$.permissions",
-					containsInAnyOrder("institution.member.view", "institution.structure.view")));
+					hasItems("institution.member.view", "institution.structure.view")))
+			.andExpect(jsonPath("$.permissions", not(hasItem("institution.member.manage"))));
 	}
 
 	// --- people who do not belong -----------------------------------------------------------
@@ -212,7 +217,7 @@ class InstitutionAccessIT {
 	@Test
 	void takingARoleAwayRemovesItsPermissionsImmediately() throws Exception {
 		MockHttpSession member = this.a.administrator().session();
-		enter(this.a.id(), member).andExpect(jsonPath("$.permissions", hasSize(4)));
+		enter(this.a.id(), member).andExpect(jsonPath("$.permissions", hasItem("institution.member.manage")));
 
 		TestData.inInstitution(this.transactionTemplate, this.a.id(), () -> this.jdbcTemplate.update("""
 				UPDATE institution_membership_role SET revoked_at = now(), revoked_by = ?

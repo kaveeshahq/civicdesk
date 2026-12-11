@@ -5,7 +5,8 @@
  * signed-in person work in this institution, and as what?" It also handles how people come
  * to belong to an institution in the first place, which is by invitation.
  *
- * <p>Everything in this module is internal. Other modules see its decisions through
+ * <p>Other modules may use only {@link com.civicdesk.accesscontrol.MemberDirectory} and
+ * {@link com.civicdesk.accesscontrol.MemberRef}. They see this module's decisions through
  * {@link com.civicdesk.shared.security.InstitutionAccess} and the permissions named in
  * {@link com.civicdesk.shared.security.Authorities}.
  */

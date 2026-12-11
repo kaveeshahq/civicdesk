@@ -31,6 +31,15 @@ class InstitutionTableConventionIT {
 			// The status history of the institution registry itself, managed by Platform Administrators.
 			"institution_status_change");
 
+	/**
+	 * Institution-owned tables that have no {@code id} column because nothing ever refers to
+	 * their rows. They are fully isolated like any other; only the {@code (institution_id, id)}
+	 * key, which exists for other tables to point at, does not apply.
+	 */
+	private static final Set<String> WITHOUT_ID = Set.of(
+			// One counter per institution and year, keyed by exactly those two columns.
+			"service_case_number");
+
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
 
@@ -79,8 +88,10 @@ class InstitutionTableConventionIT {
 			assertThat(table.get("row_security_enabled")).as("%s has row-level security enabled", name)
 				.isEqualTo(true);
 			assertThat(table.get("has_policy")).as("%s has a row-level security policy", name).isEqualTo(true);
-			assertThat(table.get("has_institution_and_id_key")).as("%s has UNIQUE (institution_id, id)", name)
-				.isEqualTo(true);
+			if (!WITHOUT_ID.contains(name)) {
+				assertThat(table.get("has_institution_and_id_key")).as("%s has UNIQUE (institution_id, id)", name)
+					.isEqualTo(true);
+			}
 		}
 	}
 

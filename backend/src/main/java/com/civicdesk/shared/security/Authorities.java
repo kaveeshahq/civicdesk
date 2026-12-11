@@ -25,6 +25,21 @@ public final class Authorities {
 	/** Create and change the institution's departments and locations. */
 	public static final String INSTITUTION_STRUCTURE_MANAGE = "institution.structure.manage";
 
+	/** Report an IT case, and see and follow the cases one has reported. */
+	public static final String INSTITUTION_CASE_REPORT = "institution.case.report";
+
+	/** See the cases of one's own department. */
+	public static final String INSTITUTION_CASE_VIEW_DEPARTMENT = "institution.case.view-department";
+
+	/** See every case in the institution. */
+	public static final String INSTITUTION_CASE_VIEW_ALL = "institution.case.view-all";
+
+	/** Work on cases: edit them, assign them, move them through their stages, close them. */
+	public static final String INSTITUTION_CASE_MANAGE = "institution.case.manage";
+
+	/** Decide a case that is waiting for approval. */
+	public static final String INSTITUTION_CASE_APPROVE = "institution.case.approve";
+
 	private Authorities() {
 	}
 
