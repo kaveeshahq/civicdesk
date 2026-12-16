@@ -25,7 +25,8 @@ The project is built backend-first, one phase at a time.
 | 3C | Departments and locations | Done |
 | 3D | Institution administration: inviting staff, assigning roles, department and location | Done |
 | 4A | IT cases: reporting, finding and correcting them, with case numbers | Done |
-| 4B–4C | Assignment and stages, comments and timeline | Next |
+| 4B | Assigning cases and moving them through their stages, with approval | Done |
+| 4C | Comments and the case timeline | Next |
 | 5+ | Correspondence, equipment transfer, assets | Planned |
 
 ## Technology

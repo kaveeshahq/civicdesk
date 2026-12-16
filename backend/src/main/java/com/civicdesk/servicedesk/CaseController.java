@@ -67,16 +67,18 @@ class CaseController {
 	public PagedModel<CaseView> list(@RequestParam(required = false) CaseStatus status,
 			@RequestParam(required = false) CaseType type, @RequestParam(required = false) CaseCategory category,
 			@RequestParam(required = false) CasePriority priority, @RequestParam(required = false) UUID departmentId,
-			@RequestParam(required = false) UUID locationId, @RequestParam(defaultValue = "false") boolean mine,
-			@RequestParam(required = false) String q,
+			@RequestParam(required = false) UUID locationId, @RequestParam(required = false) UUID assignedTo,
+			@RequestParam(defaultValue = "false") boolean unassigned,
+			@RequestParam(defaultValue = "false") boolean mine, @RequestParam(required = false) String q,
 			@PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable,
 			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
-		CaseFilter filter = new CaseFilter(status, type, category, priority, departmentId, locationId, mine, q);
+		CaseFilter filter = new CaseFilter(status, type, category, priority, departmentId, locationId, assignedTo,
+				unassigned, mine, q);
 		return new PagedModel<>(this.cases.search(filter, access, pageable));
 	}
 
 	@GetMapping("/{id}")
-	@Operation(summary = "Get one case.")
+	@Operation(summary = "Get one case, including the stages it could move to next.")
 	public CaseView get(@PathVariable UUID id,
 			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
 		return this.cases.get(id, access);
@@ -88,6 +90,34 @@ class CaseController {
 	public CaseView changeDetails(@PathVariable UUID id, @Valid @RequestBody ChangeCaseRequest request,
 			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
 		return this.cases.changeDetails(id, request.version(), request.details(), access);
+	}
+
+	@PostMapping("/{id}/status")
+	@Operation(summary = "Move a case to another stage. For IT staff, except that anyone may withdraw (cancel) a"
+			+ " case they reported while nobody has started on it. A case waiting for approval is decided through"
+			+ " the approval endpoint instead.")
+	public CaseView moveTo(@PathVariable UUID id, @Valid @RequestBody MoveCaseRequest request,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		return this.cases.moveTo(id, request.status(), request.note(), request.resolution(), access);
+	}
+
+	@PostMapping("/{id}/approval")
+	@PreAuthorize("hasAuthority('" + Authorities.INSTITUTION_CASE_APPROVE + "')")
+	@Operation(summary = "Approve or refuse a case that is waiting for approval. Approving sends it on to be"
+			+ " repaired. Refusing sends dispatched equipment back unrepaired, or closes the case if the"
+			+ " equipment never left.")
+	public CaseView decideApproval(@PathVariable UUID id, @Valid @RequestBody ApprovalRequest request,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		return this.cases.decideApproval(id, request.approved(), request.note(), access);
+	}
+
+	@PutMapping("/{id}/assignee")
+	@PreAuthorize("hasAuthority('" + Authorities.INSTITUTION_CASE_MANAGE + "')")
+	@Operation(summary = "Give a case to a member of IT staff, or leave membershipId out to take it away from"
+			+ " whoever has it.")
+	public CaseView assign(@PathVariable UUID id, @Valid @RequestBody AssignCaseRequest request,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		return this.cases.assign(id, request.membershipId(), access);
 	}
 
 	/**
@@ -119,6 +149,23 @@ class CaseController {
 					this.equipmentDescription, this.equipmentIdentifier, this.departmentId, this.locationId);
 		}
 
+	}
+
+	/**
+	 * @param status the stage to move the case to
+	 * @param note anything worth recording about the move; required when cancelling
+	 * @param resolution what was done; required when resolving or closing, unless already given
+	 */
+	record MoveCaseRequest(@NotNull CaseStatus status, @Size(max = 4000) String note,
+			@Size(max = 2000) String resolution) {
+	}
+
+	/** @param note the reason; required when refusing */
+	record ApprovalRequest(@NotNull Boolean approved, @Size(max = 1900) String note) {
+	}
+
+	/** @param membershipId the IT officer to give the case to, or {@code null} for nobody */
+	record AssignCaseRequest(UUID membershipId) {
 	}
 
 }

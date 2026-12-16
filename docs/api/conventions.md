@@ -202,6 +202,57 @@ A case a person may not see answers `404 case.not-found`, exactly as if it did n
   (`case.change-not-allowed` after that).
 - Everything that happens to a case is written to an add-only history.
 
+**Stages**
+
+A service request:
+
+```
+REPORTED → IN_PROGRESS ⇄ WAITING
+               ↓  ↑         ↓
+             RESOLVED ←─────┘
+               ↓
+             CLOSED
+```
+
+Work can pause and resume (`WAITING`), and a `RESOLVED` case can go back to `IN_PROGRESS` if
+the fix did not hold. It can be cancelled until it is resolved.
+
+An equipment repair:
+
+```
+REPORTED → LETTER_PREPARED → AWAITING_TRANSFER → DISPATCHED → RECEIVED
+    └────────────── (repaired on site) ──────────────→ UNDER_INSPECTION
+UNDER_INSPECTION → AWAITING_APPROVAL → REPAIRING → RETURNED → CLOSED
+```
+
+A repair never moves backwards, and stages that do not apply can be skipped along the arrows
+(inspection can lead straight to repair). Three rules follow the equipment itself:
+
+- It can only be `RECEIVED` straight after it was `DISPATCHED`.
+- Equipment that was sent away must be `RETURNED` before the case can be `CLOSED`. Equipment
+  that never left is closed straight from inspection or repair, and cannot be "returned".
+- A repair can be cancelled only until the equipment is dispatched.
+
+Every case response includes `nextStatuses`: the stages that case could move to from where
+it is.
+
+| Method and path | Who | Purpose |
+|---|---|---|
+| `POST /{id}/status` | IT staff (`institution.case.manage`) | Body: `{"status", "note", "resolution"}`. Moves the case to another stage. `resolution` is required to reach `RESOLVED` or `CLOSED` unless one was already given; `note` is required to cancel. The reporter may also use this to withdraw (cancel) their own case while it is still `REPORTED`. |
+| `POST /{id}/approval` | `institution.case.approve` | Body: `{"approved": true or false, "note"}`. Decides a case that is `AWAITING_APPROVAL`. Approving moves it to `REPAIRING`. Refusing needs a `note` and sends dispatched equipment back (`RETURNED`) or closes a case whose equipment never left. |
+| `PUT /{id}/assignee` | IT staff | Body: `{"membershipId"}`. Gives the case to an active member of IT staff; leave it out to unassign. |
+
+- A case that is `AWAITING_APPROVAL` cannot be moved with `/status` at all, even by IT
+  staff: the decision belongs to someone who may approve. A Department Manager decides the
+  cases of their own department; an Institution Administrator any case.
+- Whoever first moves a case out of `REPORTED` becomes responsible for it, unless it was
+  already given to someone.
+- The list accepts `assignedTo=<membershipId>` and `unassigned=true`.
+
+More error codes: `case.invalid-status-transition`, `case.resolution-required`,
+`case.reason-required`, `case.awaiting-approval`, `case.not-awaiting-approval`,
+`case.approval-not-allowed`, `case.assignee-not-eligible`.
+
 Error codes: `case.not-found`, `case.stale-version`, `case.change-not-allowed`,
 `case.finished`.
 

@@ -1,7 +1,9 @@
 package com.civicdesk.servicedesk;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -36,6 +38,9 @@ import org.springframework.util.StringUtils;
  * <p>Every method takes the caller's {@link InstitutionAccess}, because what a person may see
  * and do with a case depends on who they are within the institution. A case the caller may
  * not see is reported as not found, exactly as if it did not exist.
+ *
+ * <p>Everything that changes a case also adds an entry to its history, in the same
+ * transaction, so the history can never disagree with the case.
  */
 @Service
 class CaseService {
@@ -112,9 +117,7 @@ class CaseService {
 	@Transactional
 	CaseView changeDetails(UUID id, long expectedVersion, CaseDetails details, InstitutionAccess access) {
 		ServiceCase serviceCase = loadVisible(id, access);
-		boolean ownUntouchedCase = access.membershipId().equals(serviceCase.getReportedBy())
-				&& serviceCase.getStatus() == CaseStatus.REPORTED;
-		if (!access.may(Authorities.INSTITUTION_CASE_MANAGE) && !ownUntouchedCase) {
+		if (!access.may(Authorities.INSTITUTION_CASE_MANAGE) && !isOwnUntouchedCase(serviceCase, access)) {
 			throw new ForbiddenException("case.change-not-allowed",
 					"You can correct a case you reported until IT staff have started on it. After that, add a comment.");
 		}
@@ -135,6 +138,127 @@ class CaseService {
 		return describe(serviceCase);
 	}
 
+	/**
+	 * Moves a case to another stage.
+	 *
+	 * <p>IT staff move cases. The one thing anyone else may do is withdraw a case they
+	 * reported, while nobody has started on it. A case waiting for approval is not moved from
+	 * here at all: that decision belongs to whoever may approve (see {@link #decideApproval}).
+	 * @param note anything worth recording about the move, such as a letter reference;
+	 * required when cancelling
+	 * @param resolution what was done; required when resolving or closing, unless already given
+	 */
+	@Transactional
+	CaseView moveTo(UUID id, CaseStatus target, String note, String resolution, InstitutionAccess access) {
+		ServiceCase serviceCase = loadVisible(id, access);
+		boolean withdrawingOwnCase = target == CaseStatus.CANCELLED && isOwnUntouchedCase(serviceCase, access);
+		if (!access.may(Authorities.INSTITUTION_CASE_MANAGE) && !withdrawingOwnCase) {
+			throw new ForbiddenException("case.change-not-allowed",
+					"Only IT staff can move a case to another stage. You can withdraw a case you reported until"
+							+ " they have started on it.");
+		}
+		if (serviceCase.getStatus() == CaseStatus.AWAITING_APPROVAL) {
+			throw new ConflictException("case.awaiting-approval",
+					"This case is waiting for an approval decision and cannot be moved until that is made.");
+		}
+		if (target == CaseStatus.CANCELLED && !StringUtils.hasText(note)) {
+			throw new ConflictException("case.reason-required", "Say why the case is being cancelled.");
+		}
+		// Whoever first takes a case out of the queue becomes responsible for it, unless
+		// someone was already given it.
+		if (serviceCase.getStatus() == CaseStatus.REPORTED && serviceCase.getAssignedTo() == null
+				&& target != CaseStatus.CANCELLED) {
+			assign(serviceCase, access.membershipId(), access);
+		}
+		move(serviceCase, target, note, resolution, access);
+		return describe(serviceCase);
+	}
+
+	/**
+	 * Decides a case that is waiting for approval. Approving sends it on to be repaired.
+	 * Refusing ends the work: equipment that was sent away goes back unrepaired, and equipment
+	 * that never left has its case closed.
+	 * @param note the reason; required when refusing, and kept as the case's resolution if
+	 * the refusal closes it
+	 */
+	@Transactional
+	CaseView decideApproval(UUID id, boolean approved, String note, InstitutionAccess access) {
+		ServiceCase serviceCase = loadVisible(id, access);
+		if (!access.may(Authorities.INSTITUTION_CASE_APPROVE)) {
+			throw new ForbiddenException("case.approval-not-allowed", "You are not allowed to decide approvals.");
+		}
+		if (serviceCase.getStatus() != CaseStatus.AWAITING_APPROVAL) {
+			throw new ConflictException("case.not-awaiting-approval",
+					"This case is " + serviceCase.getStatus() + ", not waiting for approval.");
+		}
+		if (approved) {
+			move(serviceCase, CaseStatus.REPAIRING, note, null, access);
+		}
+		else {
+			if (!StringUtils.hasText(note)) {
+				throw new ConflictException("case.reason-required", "Say why the approval is refused.");
+			}
+			CaseStatus outcome = wasDispatched(serviceCase) ? CaseStatus.RETURNED : CaseStatus.CLOSED;
+			move(serviceCase, outcome, note, "Approval refused: " + note.strip(), access);
+		}
+		return describe(serviceCase);
+	}
+
+	/**
+	 * Gives a case to an IT officer, or takes it away from whoever has it.
+	 * @param membershipId the officer's membership, or {@code null} to leave the case unassigned
+	 */
+	@Transactional
+	CaseView assign(UUID id, UUID membershipId, InstitutionAccess access) {
+		ServiceCase serviceCase = loadVisible(id, access);
+		if (!access.may(Authorities.INSTITUTION_CASE_MANAGE)) {
+			throw new ForbiddenException("case.change-not-allowed", "Only IT staff can assign cases.");
+		}
+		if (membershipId != null && !membershipId.equals(serviceCase.getAssignedTo())) {
+			MemberRef assignee = this.members.find(membershipId)
+				.orElseThrow(() -> new NotFoundException("membership.not-found",
+						"No member has the id " + membershipId + "."));
+			// A case can only be given to someone who is working here now and may work on cases.
+			if (!assignee.active() || !assignee.may(Authorities.INSTITUTION_CASE_MANAGE)) {
+				throw new ConflictException("case.assignee-not-eligible",
+						assignee.displayName() + " cannot be given cases. Choose an active member of IT staff.");
+			}
+		}
+		assign(serviceCase, membershipId, access);
+		return describe(serviceCase);
+	}
+
+	private void assign(ServiceCase serviceCase, UUID membershipId, InstitutionAccess access) {
+		if (Objects.equals(membershipId, serviceCase.getAssignedTo())) {
+			return;
+		}
+		UUID previous = serviceCase.assignTo(membershipId);
+		this.cases.saveAndFlush(serviceCase);
+		this.activities.save(CaseActivity.assigned(serviceCase.getId(), access.membershipId(), previous, membershipId));
+	}
+
+	private void move(ServiceCase serviceCase, CaseStatus target, String note, String resolution,
+			InstitutionAccess access) {
+		CaseStatus previous = serviceCase.moveTo(target, wasDispatched(serviceCase), resolution,
+				Instant.now().truncatedTo(ChronoUnit.MICROS));
+		this.cases.saveAndFlush(serviceCase);
+		// When a case is resolved or closed without a separate note, the account of what was
+		// done is the note, so the history shows it even if the case is later taken up again.
+		String recorded = StringUtils.hasText(note) ? note : resolution;
+		this.activities.save(CaseActivity.statusChanged(serviceCase.getId(), access.membershipId(), previous, target,
+				recorded));
+	}
+
+	/** Whether the equipment has been sent away at any point in the life of the case. */
+	private boolean wasDispatched(ServiceCase serviceCase) {
+		return this.activities.existsByCaseIdAndToStatus(serviceCase.getId(), CaseStatus.DISPATCHED);
+	}
+
+	private static boolean isOwnUntouchedCase(ServiceCase serviceCase, InstitutionAccess access) {
+		return access.membershipId().equals(serviceCase.getReportedBy())
+				&& serviceCase.getStatus() == CaseStatus.REPORTED;
+	}
+
 	private ServiceCase loadVisible(UUID id, InstitutionAccess access) {
 		return this.cases.findById(id)
 			.filter((serviceCase) -> CaseVisibility.canSee(access, serviceCase))
@@ -146,10 +270,12 @@ class CaseService {
 	}
 
 	/**
-	 * Gathers what is needed to show cases: the names of the people involved and of the
-	 * departments and locations. Each is fetched once for the whole list.
+	 * Gathers what is needed to show cases: the names of the people involved, the departments
+	 * and locations, and which stages each case could move to next. Each is fetched once for
+	 * the whole list.
 	 */
 	private List<CaseView> describe(List<ServiceCase> found) {
+		List<UUID> caseIds = found.stream().map(ServiceCase::getId).toList();
 		Map<UUID, MemberRef> people = this.members.findByIds(found.stream()
 			.flatMap((serviceCase) -> Stream.of(serviceCase.getReportedBy(), serviceCase.getAssignedTo()))
 			.filter(Objects::nonNull)
@@ -159,11 +285,18 @@ class CaseService {
 			.findDepartments(found.stream().map(ServiceCase::getDepartmentId).filter(Objects::nonNull).toList());
 		Map<UUID, UnitRef> locations = this.organization
 			.findLocations(found.stream().map(ServiceCase::getLocationId).filter(Objects::nonNull).toList());
+		Set<UUID> dispatched = new HashSet<>(
+				this.activities.findCaseIdsEverMovedTo(caseIds, CaseStatus.DISPATCHED));
 
 		List<CaseView> views = new ArrayList<>();
 		for (ServiceCase serviceCase : found) {
+			List<CaseStatus> nextStatuses = CaseWorkflow
+				.next(serviceCase.getType(), serviceCase.getStatus(), dispatched.contains(serviceCase.getId()))
+				.stream()
+				.sorted()
+				.toList();
 			views.add(new CaseView(serviceCase.getId(), serviceCase.getCaseNumber(), serviceCase.getType(),
-					serviceCase.getCategory(), serviceCase.getPriority(), serviceCase.getStatus(),
+					serviceCase.getCategory(), serviceCase.getPriority(), serviceCase.getStatus(), nextStatuses,
 					serviceCase.getTitle(), serviceCase.getDescription(), serviceCase.getEquipmentDescription(),
 					serviceCase.getEquipmentIdentifier(), Person.of(people.get(serviceCase.getReportedBy())),
 					Person.of(people.get(serviceCase.getAssignedTo())), departments.get(serviceCase.getDepartmentId()),
@@ -195,6 +328,12 @@ class CaseService {
 			if (filter.locationId() != null) {
 				predicates.add(builder.equal(root.get("locationId"), filter.locationId()));
 			}
+			if (filter.assignedTo() != null) {
+				predicates.add(builder.equal(root.get("assignedTo"), filter.assignedTo()));
+			}
+			if (filter.unassigned()) {
+				predicates.add(builder.isNull(root.get("assignedTo")));
+			}
 			if (filter.mine()) {
 				predicates.add(builder.equal(root.get("reportedBy"), access.membershipId()));
 			}
@@ -215,11 +354,13 @@ class CaseService {
 	/**
 	 * What to narrow a list of cases by. Every part is optional.
 	 *
+	 * @param assignedTo only cases given to this member
+	 * @param unassigned only cases nobody has been given yet
 	 * @param mine only cases the caller reported
 	 * @param search text to find in the title or the case number
 	 */
 	record CaseFilter(CaseStatus status, CaseType type, CaseCategory category, CasePriority priority,
-			UUID departmentId, UUID locationId, boolean mine, String search) {
+			UUID departmentId, UUID locationId, UUID assignedTo, boolean unassigned, boolean mine, String search) {
 	}
 
 	/** A person on a case, by their membership of the institution. */
@@ -234,13 +375,14 @@ class CaseService {
 	/**
 	 * A case as shown to someone who may see it.
 	 *
+	 * @param nextStatuses the stages the case could move to from here; empty once it is finished
 	 * @param assignedTo the IT officer working on it, or {@code null} if nobody has taken it yet
 	 */
 	record CaseView(UUID id, String caseNumber, CaseType type, CaseCategory category, CasePriority priority,
-			CaseStatus status, String title, String description, String equipmentDescription,
-			String equipmentIdentifier, Person reportedBy, Person assignedTo, UnitRef department, UnitRef location,
-			String nextAction, String resolution, Instant closedAt, long version, Instant createdAt,
-			Instant updatedAt) {
+			CaseStatus status, List<CaseStatus> nextStatuses, String title, String description,
+			String equipmentDescription, String equipmentIdentifier, Person reportedBy, Person assignedTo,
+			UnitRef department, UnitRef location, String nextAction, String resolution, Instant closedAt,
+			long version, Instant createdAt, Instant updatedAt) {
 	}
 
 }

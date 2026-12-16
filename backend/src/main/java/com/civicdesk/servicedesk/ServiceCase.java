@@ -96,6 +96,49 @@ class ServiceCase extends InstitutionScopedEntity {
 		apply(details);
 	}
 
+	/**
+	 * Moves the case to another stage. Whether that move is allowed is decided by
+	 * {@link CaseWorkflow}; this method applies it.
+	 * @param resolution what was done, when the case is being resolved or closed; ignored if
+	 * blank, so an account already given is kept
+	 * @return the stage the case was in before
+	 */
+	CaseStatus moveTo(CaseStatus target, boolean dispatched, String resolution, Instant now) {
+		CaseWorkflow.requireAllowed(this.type, this.status, target, dispatched);
+		boolean finishing = target == CaseStatus.RESOLVED || target == CaseStatus.CLOSED;
+		if (finishing && resolution != null && !resolution.isBlank()) {
+			this.resolution = resolution.strip();
+		}
+		if (finishing && this.resolution == null) {
+			throw new ConflictException("case.resolution-required",
+					"Say what was done before marking the case " + target + ".");
+		}
+		if (this.status == CaseStatus.RESOLVED && target == CaseStatus.IN_PROGRESS) {
+			// Taken up again because the fix did not hold: the earlier account no longer
+			// describes how the case ended. It stays in the case's history.
+			this.resolution = null;
+		}
+		CaseStatus previous = this.status;
+		this.status = target;
+		this.closedAt = (target == CaseStatus.CLOSED) ? now : null;
+		return previous;
+	}
+
+	/**
+	 * Gives the case to an IT officer, or to nobody.
+	 * @param membershipId the officer's membership, or {@code null} to leave it unassigned
+	 * @return who had it before, or {@code null}
+	 */
+	UUID assignTo(UUID membershipId) {
+		if (this.status.isFinal()) {
+			throw new ConflictException("case.finished",
+					"A case that is " + this.status + " can no longer be assigned.");
+		}
+		UUID previous = this.assignedTo;
+		this.assignedTo = membershipId;
+		return previous;
+	}
+
 	private void apply(CaseDetails details) {
 		this.category = details.category();
 		this.priority = details.priority();

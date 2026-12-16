@@ -87,6 +87,23 @@ class CaseActivity {
 		return of(caseId, CaseActivityType.DETAILS_CHANGED, actor);
 	}
 
+	/** @param note what the person moving the case wrote about it, if anything */
+	static CaseActivity statusChanged(UUID caseId, UUID actor, CaseStatus from, CaseStatus to, String note) {
+		CaseActivity activity = of(caseId, CaseActivityType.STATUS_CHANGED, actor);
+		activity.fromStatus = from;
+		activity.toStatus = to;
+		activity.note = (note == null || note.isBlank()) ? null : note.strip();
+		return activity;
+	}
+
+	/** @param to who the case was given to, or {@code null} if it was taken away from everyone */
+	static CaseActivity assigned(UUID caseId, UUID actor, UUID from, UUID to) {
+		CaseActivity activity = of(caseId, CaseActivityType.ASSIGNED, actor);
+		activity.fromAssignee = from;
+		activity.toAssignee = to;
+		return activity;
+	}
+
 	UUID getId() {
 		return this.id;
 	}

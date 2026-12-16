@@ -154,3 +154,23 @@ Administrator can still invite one.
 - **Equipment is described in words** on the case until the asset register (Phase 7) exists.
   Stages such as "Dispatched" are status changes with a note until correspondence (Phase 5)
   and equipment transfer (Phase 6) attach real records to them.
+
+## 11. How the stage rules were worked out in detail
+
+Decision 10 says a case never moves backwards. Building it showed where that needs
+qualifying, and these are the rules as implemented:
+
+- **Repairs are strictly forward.** No exception.
+- **Service requests have two deliberate returns to `IN_PROGRESS`:** from `WAITING` (work
+  resumes after a pause) and from `RESOLVED` (the fix did not hold). Without them, "waiting"
+  would be a dead end and a wrongly resolved request could only be closed and reported again.
+  Taking a resolved case up again discards its resolution; the earlier one stays in the
+  history.
+- **Approval is separated from the work.** IT staff move cases, but cannot move one out of
+  `AWAITING_APPROVAL`; only someone who may approve decides it, and that is all a Department
+  Manager may do to a case.
+- **The equipment's whereabouts are derived from the history.** Whether a case's equipment
+  was ever dispatched is read from the case's own history, and decides whether it must be
+  returned before closing.
+- **Responsibility is automatic.** Whoever first moves a case out of `REPORTED` becomes its
+  assignee unless one was already chosen. The reporter withdrawing their own case does not.
