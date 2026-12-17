@@ -1,6 +1,7 @@
 package com.civicdesk.servicedesk;
 
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 
 import com.civicdesk.shared.error.ConflictException;
@@ -121,7 +122,29 @@ class ServiceCase extends InstitutionScopedEntity {
 		CaseStatus previous = this.status;
 		this.status = target;
 		this.closedAt = (target == CaseStatus.CLOSED) ? now : null;
+		if (target.isFinal()) {
+			// Nothing is left to do on a finished case.
+			this.nextAction = null;
+		}
 		return previous;
+	}
+
+	/**
+	 * Says what has to happen next on the case, in a few words, or clears it.
+	 * @param nextAction the note, or {@code null} or blank for none
+	 * @return whether this changed anything
+	 */
+	boolean changeNextAction(String nextAction) {
+		if (this.status.isFinal()) {
+			throw new ConflictException("case.finished",
+					"A case that is " + this.status + " has nothing left to do.");
+		}
+		String cleaned = (nextAction == null || nextAction.isBlank()) ? null : nextAction.strip();
+		if (Objects.equals(cleaned, this.nextAction)) {
+			return false;
+		}
+		this.nextAction = cleaned;
+		return true;
 	}
 
 	/**

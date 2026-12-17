@@ -271,6 +271,10 @@ erDiagram
   ends: no two cases share a number, and a report that fails gives its number back.
 - A closed case must have a resolution, and only a closed case has a closing time
   (`ck_service_case_resolution`, `ck_service_case_closed_at`).
+- A comment must say something (`ck_case_activity_comment`). A case's next action is either
+  absent or real text, and a closed or cancelled case has none
+  (`ck_service_case_next_action`, `ck_service_case_next_action_finished`). These three were
+  added in `V0008`.
 
 ## The pattern for institution-owned tables
 

@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import com.civicdesk.servicedesk.CaseService.CaseFilter;
 import com.civicdesk.servicedesk.CaseService.CaseView;
+import com.civicdesk.servicedesk.CaseService.TimelineEntry;
 import com.civicdesk.shared.security.Authorities;
 import com.civicdesk.shared.security.InstitutionAccess;
 import io.swagger.v3.oas.annotations.Operation;
@@ -18,6 +19,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.data.web.PagedModel;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -120,6 +122,32 @@ class CaseController {
 		return this.cases.assign(id, request.membershipId(), access);
 	}
 
+	@PutMapping("/{id}/next-action")
+	@PreAuthorize("hasAuthority('" + Authorities.INSTITUTION_CASE_MANAGE + "')")
+	@Operation(summary = "Say what has to happen next on a case, in a few words, or leave nextAction out to clear"
+			+ " it. It is cleared by itself when the case is closed or cancelled.")
+	public CaseView changeNextAction(@PathVariable UUID id, @Valid @RequestBody NextActionRequest request,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		return this.cases.changeNextAction(id, request.nextAction(), access);
+	}
+
+	@PostMapping("/{id}/comments")
+	@Operation(summary = "Comment on a case. Anyone who can see the case may, at any stage.")
+	public ResponseEntity<TimelineEntry> comment(@PathVariable UUID id, @Valid @RequestBody CommentRequest request,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		return ResponseEntity.status(HttpStatus.CREATED).body(this.cases.comment(id, request.text(), access));
+	}
+
+	@GetMapping("/{id}/timeline")
+	@Operation(summary = "Everything that has happened to a case: the report, every move, assignment, change and"
+			+ " comment, with who did it and when. Oldest first; sort=occurredAt,desc for newest first.")
+	public PagedModel<TimelineEntry> timeline(@PathVariable UUID id,
+			@PageableDefault(size = 50, sort = CaseService.TIMELINE_SORT_FIELD,
+					direction = Sort.Direction.ASC) Pageable pageable,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		return new PagedModel<>(this.cases.timeline(id, access, pageable));
+	}
+
 	/**
 	 * @param priority {@code NORMAL} if left out
 	 * @param departmentId the reporter's own department if left out
@@ -166,6 +194,13 @@ class CaseController {
 
 	/** @param membershipId the IT officer to give the case to, or {@code null} for nobody */
 	record AssignCaseRequest(UUID membershipId) {
+	}
+
+	/** @param nextAction what has to happen next, or {@code null} or blank for nothing */
+	record NextActionRequest(@Size(max = 300) String nextAction) {
+	}
+
+	record CommentRequest(@NotBlank @Size(max = 4000) String text) {
 	}
 
 }

@@ -25,7 +25,8 @@ Rules every endpoint follows. They exist so that clients can rely on one shape e
 
 ## Pagination
 
-- `page` (starting at 0), `size` (default 20, maximum 100) and `sort`.
+- `page` (starting at 0), `size` (default 20, maximum 100) and `sort`. A case's timeline
+  defaults to 50.
 - Only documented fields can be sorted on.
 - Shape: `{ "content": [...], "page": { "size", "number", "totalElements", "totalPages" } }`.
 
@@ -252,6 +253,45 @@ it is.
 More error codes: `case.invalid-status-transition`, `case.resolution-required`,
 `case.reason-required`, `case.awaiting-approval`, `case.not-awaiting-approval`,
 `case.approval-not-allowed`, `case.assignee-not-eligible`.
+
+**Comments, the next action and the timeline**
+
+| Method and path | Who | Purpose |
+|---|---|---|
+| `POST /{id}/comments` | Anyone who can see the case | Body: `{"text"}` (up to 4000 characters). Adds a comment and returns it as a timeline entry with `201`. Allowed at every stage, including after the case is closed or cancelled. |
+| `PUT /{id}/next-action` | IT staff | Body: `{"nextAction"}` (up to 300 characters). A short note of what has to happen next, shown on the case as `nextAction`; leave it out to clear it. |
+| `GET /{id}/timeline?page=&size=&sort=` | Anyone who can see the case | Everything that has happened to the case, oldest first. `sort=occurredAt,desc` gives newest first; nothing else can be sorted on. Default `size` is 50. |
+
+A timeline entry:
+
+```json
+{
+  "id": "…",
+  "type": "STATUS_CHANGED",
+  "actor": { "membershipId": "…", "displayName": "Nimal Jayasuriya" },
+  "occurredAt": "2026-12-16T09:41:07.120394Z",
+  "fromStatus": "REPORTED",
+  "toStatus": "UNDER_INSPECTION",
+  "fromAssignee": null,
+  "toAssignee": null,
+  "note": "Inspecting on site this afternoon"
+}
+```
+
+| `type` | What is filled in besides `actor` and `occurredAt` |
+|---|---|
+| `REPORTED` | `toStatus` |
+| `DETAILS_CHANGED` | nothing more |
+| `STATUS_CHANGED` | `fromStatus`, `toStatus`; `note` holds what was written about the move, or the resolution |
+| `ASSIGNED` | `fromAssignee`, `toAssignee` (either may be `null`) |
+| `NEXT_ACTION_CHANGED` | `note` holds the new next action, or `null` if it was cleared |
+| `COMMENT` | `note` holds the comment |
+
+- Whoever can see a case sees its whole timeline; there are no private comments.
+- A comment changes nothing about the case itself, not even its `version`.
+- The next action is cleared by itself when the case is closed or cancelled, and cannot be
+  set after that (`case.finished`).
+- Entries are only ever added. Nothing in a timeline can be edited or removed.
 
 Error codes: `case.not-found`, `case.stale-version`, `case.change-not-allowed`,
 `case.finished`.

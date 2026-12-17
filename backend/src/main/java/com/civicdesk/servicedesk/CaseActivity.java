@@ -104,6 +104,23 @@ class CaseActivity {
 		return activity;
 	}
 
+	/** @param nextAction the new note, or {@code null} if it was cleared */
+	static CaseActivity nextActionChanged(UUID caseId, UUID actor, String nextAction) {
+		CaseActivity activity = of(caseId, CaseActivityType.NEXT_ACTION_CHANGED, actor);
+		activity.note = nextAction;
+		return activity;
+	}
+
+	/** @param text what the person wrote; must say something */
+	static CaseActivity commented(UUID caseId, UUID actor, String text) {
+		if (text == null || text.isBlank()) {
+			throw new IllegalArgumentException("A comment must say something.");
+		}
+		CaseActivity activity = of(caseId, CaseActivityType.COMMENT, actor);
+		activity.note = text.strip();
+		return activity;
+	}
+
 	UUID getId() {
 		return this.id;
 	}

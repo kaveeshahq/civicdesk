@@ -233,4 +233,39 @@ class CaseWorkflowTest {
 			.isInstanceOf(ConflictException.class);
 	}
 
+	// --- the next action ----------------------------------------------------------------------
+
+	@Test
+	void theNextActionIsTidiedAndReportsWhetherItChanged() {
+		ServiceCase serviceCase = serviceRequest();
+
+		assertThat(serviceCase.changeNextAction("  Collect the licence key from Finance  ")).isTrue();
+		assertThat(serviceCase.getNextAction()).isEqualTo("Collect the licence key from Finance");
+		assertThat(serviceCase.changeNextAction("Collect the licence key from Finance")).isFalse();
+
+		assertThat(serviceCase.changeNextAction("   ")).isTrue();
+		assertThat(serviceCase.getNextAction()).isNull();
+		assertThat(serviceCase.changeNextAction(null)).isFalse();
+	}
+
+	@Test
+	void theNextActionSurvivesOrdinaryMovesAndIsClearedWhenTheCaseFinishes() {
+		for (CaseStatus ending : Set.of(CLOSED, CANCELLED)) {
+			ServiceCase serviceCase = serviceRequest();
+			serviceCase.changeNextAction("Ring the supplier");
+			serviceCase.moveTo(IN_PROGRESS, false, null, NOW);
+			serviceCase.moveTo(RESOLVED, false, "Installed.", NOW);
+			assertThat(serviceCase.getNextAction()).isEqualTo("Ring the supplier");
+			if (ending == CANCELLED) {
+				serviceCase.moveTo(IN_PROGRESS, false, null, NOW);
+			}
+
+			serviceCase.moveTo(ending, false, "Installed.", NOW);
+
+			assertThat(serviceCase.getNextAction()).as("after " + ending).isNull();
+			assertThatThrownBy(() -> serviceCase.changeNextAction("One more thing")).isInstanceOfSatisfying(
+					ConflictException.class, (ex) -> assertThat(ex.code()).isEqualTo("case.finished"));
+		}
+	}
+
 }

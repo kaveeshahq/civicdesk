@@ -25,6 +25,7 @@ import com.civicdesk.shared.security.InstitutionAccess;
 import jakarta.persistence.criteria.Predicate;
 
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -46,6 +47,8 @@ import org.springframework.util.StringUtils;
 class CaseService {
 
 	static final Set<String> SORTABLE_FIELDS = Set.of("createdAt", "updatedAt", "caseNumber", "status");
+
+	static final String TIMELINE_SORT_FIELD = "occurredAt";
 
 	private final ServiceCaseRepository cases;
 
@@ -228,6 +231,74 @@ class CaseService {
 		return describe(serviceCase);
 	}
 
+	/**
+	 * Says what has to happen next on a case, so anyone looking at it knows what it is waiting
+	 * for. For IT staff, since they are the ones doing the work.
+	 * @param nextAction a few words, or {@code null} or blank to clear it
+	 */
+	@Transactional
+	CaseView changeNextAction(UUID id, String nextAction, InstitutionAccess access) {
+		ServiceCase serviceCase = loadVisible(id, access);
+		if (!access.may(Authorities.INSTITUTION_CASE_MANAGE)) {
+			throw new ForbiddenException("case.change-not-allowed", "Only IT staff can set a case's next action.");
+		}
+		if (serviceCase.changeNextAction(nextAction)) {
+			this.cases.saveAndFlush(serviceCase);
+			this.activities.save(CaseActivity.nextActionChanged(serviceCase.getId(), access.membershipId(),
+					serviceCase.getNextAction()));
+		}
+		return describe(serviceCase);
+	}
+
+	/**
+	 * Adds a comment to a case. Anyone who can see the case may comment on it, at any stage,
+	 * including after it is finished: a comment changes nothing about the case itself.
+	 */
+	@Transactional
+	TimelineEntry comment(UUID id, String text, InstitutionAccess access) {
+		ServiceCase serviceCase = loadVisible(id, access);
+		CaseActivity added = this.activities
+			.save(CaseActivity.commented(serviceCase.getId(), access.membershipId(), text));
+		return describeTimeline(List.of(added)).get(0);
+	}
+
+	/**
+	 * Everything that has happened to a case, oldest first unless asked otherwise. Whoever can
+	 * see the case sees all of it.
+	 */
+	@Transactional(readOnly = true)
+	Page<TimelineEntry> timeline(UUID id, InstitutionAccess access, Pageable pageable) {
+		ServiceCase serviceCase = loadVisible(id, access);
+		Sort.Direction direction = Sort.Direction.ASC;
+		for (Sort.Order order : pageable.getSort()) {
+			if (!TIMELINE_SORT_FIELD.equals(order.getProperty())) {
+				throw new InvalidRequestException("request.invalid-sort", "Cannot sort by '" + order.getProperty()
+						+ "'. A timeline is sorted by " + TIMELINE_SORT_FIELD + " only.");
+			}
+			direction = order.getDirection();
+		}
+		// Entries written at the same instant keep the order they were written in.
+		Page<CaseActivity> page = this.activities.findByCaseId(serviceCase.getId(), PageRequest
+			.of(pageable.getPageNumber(), pageable.getPageSize(), Sort.by(direction, TIMELINE_SORT_FIELD, "id")));
+		List<TimelineEntry> entries = describeTimeline(page.getContent());
+		return page.map((activity) -> entries.get(page.getContent().indexOf(activity)));
+	}
+
+	/** Turns history entries into what is shown, looking the people's names up once. */
+	private List<TimelineEntry> describeTimeline(List<CaseActivity> found) {
+		Map<UUID, MemberRef> people = this.members.findByIds(found.stream()
+			.flatMap((activity) -> Stream.of(activity.getActor(), activity.getFromAssignee(), activity.getToAssignee()))
+			.filter(Objects::nonNull)
+			.distinct()
+			.toList());
+		return found.stream()
+			.map((activity) -> new TimelineEntry(activity.getId(), activity.getType(),
+					Person.of(people.get(activity.getActor())), activity.getOccurredAt(), activity.getFromStatus(),
+					activity.getToStatus(), Person.of(people.get(activity.getFromAssignee())),
+					Person.of(people.get(activity.getToAssignee())), activity.getNote()))
+			.toList();
+	}
+
 	private void assign(ServiceCase serviceCase, UUID membershipId, InstitutionAccess access) {
 		if (Objects.equals(membershipId, serviceCase.getAssignedTo())) {
 			return;
@@ -370,6 +441,20 @@ class CaseService {
 			return (member != null) ? new Person(member.membershipId(), member.displayName()) : null;
 		}
 
+	}
+
+	/**
+	 * One entry of a case's timeline. Which parts are filled in depends on the kind of entry.
+	 *
+	 * @param actor who did it
+	 * @param fromStatus the stage the case left, for a move
+	 * @param toStatus the stage the case reached, for a move or the report
+	 * @param fromAssignee who had the case before, for an assignment
+	 * @param toAssignee who was given the case, for an assignment
+	 * @param note the comment itself, what was written about a move, or the new next action
+	 */
+	record TimelineEntry(UUID id, CaseActivityType type, Person actor, Instant occurredAt, CaseStatus fromStatus,
+			CaseStatus toStatus, Person fromAssignee, Person toAssignee, String note) {
 	}
 
 	/**

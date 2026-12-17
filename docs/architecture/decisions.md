@@ -174,3 +174,18 @@ qualifying, and these are the rules as implemented:
   returned before closing.
 - **Responsibility is automatic.** Whoever first moves a case out of `REPORTED` becomes its
   assignee unless one was already chosen. The reporter withdrawing their own case does not.
+
+## 12. Comments, the next action and the timeline
+
+- **One history, shown as the timeline.** Comments are entries in the same add-only history
+  as moves and assignments, not a separate table. The timeline is that history read in order,
+  so it cannot disagree with what happened to the case.
+- **Everyone who can see a case sees all of it and may comment.** There are no private or
+  IT-only comments. If internal notes are needed later, they are a new kind of entry with its
+  own visibility rule.
+- **Comments stay open after a case is finished.** A late "collected, thank you" belongs with
+  the case. A comment never changes the case itself.
+- **The next action belongs to IT staff** and is a short note, not a task: it has no due date
+  or owner. It is cleared when the case is closed or cancelled.
+- **Comments cannot be edited or deleted**, like the rest of the history. A correction is
+  another comment.
