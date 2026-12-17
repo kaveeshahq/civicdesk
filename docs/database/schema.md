@@ -276,6 +276,69 @@ erDiagram
   (`ck_service_case_next_action`, `ck_service_case_next_action_finished`). These three were
   added in `V0008`.
 
+## Correspondence tables (institution-owned)
+
+Added in Phase 5A (`V0009`).
+
+```mermaid
+erDiagram
+    institution ||--o{ letter : "has"
+    institution_membership ||--o{ letter : "recorded by"
+    letter ||--o{ letter_activity : "history"
+
+    letter {
+        uuid id PK
+        uuid institution_id FK
+        varchar register_number "IN-2026-0007, unique per institution"
+        varchar direction "INCOMING, OUTGOING"
+        varchar status "RECEIVED, PREPARED, SENT, WITHDRAWN"
+        varchar reference_number "the official reference on the letter"
+        varchar subject
+        date letter_date
+        varchar correspondent "from (incoming) or to (outgoing)"
+        date received_on
+        date sent_on
+        varchar delivery_method
+        varchar summary
+        varchar withdrawn_reason
+        uuid recorded_by FK "a membership"
+        bigint version
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    letter_activity {
+        uuid id PK
+        uuid institution_id FK
+        uuid letter_id FK
+        varchar activity_type "RECORDED, DETAILS_CHANGED, SENT, WITHDRAWN"
+        uuid actor FK "the membership of whoever did it"
+        timestamptz occurred_at
+        varchar note
+    }
+
+    letter_register_number {
+        uuid institution_id PK
+        varchar direction PK
+        integer year PK
+        integer last_number
+    }
+```
+
+- A row of `letter` is an entry in the register describing a letter. It is not the letter.
+- The official `reference_number` is not unique: several letters from one file can carry the
+  same reference. The `register_number` is what identifies an entry.
+- The database holds the rules of the register itself:
+  - the status must suit the direction (`ck_letter_status`);
+  - an outgoing letter has a reference (`ck_letter_outgoing_reference`);
+  - exactly the incoming letters have a received date (`ck_letter_received_on`);
+  - only an outgoing letter has a sent date, a sent one must have it and a prepared one
+    cannot (`ck_letter_sent_on`);
+  - exactly the withdrawn entries have a reason (`ck_letter_withdrawn_reason`).
+- `letter_activity` is the entry's history. The application may only read it and add to it.
+- `letter_register_number` works like `service_case_number`, with one counter per
+  institution, direction and year.
+
 ## The pattern for institution-owned tables
 
 Memberships, departments and locations already follow it. Cases, assets and letters will too.

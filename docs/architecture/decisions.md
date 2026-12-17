@@ -189,3 +189,25 @@ qualifying, and these are the rules as implemented:
   or owner. It is cleared when the case is closed or cancelled.
 - **Comments cannot be edited or deleted**, like the rest of the history. A correction is
   another comment.
+
+## 13. Phase 5 decisions: correspondence
+
+- **A register, not a letter writer.** CivicDesk records that a letter exists and follows it.
+  The letter itself is still written, signed and sent through the official process.
+- **Two numbers per letter.** The official reference is typed in and belongs to whoever wrote
+  the letter. CivicDesk adds its own register number (`IN-2026-0007`, `OUT-2026-0012`), like
+  the serial number of a paper inward or outward register. The reference is not unique,
+  because several letters from one file can carry the same one.
+- **IT Officers and Institution Administrators keep the register.** Anyone who can see a case
+  will see the basic facts of the letters linked to it, but not the scanned copies (5B, 5C).
+- **Two stages for an outgoing letter:** prepared, then sent. An incoming letter is simply
+  received. There is no separate "signed" stage.
+- **Letters and cases link many-to-many**, and a case may reach "Letter Prepared" without a
+  linked letter, since the letter is sometimes registered afterwards (5B).
+- **Files:** PDF, JPG and PNG up to 10 MB, kept in S3-compatible storage and downloaded only
+  through the application. No malware scanning yet (5C).
+- **Nothing is deleted.** A letter or file entered by mistake is withdrawn with a reason.
+- **Worked out while building 5A:** an incoming letter must have the date it arrived and
+  cannot come from the future, while an outgoing letter being prepared may be dated ahead. A
+  correction to an entry records each changed detail with its old and new value, because for
+  a register "who changed the reference number, and from what" matters.

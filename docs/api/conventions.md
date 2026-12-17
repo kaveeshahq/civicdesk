@@ -166,7 +166,7 @@ Roles and what they permit so far:
 | Role | Permissions |
 |---|---|
 | `INSTITUTION_ADMIN` | Everything below, plus `institution.member.manage` and `institution.structure.manage` |
-| `IT_OFFICER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-all`, `institution.case.manage` |
+| `IT_OFFICER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-all`, `institution.case.manage`, `institution.correspondence.view`, `institution.correspondence.manage` |
 | `DEPARTMENT_MANAGER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-department`, `institution.case.approve` |
 | `STAFF` | `institution.structure.view`, `institution.case.report` |
 
@@ -295,6 +295,46 @@ A timeline entry:
 
 Error codes: `case.not-found`, `case.stale-version`, `case.change-not-allowed`,
 `case.finished`.
+
+## Letters
+
+The correspondence register, under `/api/v1/institutions/{institutionId}/letters`. CivicDesk
+records that a letter exists and follows what happens to it. It does not write letters or
+replace the official letter process.
+
+IT Officers and Institution Administrators see the register (`institution.correspondence.view`)
+and keep it (`institution.correspondence.manage`). Other members get `403`.
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `POST /` | manage | Enter a letter. Body: `direction` (`INCOMING` or `OUTGOING`), `subject`, `letterDate`, `correspondent`; optional `referenceNumber`, `summary`; for an incoming letter also `receivedOn` (required) and `deliveryMethod`. |
+| `GET /?direction=&status=&datedFrom=&datedTo=&q=&page=&size=&sort=` | view | List the register, most recently entered first. `datedFrom` and `datedTo` narrow by letter date; `q` matches text in the subject, either number, or the correspondent. Sortable by `createdAt`, `letterDate`, `registerNumber`. |
+| `GET /{id}` | view | Get one entry. |
+| `PUT /{id}` | manage | Correct an entry. Same body as `POST` without `direction`, plus `version`. |
+| `GET /{id}/history?page=&size=&sort=` | view | Everything that happened to the entry, oldest first (`sort=occurredAt,desc` for newest first). Default `size` is 50. |
+
+- **Two numbers.** `referenceNumber` is the official reference written on the letter, such as
+  `BOR/IT/2026/118`. It is typed in, never generated, and several letters may share one.
+  `registerNumber` is CivicDesk's own entry number, such as `IN-2026-0007` or `OUT-2026-0012`:
+  per institution, separately for each direction, in order, starting again each year. Two
+  letters entered at the same moment never share a number, and none is skipped.
+- **`correspondent`** is who the letter is from (incoming) or to (outgoing), in words.
+- **Status.** An incoming letter is `RECEIVED`. An outgoing letter starts as `PREPARED`.
+  Marking it sent, and withdrawing an entry made by mistake, arrive in Phase 5B.
+- **What each kind needs.** An outgoing letter needs its `referenceNumber`
+  (`letter.reference-required`) and has no `receivedOn` or `deliveryMethod`
+  (`letter.incoming-only-detail`). An incoming letter needs `receivedOn`
+  (`letter.received-date-required`) and cannot be dated or received in the future
+  (`letter.date-in-future`). An outgoing letter being prepared may be dated ahead.
+- **Delivery methods:** `POST`, `BY_HAND`, `EMAIL`, `FAX`, `OTHER`.
+- **Corrections are recorded.** A correction adds a `DETAILS_CHANGED` entry to the history
+  whose `note` lists each changed detail with its old and new value, for example
+  `Reference number: PRC/ADM/2026/45 → PRC/ADM/2026/54`. Sending the same details again
+  changes nothing and records nothing.
+- A history entry is `{ "id", "type", "actor": { "membershipId", "displayName" }, "occurredAt", "note" }`.
+  Types so far: `RECORDED`, `DETAILS_CHANGED`. Entries are only ever added.
+
+Error codes: `letter.not-found`, `letter.stale-version`, and those named above.
 
 ## Members
 

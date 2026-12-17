@@ -8,7 +8,7 @@ import com.civicdesk.shared.security.Authorities;
  * The built-in roles a member can hold in an institution, and what each one permits.
  *
  * <p>A member may hold several roles; their permissions are added together. Permissions for
- * assets and correspondence are added to these roles as those features are built.
+ * assets are added to these roles as that feature is built.
  */
 enum InstitutionRole {
 
@@ -17,13 +17,15 @@ enum InstitutionRole {
 			Set.of(Authorities.INSTITUTION_MEMBER_VIEW, Authorities.INSTITUTION_MEMBER_MANAGE,
 					Authorities.INSTITUTION_STRUCTURE_VIEW, Authorities.INSTITUTION_STRUCTURE_MANAGE,
 					Authorities.INSTITUTION_CASE_REPORT, Authorities.INSTITUTION_CASE_VIEW_ALL,
-					Authorities.INSTITUTION_CASE_MANAGE, Authorities.INSTITUTION_CASE_APPROVE)),
+					Authorities.INSTITUTION_CASE_MANAGE, Authorities.INSTITUTION_CASE_APPROVE,
+					Authorities.INSTITUTION_CORRESPONDENCE_VIEW, Authorities.INSTITUTION_CORRESPONDENCE_MANAGE)),
 
-	/** IT operations staff: sees every case and works on them. */
+	/** IT operations staff: sees every case and works on them, and keeps the correspondence register. */
 	IT_OFFICER("IT Officer",
 			Set.of(Authorities.INSTITUTION_MEMBER_VIEW, Authorities.INSTITUTION_STRUCTURE_VIEW,
 					Authorities.INSTITUTION_CASE_REPORT, Authorities.INSTITUTION_CASE_VIEW_ALL,
-					Authorities.INSTITUTION_CASE_MANAGE)),
+					Authorities.INSTITUTION_CASE_MANAGE, Authorities.INSTITUTION_CORRESPONDENCE_VIEW,
+					Authorities.INSTITUTION_CORRESPONDENCE_MANAGE)),
 
 	/** Follows the cases of their own department and decides those waiting for approval. */
 	DEPARTMENT_MANAGER("Department Manager",

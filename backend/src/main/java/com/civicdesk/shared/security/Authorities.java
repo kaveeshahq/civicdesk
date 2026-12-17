@@ -40,6 +40,12 @@ public final class Authorities {
 	/** Decide a case that is waiting for approval. */
 	public static final String INSTITUTION_CASE_APPROVE = "institution.case.approve";
 
+	/** See the correspondence register: the letters the institution has received and sent. */
+	public static final String INSTITUTION_CORRESPONDENCE_VIEW = "institution.correspondence.view";
+
+	/** Keep the correspondence register: enter letters and keep their entries up to date. */
+	public static final String INSTITUTION_CORRESPONDENCE_MANAGE = "institution.correspondence.manage";
+
 	private Authorities() {
 	}
 

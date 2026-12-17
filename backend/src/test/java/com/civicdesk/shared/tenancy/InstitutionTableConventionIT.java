@@ -38,7 +38,9 @@ class InstitutionTableConventionIT {
 	 */
 	private static final Set<String> WITHOUT_ID = Set.of(
 			// One counter per institution and year, keyed by exactly those two columns.
-			"service_case_number");
+			"service_case_number",
+			// One counter per institution, direction and year, keyed by exactly those columns.
+			"letter_register_number");
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
