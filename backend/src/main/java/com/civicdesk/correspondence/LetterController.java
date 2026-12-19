@@ -23,6 +23,7 @@ import org.springframework.data.web.PagedModel;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -99,6 +100,41 @@ class LetterController {
 		return this.letters.changeDetails(id, request.version(), request.details(), access);
 	}
 
+	@PutMapping("/{id}/dispatch")
+	@PreAuthorize(MANAGE)
+	@Operation(summary = "Record how and when an outgoing letter left. The first time, this marks the letter as SENT"
+			+ " and notes it on every case the letter is linked to. After that it corrects what was recorded.")
+	public LetterView dispatch(@PathVariable UUID id, @Valid @RequestBody DispatchRequest request,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		return this.letters.dispatch(id, request.sentOn(), request.deliveryMethod(), access);
+	}
+
+	@PostMapping("/{id}/withdraw")
+	@PreAuthorize(MANAGE)
+	@Operation(summary = "Mark an entry as made by mistake. It stays in the register with the reason, and nothing"
+			+ " more can be done to it.")
+	public LetterView withdraw(@PathVariable UUID id, @Valid @RequestBody WithdrawRequest request,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		return this.letters.withdraw(id, request.reason(), access);
+	}
+
+	@PutMapping("/{id}/cases/{caseId}")
+	@PreAuthorize(MANAGE)
+	@Operation(summary = "Link a letter to a case it concerns. A letter can be linked to several cases. The link is"
+			+ " noted on the case's timeline.")
+	public LetterView linkToCase(@PathVariable UUID id, @PathVariable UUID caseId,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		return this.letters.linkToCase(id, caseId, access);
+	}
+
+	@DeleteMapping("/{id}/cases/{caseId}")
+	@PreAuthorize(MANAGE)
+	@Operation(summary = "Take a letter's link to a case off again. The removal is noted on the case's timeline.")
+	public LetterView unlinkFromCase(@PathVariable UUID id, @PathVariable UUID caseId,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		return this.letters.unlinkFromCase(id, caseId, access);
+	}
+
 	@GetMapping("/{id}/history")
 	@PreAuthorize(VIEW)
 	@Operation(summary = "Everything that has happened to an entry, with who did it and when. Oldest first;"
@@ -127,6 +163,16 @@ class LetterController {
 					this.receivedOn, this.deliveryMethod, this.summary);
 		}
 
+	}
+
+	/**
+	 * @param sentOn the day the letter left
+	 * @param deliveryMethod how it left
+	 */
+	record DispatchRequest(@NotNull LocalDate sentOn, @NotNull DeliveryMethod deliveryMethod) {
+	}
+
+	record WithdrawRequest(@NotBlank @Size(max = 500) String reason) {
 	}
 
 	/** @param version the version the client last read */

@@ -211,3 +211,23 @@ qualifying, and these are the rules as implemented:
   cannot come from the future, while an outgoing letter being prepared may be dated ahead. A
   correction to an entry records each changed detail with its old and new value, because for
   a register "who changed the reference number, and from what" matters.
+
+## 14. How letters and cases are connected
+
+- **Correspondence depends on cases, never the other way round.** The cases module offers
+  two small public interfaces: `CaseDirectory` (look a case up, respecting who may see it) and
+  `CaseTimeline` (add a letter event to a case's timeline). The correspondence module uses
+  them; the cases module does not know the correspondence module exists.
+- **The timeline describes a letter in words.** A timeline entry about a letter carries a
+  description such as its register number, reference and subject, not a link to the letter
+  row. This keeps the dependency one-way in the database as well as in the code.
+- **Case visibility decides who sees a case's letters.** The list of letters on a case is
+  open to whoever can see the case, and shows only the basic facts. The register itself stays
+  with IT Officers and Institution Administrators.
+- **One endpoint records how a letter left.** The first call marks the letter sent; later
+  calls correct the date or method, and the correction goes into the letter's history. This
+  avoids having to withdraw and re-enter a letter because of a mistyped date.
+- **A withdrawn entry is frozen** and stays visible, marked as withdrawn, in the register and
+  on the cases it was linked to.
+- **Links are removed, not deleted.** A removed link keeps its row with who removed it and
+  when.

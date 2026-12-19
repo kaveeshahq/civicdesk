@@ -3,7 +3,9 @@ package com.civicdesk.correspondence;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -12,6 +14,10 @@ import java.util.UUID;
 
 import com.civicdesk.accesscontrol.MemberDirectory;
 import com.civicdesk.accesscontrol.MemberRef;
+import com.civicdesk.servicedesk.CaseDirectory;
+import com.civicdesk.servicedesk.CaseLetterEvent;
+import com.civicdesk.servicedesk.CaseRef;
+import com.civicdesk.servicedesk.CaseTimeline;
 import com.civicdesk.shared.error.ConflictException;
 import com.civicdesk.shared.error.InvalidRequestException;
 import com.civicdesk.shared.error.NotFoundException;
@@ -48,17 +54,27 @@ class LetterService {
 
 	private final RegisterNumbers registerNumbers;
 
+	private final LetterCaseLinkRepository links;
+
 	private final MemberDirectory members;
+
+	private final CaseDirectory cases;
+
+	private final CaseTimeline caseTimeline;
 
 	private final ZoneId timeZone;
 
 	/** @param timeZone decides what "today" is when a date is checked against it */
 	LetterService(LetterRepository letters, LetterActivityRepository activities, RegisterNumbers registerNumbers,
-			MemberDirectory members, @Value("${civicdesk.time-zone:Asia/Colombo}") String timeZone) {
+			LetterCaseLinkRepository links, MemberDirectory members, CaseDirectory cases, CaseTimeline caseTimeline,
+			@Value("${civicdesk.time-zone:Asia/Colombo}") String timeZone) {
 		this.letters = letters;
 		this.activities = activities;
 		this.registerNumbers = registerNumbers;
+		this.links = links;
 		this.members = members;
+		this.cases = cases;
+		this.caseTimeline = caseTimeline;
 		this.timeZone = ZoneId.of(timeZone);
 	}
 
@@ -110,6 +126,115 @@ class LetterService {
 		return describe(letter);
 	}
 
+	/**
+	 * Records how and when an outgoing letter left. The first time, this is what marks the
+	 * letter as sent, and every case it is linked to is told. After that it corrects what was
+	 * recorded, and the cases are told of the correction.
+	 */
+	@Transactional
+	LetterView dispatch(UUID id, LocalDate sentOn, DeliveryMethod method, InstitutionAccess access) {
+		Letter letter = load(id);
+		if (letter.getStatus() == LetterStatus.SENT) {
+			List<String> changes = letter.correctDispatch(sentOn, method, today());
+			if (!changes.isEmpty()) {
+				this.letters.saveAndFlush(letter);
+				this.activities.save(
+						LetterActivity.detailsChanged(letter.getId(), access.membershipId(), String.join("; ", changes)));
+				// The cases were told the old date, and what they were told cannot be altered.
+				tellLinkedCases(letter, CaseLetterEvent.SENT, access,
+						letter.described() + ". Correction: sent on " + sentOn + " (" + method + ").");
+			}
+			return describe(letter);
+		}
+		letter.send(sentOn, method, today());
+		this.letters.saveAndFlush(letter);
+		String how = "Sent on " + sentOn + " (" + method + ")";
+		this.activities.save(LetterActivity.noted(letter.getId(), LetterActivityType.SENT, access.membershipId(), how));
+		tellLinkedCases(letter, CaseLetterEvent.SENT, access, letter.described() + ". " + how + ".");
+		return describe(letter);
+	}
+
+	/**
+	 * Marks an entry as made by mistake. It stays in the register with the reason, and every
+	 * case it is linked to is told.
+	 */
+	@Transactional
+	LetterView withdraw(UUID id, String reason, InstitutionAccess access) {
+		Letter letter = load(id);
+		letter.withdraw(reason);
+		this.letters.saveAndFlush(letter);
+		this.activities.save(LetterActivity.noted(letter.getId(), LetterActivityType.WITHDRAWN, access.membershipId(),
+				letter.getWithdrawnReason()));
+		tellLinkedCases(letter, CaseLetterEvent.WITHDRAWN, access,
+				letter.described() + ". Entered by mistake: " + letter.getWithdrawnReason());
+		return describe(letter);
+	}
+
+	/**
+	 * Says that a letter concerns a case. The case must be one the caller may see. Linking a
+	 * letter that is already linked to the case changes nothing.
+	 */
+	@Transactional
+	LetterView linkToCase(UUID id, UUID caseId, InstitutionAccess access) {
+		Letter letter = load(id);
+		letter.requireNotWithdrawn();
+		CaseRef linked = this.cases.findVisibleTo(caseId, access)
+			.orElseThrow(() -> new NotFoundException("case.not-found", "No case has the id " + caseId + "."));
+		if (this.links.findByLetterIdAndCaseIdAndRemovedAtIsNull(letter.getId(), caseId).isEmpty()) {
+			this.links.saveAndFlush(LetterCaseLink.between(letter.getId(), caseId, access.membershipId()));
+			this.activities.save(LetterActivity.noted(letter.getId(), LetterActivityType.CASE_LINKED,
+					access.membershipId(), linked.caseNumber() + ": " + linked.title()));
+			this.caseTimeline.recordLetter(caseId, CaseLetterEvent.LINKED, access.membershipId(),
+					letter.described() + ". " + letter.whereabouts() + ".");
+		}
+		return describe(letter);
+	}
+
+	/** Takes a link off again. The link stays on record as removed. */
+	@Transactional
+	LetterView unlinkFromCase(UUID id, UUID caseId, InstitutionAccess access) {
+		Letter letter = load(id);
+		letter.requireNotWithdrawn();
+		LetterCaseLink link = this.links.findByLetterIdAndCaseIdAndRemovedAtIsNull(letter.getId(), caseId)
+			.orElseThrow(() -> new NotFoundException("letter.case-not-linked",
+					"This letter is not linked to the case " + caseId + "."));
+		link.remove(access.membershipId(), Instant.now().truncatedTo(ChronoUnit.MICROS));
+		this.links.saveAndFlush(link);
+		CaseRef unlinked = this.cases.findByIds(List.of(caseId)).get(caseId);
+		this.activities.save(LetterActivity.noted(letter.getId(), LetterActivityType.CASE_UNLINKED,
+				access.membershipId(), unlinked.caseNumber() + ": " + unlinked.title()));
+		this.caseTimeline.recordLetter(caseId, CaseLetterEvent.UNLINKED, access.membershipId(), letter.described());
+		return describe(letter);
+	}
+
+	/**
+	 * The letters linked to a case, for anyone who may see the case: the basic facts of each,
+	 * oldest letter first. The register itself stays with those who keep it.
+	 */
+	@Transactional(readOnly = true)
+	List<CaseLetter> lettersOfCase(UUID caseId, InstitutionAccess access) {
+		this.cases.findVisibleTo(caseId, access)
+			.orElseThrow(() -> new NotFoundException("case.not-found", "No case has the id " + caseId + "."));
+		List<UUID> letterIds = this.links.findByCaseIdAndRemovedAtIsNull(caseId)
+			.stream()
+			.map(LetterCaseLink::getLetterId)
+			.toList();
+		return this.letters.findAllById(letterIds)
+			.stream()
+			.sorted(Comparator.comparing(Letter::getLetterDate).thenComparing(Letter::getRegisterNumber))
+			.map((letter) -> new CaseLetter(letter.getId(), letter.getRegisterNumber(), letter.getDirection(),
+					letter.getStatus(), letter.getReferenceNumber(), letter.getSubject(), letter.getLetterDate(),
+					letter.getCorrespondent(), letter.getReceivedOn(), letter.getSentOn()))
+			.toList();
+	}
+
+	private void tellLinkedCases(Letter letter, CaseLetterEvent event, InstitutionAccess access, String description) {
+		for (LetterCaseLink link : this.links
+			.findByLetterIdInAndRemovedAtIsNullOrderByCreatedAtAscIdAsc(List.of(letter.getId()))) {
+			this.caseTimeline.recordLetter(link.getCaseId(), event, access.membershipId(), description);
+		}
+	}
+
 	/** Everything that has happened to an entry, oldest first unless asked otherwise. */
 	@Transactional(readOnly = true)
 	Page<HistoryEntry> history(UUID id, Pageable pageable) {
@@ -144,15 +269,26 @@ class LetterService {
 		return describe(List.of(letter)).get(0);
 	}
 
-	/** Gathers what is needed to show entries. The people's names are fetched once for the whole list. */
+	/**
+	 * Gathers what is needed to show entries: the people's names and the cases each letter is
+	 * linked to. Each is fetched once for the whole list.
+	 */
 	private List<LetterView> describe(List<Letter> found) {
 		Map<UUID, MemberRef> people = this.members
 			.findByIds(found.stream().map(Letter::getRecordedBy).distinct().toList());
+		List<LetterCaseLink> current = this.links
+			.findByLetterIdInAndRemovedAtIsNullOrderByCreatedAtAscIdAsc(found.stream().map(Letter::getId).toList());
+		Map<UUID, CaseRef> linkedCases = this.cases
+			.findByIds(current.stream().map(LetterCaseLink::getCaseId).distinct().toList());
 		return found.stream()
 			.map((letter) -> new LetterView(letter.getId(), letter.getRegisterNumber(), letter.getDirection(),
 					letter.getStatus(), letter.getReferenceNumber(), letter.getSubject(), letter.getLetterDate(),
 					letter.getCorrespondent(), letter.getReceivedOn(), letter.getSentOn(), letter.getDeliveryMethod(),
 					letter.getSummary(), letter.getWithdrawnReason(), Person.of(people.get(letter.getRecordedBy())),
+					current.stream()
+						.filter((link) -> link.getLetterId().equals(letter.getId()))
+						.map((link) -> linkedCases.get(link.getCaseId()))
+						.toList(),
 					letter.getVersion(), letter.getCreatedAt(), letter.getUpdatedAt()))
 			.toList();
 	}
@@ -214,11 +350,21 @@ class LetterService {
 	 * @param registerNumber CivicDesk's own entry number, such as {@code OUT-2026-0012}
 	 * @param referenceNumber the official reference written on the letter
 	 * @param correspondent who the letter is from (incoming) or to (outgoing)
+	 * @param cases the cases the letter is linked to, in the order they were linked
 	 */
 	record LetterView(UUID id, String registerNumber, LetterDirection direction, LetterStatus status,
 			String referenceNumber, String subject, LocalDate letterDate, String correspondent, LocalDate receivedOn,
 			LocalDate sentOn, DeliveryMethod deliveryMethod, String summary, String withdrawnReason, Person recordedBy,
-			long version, Instant createdAt, Instant updatedAt) {
+			List<CaseRef> cases, long version, Instant createdAt, Instant updatedAt) {
+	}
+
+	/**
+	 * What someone who can see a case is shown of a letter linked to it: enough to know which
+	 * letter it is and where it stands, and no more.
+	 */
+	record CaseLetter(UUID id, String registerNumber, LetterDirection direction, LetterStatus status,
+			String referenceNumber, String subject, LocalDate letterDate, String correspondent, LocalDate receivedOn,
+			LocalDate sentOn) {
 	}
 
 	/**

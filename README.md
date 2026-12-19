@@ -28,8 +28,8 @@ The project is built backend-first, one phase at a time.
 | 4B | Assigning cases and moving them through their stages, with approval | Done |
 | 4C | Comments, the next-action note and the case timeline | Done |
 | 5A | The correspondence register: entering, finding and correcting official letters | Done |
-| 5B | Linking letters to cases, sending and withdrawing them | Next |
-| 5C | Scanned copies of letters | Planned |
+| 5B | Linking letters to cases, sending and withdrawing them | Done |
+| 5C | Scanned copies of letters | Next |
 | 6+ | Equipment transfer, assets | Planned |
 
 ## Technology

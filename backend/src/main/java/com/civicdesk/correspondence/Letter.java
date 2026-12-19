@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
+import com.civicdesk.shared.error.ConflictException;
 import com.civicdesk.shared.error.InvalidRequestException;
 import com.civicdesk.shared.tenancy.InstitutionScopedEntity;
 import jakarta.persistence.Column;
@@ -88,15 +89,106 @@ class Letter extends InstitutionScopedEntity {
 	}
 
 	/**
-	 * Corrects the entry.
+	 * Corrects the entry. Not possible once the entry is withdrawn.
 	 * @return what changed, one line per detail, in words fit for the entry's history; empty
 	 * if the new details are the same as the old
 	 */
 	List<String> changeDetails(LetterDetails details, LocalDate today) {
+		requireNotWithdrawn();
 		check(details, today);
+		if (this.sentOn != null) {
+			requireNotSentBeforeDated(details.letterDate(), this.sentOn);
+		}
 		List<String> changes = differencesFrom(details);
 		apply(details);
 		return changes;
+	}
+
+	/**
+	 * Marks an outgoing letter as sent.
+	 * @param sentOn the day it left
+	 * @param method how it left
+	 */
+	void send(LocalDate sentOn, DeliveryMethod method, LocalDate today) {
+		requireNotWithdrawn();
+		if (this.direction != LetterDirection.OUTGOING) {
+			throw new ConflictException("letter.not-outgoing",
+					"Only an outgoing letter is sent. This one was received.");
+		}
+		if (this.status != LetterStatus.PREPARED) {
+			throw new ConflictException("letter.already-sent", "This letter has already been marked as sent.");
+		}
+		checkDispatch(sentOn, today);
+		this.sentOn = sentOn;
+		this.deliveryMethod = method;
+		this.status = LetterStatus.SENT;
+	}
+
+	/**
+	 * Corrects how and when a letter that was already sent left.
+	 * @return what changed, in words fit for the entry's history; empty if nothing did
+	 */
+	List<String> correctDispatch(LocalDate sentOn, DeliveryMethod method, LocalDate today) {
+		if (this.status != LetterStatus.SENT) {
+			throw new ConflictException("letter.not-sent", "Only a letter that was sent has dispatch details.");
+		}
+		checkDispatch(sentOn, today);
+		List<String> changes = new ArrayList<>();
+		describe(changes, "Sent on", this.sentOn, sentOn);
+		describe(changes, "Delivery method", this.deliveryMethod, method);
+		this.sentOn = sentOn;
+		this.deliveryMethod = method;
+		return changes;
+	}
+
+	private void checkDispatch(LocalDate sentOn, LocalDate today) {
+		if (sentOn.isAfter(today)) {
+			throw new InvalidRequestException("letter.date-in-future", "A letter cannot have been sent in the future.");
+		}
+		requireNotSentBeforeDated(this.letterDate, sentOn);
+	}
+
+	private static void requireNotSentBeforeDated(LocalDate letterDate, LocalDate sentOn) {
+		if (sentOn.isBefore(letterDate)) {
+			throw new ConflictException("letter.sent-before-dated", "The letter is dated " + letterDate
+					+ " and sent on " + sentOn + ". A letter cannot leave before its own date; correct whichever is wrong.");
+		}
+	}
+
+	/**
+	 * Marks the entry as made by mistake. It stays in the register, and nothing more can be
+	 * done to it.
+	 */
+	void withdraw(String reason) {
+		requireNotWithdrawn();
+		if (reason == null || reason.isBlank()) {
+			throw new IllegalArgumentException("Withdrawing an entry needs a reason.");
+		}
+		this.status = LetterStatus.WITHDRAWN;
+		this.withdrawnReason = reason.strip();
+	}
+
+	void requireNotWithdrawn() {
+		if (this.status == LetterStatus.WITHDRAWN) {
+			throw new ConflictException("letter.withdrawn",
+					"This entry was withdrawn and can no longer be changed.");
+		}
+	}
+
+	/** The letter in a few words, for people who see it mentioned elsewhere. */
+	String described() {
+		return this.registerNumber + ((this.referenceNumber != null) ? " (" + this.referenceNumber + ")" : "") + ": "
+				+ this.subject;
+	}
+
+	/** Where the letter stands, with the date that matters. */
+	String whereabouts() {
+		return switch (this.status) {
+			case RECEIVED -> "Received on " + this.receivedOn;
+			case PREPARED -> "Being prepared";
+			case SENT -> "Sent on " + this.sentOn;
+			case WITHDRAWN -> "Withdrawn";
+		};
 	}
 
 	/** What each kind of letter must and must not say. */

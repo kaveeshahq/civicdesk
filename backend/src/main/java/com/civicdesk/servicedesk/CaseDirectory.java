@@ -1,0 +1,28 @@
+package com.civicdesk.servicedesk;
+
+import java.util.Collection;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import com.civicdesk.shared.security.InstitutionAccess;
+
+/**
+ * What other modules may ask about the cases of the current institution. A case of another
+ * institution is simply not found.
+ */
+public interface CaseDirectory {
+
+	/**
+	 * The case, if the given member may see it. A case they may not see is reported exactly
+	 * like one that does not exist.
+	 */
+	Optional<CaseRef> findVisibleTo(UUID caseId, InstitutionAccess access);
+
+	/**
+	 * Looks up several cases at once, whoever is asking. Ids that are not found are left out
+	 * of the result. For callers that have already established the reader may know of them.
+	 */
+	Map<UUID, CaseRef> findByIds(Collection<UUID> caseIds);
+
+}

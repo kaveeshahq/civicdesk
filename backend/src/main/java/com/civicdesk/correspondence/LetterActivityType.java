@@ -9,6 +9,10 @@ enum LetterActivityType {
 
 	SENT,
 
-	WITHDRAWN
+	WITHDRAWN,
+
+	CASE_LINKED,
+
+	CASE_UNLINKED
 
 }

@@ -286,6 +286,7 @@ A timeline entry:
 | `ASSIGNED` | `fromAssignee`, `toAssignee` (either may be `null`) |
 | `NEXT_ACTION_CHANGED` | `note` holds the new next action, or `null` if it was cleared |
 | `COMMENT` | `note` holds the comment |
+| `LETTER_LINKED`, `LETTER_UNLINKED`, `LETTER_SENT`, `LETTER_WITHDRAWN` | `note` describes the letter and what happened to it, for example `OUT-2026-0012 (BOR/IT/2026/118): Send the computer to Head Office for inspection. Sent on 2026-11-19 (POST).` Written by the correspondence register. |
 
 - Whoever can see a case sees its whole timeline; there are no private comments.
 - A comment changes nothing about the case itself, not even its `version`.
@@ -319,8 +320,8 @@ and keep it (`institution.correspondence.manage`). Other members get `403`.
   per institution, separately for each direction, in order, starting again each year. Two
   letters entered at the same moment never share a number, and none is skipped.
 - **`correspondent`** is who the letter is from (incoming) or to (outgoing), in words.
-- **Status.** An incoming letter is `RECEIVED`. An outgoing letter starts as `PREPARED`.
-  Marking it sent, and withdrawing an entry made by mistake, arrive in Phase 5B.
+- **Status.** An incoming letter is `RECEIVED`. An outgoing letter starts as `PREPARED` and
+  becomes `SENT`. Either can be `WITHDRAWN` if it was entered by mistake.
 - **What each kind needs.** An outgoing letter needs its `referenceNumber`
   (`letter.reference-required`) and has no `receivedOn` or `deliveryMethod`
   (`letter.incoming-only-detail`). An incoming letter needs `receivedOn`
@@ -332,7 +333,52 @@ and keep it (`institution.correspondence.manage`). Other members get `403`.
   `Reference number: PRC/ADM/2026/45 → PRC/ADM/2026/54`. Sending the same details again
   changes nothing and records nothing.
 - A history entry is `{ "id", "type", "actor": { "membershipId", "displayName" }, "occurredAt", "note" }`.
-  Types so far: `RECORDED`, `DETAILS_CHANGED`. Entries are only ever added.
+  Entries are only ever added.
+
+**Sending, withdrawing and linking to cases**
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `PUT /{id}/dispatch` | manage | Body: `{"sentOn", "deliveryMethod"}`. Records how and when an outgoing letter left. The first time, this marks the letter `SENT`. After that it corrects what was recorded. |
+| `POST /{id}/withdraw` | manage | Body: `{"reason"}`. Marks an entry as made by mistake. It becomes `WITHDRAWN`, stays in the register, and nothing more can be done to it (`letter.withdrawn`). |
+| `PUT /{id}/cases/{caseId}` | manage | Links the letter to a case. Doing it twice changes nothing. |
+| `DELETE /{id}/cases/{caseId}` | manage | Takes the link off again (`letter.case-not-linked` if there is none). The link is kept on record as removed. |
+
+- A letter can be linked to several cases and a case to several letters, finished cases
+  included. Every letter response lists its `cases` as `{ "id", "caseNumber", "title", "status" }`.
+- A letter cannot leave in the future (`letter.date-in-future`) or before the date written on
+  it (`letter.sent-before-dated`). Only an outgoing letter is sent (`letter.not-outgoing`).
+- **The case is told.** Linking, unlinking, sending and withdrawing each add an entry to the
+  timeline of every case concerned (`LETTER_LINKED`, `LETTER_UNLINKED`, `LETTER_SENT`,
+  `LETTER_WITHDRAWN`). A corrected sent date adds a second `LETTER_SENT` entry saying so, since
+  the first cannot be altered.
+- History types added: `SENT`, `WITHDRAWN`, `CASE_LINKED`, `CASE_UNLINKED`.
+
+**The letters of a case**
+
+`GET /api/v1/institutions/{institutionId}/cases/{caseId}/letters` is open to anyone who can
+see the case (otherwise `404 case.not-found`). It returns the letters linked to the case,
+oldest letter first, with the basic facts only:
+
+```json
+[
+  {
+    "id": "…",
+    "registerNumber": "OUT-2026-0012",
+    "direction": "OUTGOING",
+    "status": "SENT",
+    "referenceNumber": "BOR/IT/2026/118",
+    "subject": "Send the computer to Head Office for inspection",
+    "letterDate": "2026-11-19",
+    "correspondent": "Officer in Charge, Polonnaruwa Rehabilitation Centre",
+    "receivedOn": null,
+    "sentOn": "2026-11-19"
+  }
+]
+```
+
+The summary, who entered the letter, how it was delivered and its history are not shown here.
+A withdrawn letter stays in the list, marked `WITHDRAWN`.
 
 Error codes: `letter.not-found`, `letter.stale-version`, and those named above.
 

@@ -4,7 +4,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
-import com.civicdesk.shared.error.InvalidRequestException;
+import com.civicdesk.shared.error.DomainException;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 
@@ -37,7 +37,7 @@ class LetterTest {
 	}
 
 	private static void assertRefused(ThrowingCallable attempt, String code) {
-		assertThatThrownBy(attempt).isInstanceOfSatisfying(InvalidRequestException.class,
+		assertThatThrownBy(attempt).isInstanceOfSatisfying(DomainException.class,
 				(ex) -> assertThat(ex.code()).isEqualTo(code));
 	}
 
@@ -166,6 +166,116 @@ class LetterTest {
 
 		assertThat(letter.getSubject()).isEqualTo("Sending a computer to Head Office for inspection");
 		assertThat(letter.getReferenceNumber()).isEqualTo("BOR/IT/2026/118");
+	}
+
+	// --- sending ----------------------------------------------------------------------------
+
+	@Test
+	void sendingAnOutgoingLetterRecordsHowAndWhenItLeft() {
+		Letter letter = recorded(OUTGOING, outgoing());
+
+		letter.send(LocalDate.of(2026, 11, 20), DeliveryMethod.POST, TODAY);
+
+		assertThat(letter.getStatus()).isEqualTo(LetterStatus.SENT);
+		assertThat(letter.getSentOn()).isEqualTo(LocalDate.of(2026, 11, 20));
+		assertThat(letter.getDeliveryMethod()).isEqualTo(DeliveryMethod.POST);
+		assertThat(letter.whereabouts()).isEqualTo("Sent on 2026-11-20");
+		assertRefused(() -> letter.send(LocalDate.of(2026, 11, 21), DeliveryMethod.POST, TODAY), "letter.already-sent");
+	}
+
+	@Test
+	void onlyAnOutgoingLetterIsSent() {
+		Letter received = recorded(INCOMING, incoming());
+
+		assertRefused(() -> received.send(TODAY, DeliveryMethod.POST, TODAY), "letter.not-outgoing");
+		assertThat(received.getStatus()).isEqualTo(LetterStatus.RECEIVED);
+	}
+
+	@Test
+	void aLetterCannotLeaveInTheFutureOrBeforeItsOwnDate() {
+		Letter letter = recorded(OUTGOING, outgoing());
+
+		assertRefused(() -> letter.send(TODAY.plusDays(1), DeliveryMethod.POST, TODAY), "letter.date-in-future");
+		assertRefused(() -> letter.send(LocalDate.of(2026, 11, 18), DeliveryMethod.POST, TODAY),
+				"letter.sent-before-dated");
+		assertThat(letter.getStatus()).isEqualTo(LetterStatus.PREPARED);
+		// The day it is dated, and today, are both fine.
+		assertThatCode(() -> letter.send(LocalDate.of(2026, 11, 19), DeliveryMethod.BY_HAND, TODAY))
+			.doesNotThrowAnyException();
+	}
+
+	@Test
+	void howASentLetterLeftCanBeCorrectedAndTheCorrectionIsDescribed() {
+		Letter letter = recorded(OUTGOING, outgoing());
+		assertRefused(() -> letter.correctDispatch(TODAY, DeliveryMethod.POST, TODAY), "letter.not-sent");
+		letter.send(LocalDate.of(2026, 11, 20), DeliveryMethod.POST, TODAY);
+
+		assertThat(letter.correctDispatch(LocalDate.of(2026, 11, 20), DeliveryMethod.POST, TODAY)).isEmpty();
+		assertThat(letter.correctDispatch(LocalDate.of(2026, 11, 21), DeliveryMethod.BY_HAND, TODAY))
+			.containsExactly("Sent on: 2026-11-20 → 2026-11-21", "Delivery method: POST → BY_HAND");
+		assertRefused(() -> letter.correctDispatch(LocalDate.of(2026, 11, 1), DeliveryMethod.POST, TODAY),
+				"letter.sent-before-dated");
+		assertThat(letter.getSentOn()).isEqualTo(LocalDate.of(2026, 11, 21));
+		assertThat(letter.getStatus()).isEqualTo(LetterStatus.SENT);
+	}
+
+	@Test
+	void aSentLettersDateCannotBeCorrectedToAfterItLeft() {
+		Letter letter = recorded(OUTGOING, outgoing());
+		letter.send(LocalDate.of(2026, 11, 20), DeliveryMethod.POST, TODAY);
+
+		assertRefused(() -> letter.changeDetails(new LetterDetails("BOR/IT/2026/118", "Subject",
+				LocalDate.of(2026, 11, 25), "Someone", null, null, null), TODAY), "letter.sent-before-dated");
+		// Correcting other details leaves how it left alone.
+		letter.changeDetails(new LetterDetails("BOR/IT/2026/118", "Corrected subject", LocalDate.of(2026, 11, 19),
+				"Someone", null, null, null), TODAY);
+		assertThat(letter.getDeliveryMethod()).isEqualTo(DeliveryMethod.POST);
+		assertThat(letter.getSentOn()).isEqualTo(LocalDate.of(2026, 11, 20));
+	}
+
+	// --- withdrawing ------------------------------------------------------------------------
+
+	@Test
+	void aWithdrawnEntryKeepsItsReasonAndCanNoLongerBeTouched() {
+		Letter letter = recorded(OUTGOING, outgoing());
+		letter.send(LocalDate.of(2026, 11, 20), DeliveryMethod.POST, TODAY);
+
+		letter.withdraw("  Entered twice; see OUT-2026-0004  ");
+
+		assertThat(letter.getStatus()).isEqualTo(LetterStatus.WITHDRAWN);
+		assertThat(letter.getWithdrawnReason()).isEqualTo("Entered twice; see OUT-2026-0004");
+		// What was recorded before stays as it was.
+		assertThat(letter.getSentOn()).isEqualTo(LocalDate.of(2026, 11, 20));
+		assertRefused(() -> letter.changeDetails(outgoing(), TODAY), "letter.withdrawn");
+		assertRefused(() -> letter.send(TODAY, DeliveryMethod.POST, TODAY), "letter.withdrawn");
+		assertRefused(() -> letter.withdraw("Again"), "letter.withdrawn");
+		assertRefused(letter::requireNotWithdrawn, "letter.withdrawn");
+	}
+
+	@Test
+	void anIncomingLetterCanBeWithdrawnToo() {
+		Letter letter = recorded(INCOMING, incoming());
+
+		letter.withdraw("Belongs to another office");
+
+		assertThat(letter.getStatus()).isEqualTo(LetterStatus.WITHDRAWN);
+		assertThatThrownBy(() -> recorded(INCOMING, incoming()).withdraw("  "))
+			.isInstanceOf(IllegalArgumentException.class);
+	}
+
+	// --- how a letter is described elsewhere ------------------------------------------------
+
+	@Test
+	void aLetterIsDescribedByItsNumbersAndSubject() {
+		Letter prepared = recorded(OUTGOING, outgoing());
+		Letter withoutReference = recorded(INCOMING, new LetterDetails(null, "Quotation for toner",
+				LocalDate.of(2026, 12, 1), "A supplier", LocalDate.of(2026, 12, 3), null, null));
+
+		assertThat(prepared.described())
+			.isEqualTo("OUT-2026-0001 (BOR/IT/2026/118): Sending a computer to Head Office for inspection");
+		assertThat(prepared.whereabouts()).isEqualTo("Being prepared");
+		assertThat(withoutReference.described()).isEqualTo("IN-2026-0001: Quotation for toner");
+		assertThat(withoutReference.whereabouts()).isEqualTo("Received on 2026-12-03");
 	}
 
 	@Test

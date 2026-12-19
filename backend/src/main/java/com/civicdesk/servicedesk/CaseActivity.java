@@ -121,6 +121,17 @@ class CaseActivity {
 		return activity;
 	}
 
+	/**
+	 * Something happened to a letter that concerns the case.
+	 * @param type one of the {@code LETTER_} kinds
+	 * @param description the letter and what happened, in words
+	 */
+	static CaseActivity letter(UUID caseId, CaseActivityType type, UUID actor, String description) {
+		CaseActivity activity = of(caseId, type, actor);
+		activity.note = description;
+		return activity;
+	}
+
 	UUID getId() {
 		return this.id;
 	}

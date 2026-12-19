@@ -13,6 +13,15 @@ enum CaseActivityType {
 
 	NEXT_ACTION_CHANGED,
 
-	COMMENT
+	COMMENT,
+
+	/** A letter was linked to the case. Written by the correspondence register. */
+	LETTER_LINKED,
+
+	LETTER_UNLINKED,
+
+	LETTER_SENT,
+
+	LETTER_WITHDRAWN
 
 }

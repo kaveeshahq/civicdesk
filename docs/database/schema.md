@@ -244,7 +244,7 @@ erDiagram
         uuid id PK
         uuid institution_id FK
         uuid case_id FK
-        varchar activity_type "REPORTED, DETAILS_CHANGED, STATUS_CHANGED, ASSIGNED, NEXT_ACTION_CHANGED, COMMENT"
+        varchar activity_type "REPORTED, DETAILS_CHANGED, STATUS_CHANGED, ASSIGNED, NEXT_ACTION_CHANGED, COMMENT, LETTER_LINKED, LETTER_UNLINKED, LETTER_SENT, LETTER_WITHDRAWN"
         uuid actor FK "the membership of whoever did it"
         timestamptz occurred_at
         varchar from_status
@@ -285,6 +285,8 @@ erDiagram
     institution ||--o{ letter : "has"
     institution_membership ||--o{ letter : "recorded by"
     letter ||--o{ letter_activity : "history"
+    letter ||--o{ letter_case_link : "concerns"
+    service_case ||--o{ letter_case_link : "has letters"
 
     letter {
         uuid id PK
@@ -311,7 +313,7 @@ erDiagram
         uuid id PK
         uuid institution_id FK
         uuid letter_id FK
-        varchar activity_type "RECORDED, DETAILS_CHANGED, SENT, WITHDRAWN"
+        varchar activity_type "RECORDED, DETAILS_CHANGED, SENT, WITHDRAWN, CASE_LINKED, CASE_UNLINKED"
         uuid actor FK "the membership of whoever did it"
         timestamptz occurred_at
         varchar note
@@ -338,6 +340,13 @@ erDiagram
 - `letter_activity` is the entry's history. The application may only read it and add to it.
 - `letter_register_number` works like `service_case_number`, with one counter per
   institution, direction and year.
+- `letter_case_link` (added in `V0010`) says that a letter concerns a case: `letter_id`,
+  `case_id`, `linked_by`, and `removed_by` / `removed_at` once the link is taken off. Both ids
+  are paired with `institution_id`, so a letter can only be linked to a case of its own
+  institution. A letter is linked to a case at most once at a time
+  (`uq_letter_case_link_current`); removed links stay as rows.
+- A case's timeline mentions its letters in words only. `service_case_activity` holds no
+  reference to `letter`, so the case tables do not depend on the correspondence tables.
 
 ## The pattern for institution-owned tables
 

@@ -74,6 +74,17 @@ class LetterActivity {
 		return activity;
 	}
 
+	/**
+	 * Any other kind of entry.
+	 * @param note what there is to say about it: how and when the letter left, why the entry
+	 * was withdrawn, or which case it was linked to
+	 */
+	static LetterActivity noted(UUID letterId, LetterActivityType type, UUID actor, String note) {
+		LetterActivity activity = of(letterId, type, actor);
+		activity.note = note;
+		return activity;
+	}
+
 	UUID getId() {
 		return this.id;
 	}
