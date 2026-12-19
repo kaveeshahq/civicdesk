@@ -11,9 +11,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import com.civicdesk.accesscontrol.MemberDirectory;
 import com.civicdesk.accesscontrol.MemberRef;
+import com.civicdesk.correspondence.LetterFileRepository.FileCount;
 import com.civicdesk.servicedesk.CaseDirectory;
 import com.civicdesk.servicedesk.CaseLetterEvent;
 import com.civicdesk.servicedesk.CaseRef;
@@ -56,6 +58,8 @@ class LetterService {
 
 	private final LetterCaseLinkRepository links;
 
+	private final LetterFileRepository files;
+
 	private final MemberDirectory members;
 
 	private final CaseDirectory cases;
@@ -66,12 +70,13 @@ class LetterService {
 
 	/** @param timeZone decides what "today" is when a date is checked against it */
 	LetterService(LetterRepository letters, LetterActivityRepository activities, RegisterNumbers registerNumbers,
-			LetterCaseLinkRepository links, MemberDirectory members, CaseDirectory cases, CaseTimeline caseTimeline,
-			@Value("${civicdesk.time-zone:Asia/Colombo}") String timeZone) {
+			LetterCaseLinkRepository links, LetterFileRepository files, MemberDirectory members, CaseDirectory cases,
+			CaseTimeline caseTimeline, @Value("${civicdesk.time-zone:Asia/Colombo}") String timeZone) {
 		this.letters = letters;
 		this.activities = activities;
 		this.registerNumbers = registerNumbers;
 		this.links = links;
+		this.files = files;
 		this.members = members;
 		this.cases = cases;
 		this.caseTimeline = caseTimeline;
@@ -270,8 +275,8 @@ class LetterService {
 	}
 
 	/**
-	 * Gathers what is needed to show entries: the people's names and the cases each letter is
-	 * linked to. Each is fetched once for the whole list.
+	 * Gathers what is needed to show entries: the people's names, the cases each letter is
+	 * linked to and how many files it has. Each is fetched once for the whole list.
 	 */
 	private List<LetterView> describe(List<Letter> found) {
 		Map<UUID, MemberRef> people = this.members
@@ -280,6 +285,9 @@ class LetterService {
 			.findByLetterIdInAndRemovedAtIsNullOrderByCreatedAtAscIdAsc(found.stream().map(Letter::getId).toList());
 		Map<UUID, CaseRef> linkedCases = this.cases
 			.findByIds(current.stream().map(LetterCaseLink::getCaseId).distinct().toList());
+		Map<UUID, Long> fileCounts = this.files.countCurrentByLetterIds(found.stream().map(Letter::getId).toList())
+			.stream()
+			.collect(Collectors.toMap(FileCount::getLetterId, FileCount::getFiles));
 		return found.stream()
 			.map((letter) -> new LetterView(letter.getId(), letter.getRegisterNumber(), letter.getDirection(),
 					letter.getStatus(), letter.getReferenceNumber(), letter.getSubject(), letter.getLetterDate(),
@@ -289,7 +297,8 @@ class LetterService {
 						.filter((link) -> link.getLetterId().equals(letter.getId()))
 						.map((link) -> linkedCases.get(link.getCaseId()))
 						.toList(),
-					letter.getVersion(), letter.getCreatedAt(), letter.getUpdatedAt()))
+					fileCounts.getOrDefault(letter.getId(), 0L), letter.getVersion(), letter.getCreatedAt(),
+					letter.getUpdatedAt()))
 			.toList();
 	}
 
@@ -351,11 +360,12 @@ class LetterService {
 	 * @param referenceNumber the official reference written on the letter
 	 * @param correspondent who the letter is from (incoming) or to (outgoing)
 	 * @param cases the cases the letter is linked to, in the order they were linked
+	 * @param fileCount how many scanned copies the letter has, not counting withdrawn ones
 	 */
 	record LetterView(UUID id, String registerNumber, LetterDirection direction, LetterStatus status,
 			String referenceNumber, String subject, LocalDate letterDate, String correspondent, LocalDate receivedOn,
 			LocalDate sentOn, DeliveryMethod deliveryMethod, String summary, String withdrawnReason, Person recordedBy,
-			List<CaseRef> cases, long version, Instant createdAt, Instant updatedAt) {
+			List<CaseRef> cases, long fileCount, long version, Instant createdAt, Instant updatedAt) {
 	}
 
 	/**

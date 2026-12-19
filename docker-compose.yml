@@ -1,5 +1,6 @@
 # Local development services. Copy .env.example to .env before the first "docker compose up".
-# Only PostgreSQL is needed so far; object storage and mail are added when their phases start.
+# PostgreSQL holds the data and the object storage holds uploaded files. Mail is added when its
+# phase starts.
 
 name: civicdesk
 
@@ -27,5 +28,27 @@ services:
       timeout: 5s
       retries: 10
 
+  # S3-compatible object storage for uploaded files (scanned letters). The backend talks to
+  # it through the standard S3 protocol, so any S3-compatible storage can take its place.
+  storage:
+    image: rustfs/rustfs:1.1.0
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ENABLE: "false"
+      RUSTFS_ACCESS_KEY: ${CIVICDESK_STORAGE_ACCESS_KEY:?Set CIVICDESK_STORAGE_ACCESS_KEY in .env}
+      RUSTFS_SECRET_KEY: ${CIVICDESK_STORAGE_SECRET_KEY:?Set CIVICDESK_STORAGE_SECRET_KEY in .env}
+    ports:
+      # Reachable from this machine only, never from the network.
+      - "127.0.0.1:${CIVICDESK_STORAGE_PORT:-9000}:9000"
+    volumes:
+      - storage-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
 volumes:
   postgres-data:
+  storage-data:

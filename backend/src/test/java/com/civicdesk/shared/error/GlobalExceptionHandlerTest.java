@@ -2,6 +2,7 @@ package com.civicdesk.shared.error;
 
 import java.util.UUID;
 
+import com.civicdesk.shared.storage.DocumentStorageException;
 import com.civicdesk.shared.web.RequestIdFilter;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -17,6 +18,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
@@ -115,6 +118,35 @@ class GlobalExceptionHandlerTest {
 	}
 
 	@Test
+	void anUploadRefusedForItsSizeIsReportedAsTooLarge() throws Exception {
+		this.mockMvc.perform(get("/probe/too-large"))
+			.andExpect(status().is(413))
+			.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+			.andExpect(jsonPath("$.code").value("file.too-large"))
+			.andExpect(jsonPath("$.requestId").isNotEmpty());
+		this.mockMvc.perform(get("/probe/too-large-by-rule"))
+			.andExpect(status().is(413))
+			.andExpect(jsonPath("$.code").value("probe.too-large"));
+	}
+
+	@Test
+	void anUploadThatCannotBeReadIsABadRequest() throws Exception {
+		this.mockMvc.perform(get("/probe/broken-upload"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("request.invalid"))
+			.andExpect(content().string(not(containsString("boundary"))));
+	}
+
+	@Test
+	void aStorageFailureAsksTheCallerToTryAgainAndDoesNotLeakInternals() throws Exception {
+		this.mockMvc.perform(get("/probe/storage-down"))
+			.andExpect(status().isServiceUnavailable())
+			.andExpect(jsonPath("$.code").value("storage.unavailable"))
+			.andExpect(content().string(not(containsString("institutions/"))))
+			.andExpect(content().string(not(containsString("Connection refused"))));
+	}
+
+	@Test
 	void requestIdInTheBodyMatchesTheResponseHeader() throws Exception {
 		this.mockMvc.perform(get("/probe/missing").header(RequestIdFilter.HEADER, "trace-123"))
 			.andExpect(jsonPath("$.requestId").value("trace-123"));
@@ -142,6 +174,28 @@ class GlobalExceptionHandlerTest {
 		String conflict() {
 			throw new ConflictException("probe.conflict", "Probe is in the wrong state.");
 		}
+
+		@GetMapping("/probe/too-large")
+		String tooLarge() {
+			throw new MaxUploadSizeExceededException(10 * 1024 * 1024);
+		}
+
+		@GetMapping("/probe/too-large-by-rule")
+		String tooLargeByRule() {
+			throw new PayloadTooLargeException("probe.too-large", "Too big.");
+		}
+
+		@GetMapping("/probe/broken-upload")
+		String brokenUpload() {
+			throw new MultipartException("Failed to parse multipart servlet request: no boundary");
+		}
+
+		@GetMapping("/probe/storage-down")
+		String storageDown() {
+			throw new DocumentStorageException("Could not store the file institutions/1/letters/2/3",
+					new IllegalStateException("Connection refused"));
+		}
+
 
 		@GetMapping("/probe/boom")
 		String boom() {

@@ -13,6 +13,10 @@ enum LetterActivityType {
 
 	CASE_LINKED,
 
-	CASE_UNLINKED
+	CASE_UNLINKED,
+
+	FILE_ADDED,
+
+	FILE_WITHDRAWN
 
 }

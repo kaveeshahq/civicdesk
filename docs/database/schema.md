@@ -278,7 +278,7 @@ erDiagram
 
 ## Correspondence tables (institution-owned)
 
-Added in Phase 5A (`V0009`).
+Added in Phase 5 (`V0009` to `V0011`).
 
 ```mermaid
 erDiagram
@@ -287,6 +287,7 @@ erDiagram
     letter ||--o{ letter_activity : "history"
     letter ||--o{ letter_case_link : "concerns"
     service_case ||--o{ letter_case_link : "has letters"
+    letter ||--o{ letter_file : "scanned copies"
 
     letter {
         uuid id PK
@@ -313,7 +314,7 @@ erDiagram
         uuid id PK
         uuid institution_id FK
         uuid letter_id FK
-        varchar activity_type "RECORDED, DETAILS_CHANGED, SENT, WITHDRAWN, CASE_LINKED, CASE_UNLINKED"
+        varchar activity_type "RECORDED, DETAILS_CHANGED, SENT, WITHDRAWN, CASE_LINKED, CASE_UNLINKED, FILE_ADDED, FILE_WITHDRAWN"
         uuid actor FK "the membership of whoever did it"
         timestamptz occurred_at
         varchar note
@@ -345,6 +346,19 @@ erDiagram
   are paired with `institution_id`, so a letter can only be linked to a case of its own
   institution. A letter is linked to a case at most once at a time
   (`uq_letter_case_link_current`); removed links stay as rows.
+- `letter_file` (added in `V0011`) is the record of a scanned copy: `letter_id`, `file_name`,
+  `content_type`, `size_bytes`, `sha256`, `storage_key`, `uploaded_by`, and `withdrawn_by` /
+  `withdrawn_at` / `withdrawn_reason` once it is withdrawn. The file's content is not in the
+  database; it is in the object storage, at `storage_key`.
+  - Only PDF, JPEG and PNG (`ck_letter_file_content_type`), from one byte to 10 MB
+    (`ck_letter_file_size`).
+  - `sha256` is the fingerprint of the content. The same content is attached to a letter at
+    most once at a time (`uq_letter_file_current_content`); withdrawn rows do not count.
+  - Who, when and why a file was withdrawn are recorded together or not at all
+    (`ck_letter_file_withdrawn`).
+  - `storage_key` is unique and begins with the institution:
+    `institutions/{institution}/letters/{letter}/{random}`. It is never shown to anyone.
+  - Rows are never deleted, and withdrawing a file does not remove its content from the storage.
 - A case's timeline mentions its letters in words only. `service_case_activity` holds no
   reference to `letter`, so the case tables do not depend on the correspondence tables.
 

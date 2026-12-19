@@ -231,3 +231,38 @@ qualifying, and these are the rules as implemented:
   on the cases it was linked to.
 - **Links are removed, not deleted.** A removed link keeps its row with who removed it and
   when.
+
+## 15. Scanned copies of letters
+
+- **The record is in the database, the content in object storage.** `letter_file` says what a
+  file is and which letter it belongs to. The bytes are kept in one bucket of an
+  S3-compatible storage, under a key that begins with the institution and ends in a random
+  part, so the key says nothing about the file and cannot be guessed.
+- **RustFS in place of MinIO, for now.** The plan named MinIO as the local storage server. Its
+  official container image is no longer published, so local development and the tests run
+  RustFS, which is open source (Apache 2.0) and speaks the same S3 protocol. The application
+  only knows "S3-compatible storage", through the `DocumentStorage` interface, so changing the
+  server means changing the image in `docker-compose.yml` and in `TestObjectStorage`, and
+  nothing else. This substitution is to be confirmed by the project owner.
+- **Files are reached only through the application.** There are no public buckets and no
+  direct links to the storage. Every download passes the same permission check and the same
+  institution isolation as the register itself.
+- **The content decides what a file is.** The server looks at how the file begins and ignores
+  the name and type the browser sent. Downloads are always sent as attachments with
+  `nosniff`. Together these mean a web page dressed up as a picture can neither be stored nor
+  be made to run inside CivicDesk.
+- **Uploads are the one exception to "JSON only".** A file cannot travel as JSON. Because a
+  form post is what another site can forge, the same filter that enforces JSON requires an
+  upload to carry the CSRF token header before any of it is read.
+- **Database first, storage last, one transaction.** The record and its history entry are
+  written, then the content is stored. If the storage fails, the record is rolled back. The
+  worst case is content with no record, which is never handed out; there is never a record
+  without content.
+- **The storage is checked at start-up.** With a wrong address, key or bucket the application
+  refuses to start, so the mistake is found at once. The bucket is created automatically only
+  with the `local` profile; in production it is created by whoever runs the storage.
+- **Withdrawn, not deleted.** A file attached by mistake is marked withdrawn with a reason and
+  is no longer handed out. Its content stays in the storage.
+- **Known limits:** no malware scanning; a withdrawn file's content is not removed from the
+  storage; content left behind by a failed upload is not cleaned up; a file is held in memory
+  while it is uploaded, which the 10 MB limit keeps small; no previews or thumbnails.

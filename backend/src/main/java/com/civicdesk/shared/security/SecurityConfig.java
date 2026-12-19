@@ -49,6 +49,9 @@ public class SecurityConfig {
 
 	public static final String CURRENT_USER_PATH = "/api/v1/auth/me";
 
+	/** The request header that must carry the CSRF token. */
+	static final String CSRF_HEADER = "X-XSRF-TOKEN";
+
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http, AuthenticationEntryPoint authenticationEntryPoint,
 			AccessDeniedHandler accessDeniedHandler,
@@ -70,7 +73,7 @@ public class SecurityConfig {
 			.logout((logout) -> logout.logoutUrl(LOGOUT_PATH)
 				.logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT))
 				.deleteCookies(sessionCookieName))
-			.addFilterBefore(new JsonOnlyWriteFilter(resolver), CsrfFilter.class)
+			.addFilterBefore(new JsonOnlyWriteFilter(resolver, CSRF_HEADER), CsrfFilter.class)
 			.authorizeHttpRequests((requests) -> requests
 				.requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
 				// Reachable only where springdoc is switched on (the local profile); otherwise 404.
@@ -132,6 +135,7 @@ public class SecurityConfig {
 	CsrfTokenRepository csrfTokenRepository() {
 		CookieCsrfTokenRepository repository = CookieCsrfTokenRepository.withHttpOnlyFalse();
 		repository.setCookieCustomizer((cookie) -> cookie.sameSite("Lax"));
+		repository.setHeaderName(CSRF_HEADER);
 		return repository;
 	}
 

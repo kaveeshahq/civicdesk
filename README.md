@@ -29,13 +29,14 @@ The project is built backend-first, one phase at a time.
 | 4C | Comments, the next-action note and the case timeline | Done |
 | 5A | The correspondence register: entering, finding and correcting official letters | Done |
 | 5B | Linking letters to cases, sending and withdrawing them | Done |
-| 5C | Scanned copies of letters | Next |
+| 5C | Scanned copies of letters | Done |
 | 6+ | Equipment transfer, assets | Planned |
 
 ## Technology
 
 - Java 25, Spring Boot 4.2 (Spring MVC, Spring Security, Spring Data JPA), Maven
 - PostgreSQL 18, Flyway migrations
+- S3-compatible object storage for uploaded files (RustFS in local development)
 - JUnit, Testcontainers, Spring Modulith (module boundary verification)
 - A Next.js frontend follows once the core APIs are stable
 
@@ -61,7 +62,10 @@ You need JDK 25 and Docker. Maven is not required; the project uses the Maven Wr
    The file also holds the email and password of the first Platform Administrator. That
    account is created the first time the backend starts against an empty database.
 
-2. Start PostgreSQL:
+   If you already have a `.env` from an earlier phase, copy the `CIVICDESK_STORAGE_...` lines
+   from `.env.example` into it. The backend does not start without them.
+
+2. Start PostgreSQL and the file storage:
 
    ```
    docker compose up -d
@@ -97,6 +101,9 @@ Troubleshooting:
   changed after the database was first created. Passwords are set only when the data volume
   is created; `docker compose down -v` removes the volume (and all local data) so that they
   are set again.
+- "The file storage could not be reached": the storage container is not running, or the
+  `CIVICDESK_STORAGE_...` lines are missing from `.env` or differ from the ones the container
+  was started with. `docker compose up -d` starts it; `docker compose ps` shows its state.
 - The administrator in `.env` is created only on the very first start. Changing those two
   lines later has no effect.
 
@@ -105,7 +112,7 @@ Troubleshooting:
 ```
 cd backend
 ./mvnw test      # unit and web tests, no Docker needed
-./mvnw verify    # also runs integration tests against PostgreSQL in Docker
+./mvnw verify    # also runs integration tests against PostgreSQL and file storage in Docker
 ```
 
 ## How institution data is kept separate

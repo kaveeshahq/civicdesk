@@ -19,3 +19,8 @@ springdoc:
     # for requests that change something. Call "Get a CSRF token" once first.
     csrf:
       enabled: true
+
+civicdesk:
+  storage:
+    # The local storage container starts empty, so the bucket is made on first start.
+    create-bucket: true

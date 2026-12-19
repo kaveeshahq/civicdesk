@@ -18,6 +18,9 @@ Rules every endpoint follows. They exist so that clients can rely on one shape e
 - Every `POST`, `PUT`, `PATCH` or `DELETE` must send `Content-Type: application/json`, even
   when it has no body. Anything else is answered `415`. This blocks forged cross-site form
   posts.
+- The one exception is a file upload: a `POST` to a path ending in `/files` is sent as
+  `multipart/form-data`, with the file in a part named `file`. An upload is refused straight
+  away, before any of it is read, unless it carries the CSRF token header.
 - Timestamps are ISO-8601 in UTC (`2026-11-28T12:30:00Z`).
 - A single resource is returned as-is, with no wrapper object.
 - Creating a resource returns `201` with a `Location` header.
@@ -58,7 +61,10 @@ Every error is an RFC 9457 problem document (`application/problem+json`):
 | 403 | Signed in, not permitted | `auth.forbidden` |
 | 404 | Not found, or not visible to the caller | `<resource>.not-found` |
 | 409 | Valid request that conflicts with current state | `<resource>.<reason>` |
+| 413 | An uploaded file is too big | `file.too-large` |
+| 415 | A change not sent as JSON (or an upload not sent as a form) | `request.unsupported-media-type` |
 | 500 | Unexpected server error | `internal.error` |
+| 503 | The file storage cannot be reached; try again | `storage.unavailable` |
 
 ## Security
 
@@ -380,7 +386,66 @@ oldest letter first, with the basic facts only:
 The summary, who entered the letter, how it was delivered and its history are not shown here.
 A withdrawn letter stays in the list, marked `WITHDRAWN`.
 
-Error codes: `letter.not-found`, `letter.stale-version`, and those named above.
+**Scanned copies**
+
+The scanned copy of a letter, or several, under
+`/api/v1/institutions/{institutionId}/letters/{letterId}/files`. The same people see and keep
+the files as see and keep the register. Staff and department managers, who see a letter's
+basic facts when it is linked to their case, do not reach its files.
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `POST /` | manage | Attach a file. Sent as `multipart/form-data` with one part named `file`. Answers `201` with the file's details. |
+| `GET /` | view | List the letter's files in the order they were attached. Withdrawn files are included and marked. Not paged. |
+| `GET /{fileId}/content` | view | Download the file. |
+| `POST /{fileId}/withdraw` | manage | Body: `{"reason"}`. Marks a file as attached by mistake. |
+
+```json
+{
+  "id": "…",
+  "fileName": "PRC-ADM-2026-45.pdf",
+  "contentType": "application/pdf",
+  "sizeBytes": 248112,
+  "sha256": "904636248025ad20fb9c6bd8b700179a2a42edb5df3636e926c7e09055ee3f75",
+  "uploadedBy": { "membershipId": "…", "displayName": "Nimal Perera" },
+  "uploadedAt": "2026-12-19T04:30:00Z",
+  "withdrawn": false,
+  "withdrawnReason": null,
+  "withdrawnBy": null,
+  "withdrawnAt": null
+}
+```
+
+- **What is accepted:** PDF, JPEG and PNG, from one byte up to 10 MB. Anything else is
+  refused with `400 file.type-not-allowed`, an empty file with `400 file.empty`, and a bigger
+  one with `413 file.too-large`.
+- **The content decides what a file is.** The server looks at how the file begins and ignores
+  the name and content type the client sent. A PNG uploaded as `page.pdf` is stored as
+  `image/png` and named `page.png`.
+- **The name is tidied.** Only the last part of a path is kept, invisible characters are
+  dropped, characters a file system gives meaning to become `_`, and the ending is made to
+  match the kind of file. Names in Sinhala and Tamil are kept as written.
+- **Downloads** always come as `Content-Disposition: attachment` with the stored content type,
+  the exact bytes that were uploaded, and are not to be cached. `sha256` is the fingerprint of
+  those bytes, for checking a downloaded copy.
+- **Limits per letter.** At most 20 files at a time, not counting withdrawn ones
+  (`409 letter.too-many-files`), and the same file only once
+  (`409 letter.file-already-attached`).
+- **Withdrawing.** A withdrawn file stays in the list with who withdrew it, when and why, and
+  can no longer be downloaded (`409 letter.file-withdrawn`). The same file may be attached
+  again afterwards.
+- **A withdrawn letter** keeps its files readable, but none can be added or withdrawn
+  (`409 letter.withdrawn`).
+- A file belongs to one letter. Asked for under another letter it is `404 letter.file-not-found`.
+- Every letter response carries `fileCount`, the number of files not withdrawn.
+- History types added: `FILE_ADDED` (note: `scan.pdf (PDF, 242 KB)`) and `FILE_WITHDRAWN`
+  (note: the file's name and the reason). The timelines of linked cases are not told about files.
+- If the file storage cannot be reached the answer is `503 storage.unavailable`, and nothing
+  is recorded.
+- Where a file is kept in the storage is never part of any response.
+
+Error codes: `letter.not-found`, `letter.stale-version`, `letter.file-not-found`, and those
+named above.
 
 ## Members
 

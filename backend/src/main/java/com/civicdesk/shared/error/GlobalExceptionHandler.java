@@ -3,6 +3,7 @@ package com.civicdesk.shared.error;
 import java.util.List;
 import java.util.Map;
 
+import com.civicdesk.shared.storage.DocumentStorageException;
 import com.civicdesk.shared.web.RequestIdFilter;
 import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
@@ -25,6 +26,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /**
@@ -99,6 +102,23 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 				request);
 	}
 
+	/** An upload that could not be read as one: cut off half way, or not put together properly. */
+	@ExceptionHandler(MultipartException.class)
+	ResponseEntity<Object> handleUnreadableUpload(MultipartException ex, WebRequest request) {
+		return problem(ex, HttpStatus.BAD_REQUEST, "request.invalid", "The upload could not be read.", request);
+	}
+
+	/**
+	 * The storage that keeps uploaded files did not answer. Nothing is wrong with the request,
+	 * so the caller is told to try again and the cause goes to the log.
+	 */
+	@ExceptionHandler(DocumentStorageException.class)
+	ResponseEntity<Object> handleStorageFailure(DocumentStorageException ex, WebRequest request) {
+		log.error("File storage failure", ex);
+		return problem(ex, HttpStatus.SERVICE_UNAVAILABLE, "storage.unavailable",
+				"The file storage is not available at the moment. Try again shortly.", request);
+	}
+
 	@ExceptionHandler(Exception.class)
 	ResponseEntity<Object> handleUnexpected(Exception ex, WebRequest request) {
 		log.error("Unhandled exception", ex);
@@ -117,6 +137,15 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		ProblemDetail body = ProblemDetail.forStatusAndDetail(status, "Request validation failed.");
 		body.setProperty(CODE, "validation.failed");
 		body.setProperty(ERRORS, errors);
+		return handleExceptionInternal(ex, body, headers, status, request);
+	}
+
+	/** The server refused the upload for its size before any of the application's own checks ran. */
+	@Override
+	protected ResponseEntity<Object> handleMaxUploadSizeExceededException(MaxUploadSizeExceededException ex,
+			HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+		ProblemDetail body = ProblemDetail.forStatusAndDetail(status, "The file is larger than is accepted.");
+		body.setProperty(CODE, "file.too-large");
 		return handleExceptionInternal(ex, body, headers, status, request);
 	}
 

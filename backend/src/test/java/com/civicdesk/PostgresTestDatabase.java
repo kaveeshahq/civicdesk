@@ -2,6 +2,7 @@ package com.civicdesk;
 
 import java.nio.file.Path;
 
+import org.testcontainers.lifecycle.Startables;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.utility.MountableFile;
@@ -11,8 +12,9 @@ import org.springframework.context.ApplicationContextInitializer;
 import org.springframework.context.ConfigurableApplicationContext;
 
 /**
- * Starts a real PostgreSQL for integration tests, set up exactly like the local development
- * database: same image, and the same role-creation script that docker-compose runs.
+ * Starts what the application needs to run in integration tests: a real PostgreSQL, set up
+ * exactly like the local development database (same image, and the same role-creation script
+ * that docker-compose runs), and the file storage described in {@link TestObjectStorage}.
  *
  * <p>The application under test connects as the restricted {@code civicdesk_app} role and
  * Flyway as {@code civicdesk_owner}, as in every real environment. This is deliberately not
@@ -20,7 +22,8 @@ import org.springframework.context.ConfigurableApplicationContext;
  * tests would pass even with database privileges or row-level security misconfigured.
  *
  * <p>Use it on an integration test with
- * {@code @ContextConfiguration(initializers = PostgresTestDatabase.class)}. One container is
+ * {@code @ContextConfiguration(initializers = PostgresTestDatabase.class)}. One container of
+ * each is
  * started for the whole test run and removed when the JVM exits. Because every test shares
  * that one database and the application role cannot delete rows, tests create their own
  * uniquely named data instead of assuming an empty table.
@@ -66,12 +69,14 @@ public class PostgresTestDatabase implements ApplicationContextInitializer<Confi
 					"CIVICDESK_BOOTSTRAP_PLATFORM_ADMIN_PASSWORD=" + ADMIN_PASSWORD,
 					// Adds a table that exists only in tests, used to prove institution isolation.
 					"spring.flyway.locations=classpath:db/migration,classpath:db/test-migration")
+			.and(TestObjectStorage.properties().toArray(String[]::new))
 			.applyTo(applicationContext.getEnvironment());
 	}
 
 	private static synchronized void startOnce() {
-		if (!POSTGRES.isRunning()) {
-			POSTGRES.start();
+		if (!POSTGRES.isRunning() || !TestObjectStorage.CONTAINER.isRunning()) {
+			// Side by side, so the second one costs no extra waiting.
+			Startables.deepStart(POSTGRES, TestObjectStorage.CONTAINER).join();
 		}
 	}
 
