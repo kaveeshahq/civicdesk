@@ -172,7 +172,7 @@ Roles and what they permit so far:
 | Role | Permissions |
 |---|---|
 | `INSTITUTION_ADMIN` | Everything below, plus `institution.member.manage` and `institution.structure.manage` |
-| `IT_OFFICER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-all`, `institution.case.manage`, `institution.correspondence.view`, `institution.correspondence.manage` |
+| `IT_OFFICER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-all`, `institution.case.manage`, `institution.correspondence.view`, `institution.correspondence.manage`, `institution.transfer.view`, `institution.transfer.manage` |
 | `DEPARTMENT_MANAGER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-department`, `institution.case.approve` |
 | `STAFF` | `institution.structure.view`, `institution.case.report` |
 
@@ -446,6 +446,64 @@ basic facts when it is linked to their case, do not reach its files.
 
 Error codes: `letter.not-found`, `letter.stale-version`, `letter.file-not-found`, and those
 named above.
+
+## Equipment transfers
+
+Under `/api/v1/institutions/{institutionId}/transfers`. A transfer is one piece of equipment
+moving from one place to another, such as a broken computer sent from a centre to Head Office
+for inspection.
+
+IT Officers and Institution Administrators see transfers (`institution.transfer.view`) and
+look after them (`institution.transfer.manage`). Other members get `403`.
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `POST /` | manage | Ask for a transfer. Body: `itemDescription`, `reason`, `from`, `to`; optional `itemIdentifier`, `accessories`. |
+| `GET /?status=&locationId=&q=&page=&size=&sort=` | view | List transfers, most recently requested first. `locationId` matches a location at either end; `q` matches text in the transfer number, the item, its serial or inventory number, or an outside place. Sortable by `createdAt`, `transferNumber`. |
+| `GET /{id}` | view | Get one transfer. |
+| `PUT /{id}` | manage | Correct a transfer. Same body as `POST`, plus `version`. |
+| `GET /{id}/history?page=&size=&sort=` | view | Everything that happened to the transfer, oldest first (`sort=occurredAt,desc` for newest first). Default `size` is 50. |
+
+```json
+{
+  "id": "…",
+  "transferNumber": "TR-2026-0015",
+  "status": "REQUESTED",
+  "itemDescription": "Desktop computer, Dell OptiPlex 3080",
+  "itemIdentifier": "BOR/INV/2021/0456",
+  "accessories": "Power cable and keyboard",
+  "reason": "For inspection at Head Office, as asked in letter BOR/IT/2026/118.",
+  "from": { "locationId": "…", "code": "POL", "name": "Polonnaruwa Rehabilitation Centre", "outside": false },
+  "to": { "locationId": null, "code": null, "name": "ABC Computers, Colombo 03", "outside": true },
+  "requestedBy": { "membershipId": "…", "displayName": "Nimal Silva" },
+  "version": 0,
+  "createdAt": "2026-12-20T04:30:00Z",
+  "updatedAt": "2026-12-20T04:30:00Z"
+}
+```
+
+- **The item is described in words**: `itemDescription`, its serial or inventory number in
+  `itemIdentifier`, and what travels with it in `accessories`. One item per transfer.
+- **Each end of the journey is named exactly one way** in the request: `{"locationId": "…"}`
+  for one of the institution's locations, or `{"place": "ABC Computers, Colombo 03"}` for an
+  outside place in words. Both or neither is `400 transfer.place-invalid`.
+- **Journeys that make no sense are refused:** both ends outside the institution
+  (`400 transfer.both-outside`), or both ends the same location (`400 transfer.same-place`).
+- A location must exist in the institution (`404 location.not-found`) and still be in use
+  (`409 location.inactive`). A location that goes out of use later stays on the transfers
+  that already name it.
+- **`transferNumber`** is given by CivicDesk: per institution, in order, starting again each
+  year. Two transfers asked for at the same moment never share a number, and none is skipped.
+- **Status.** A transfer starts as `REQUESTED`: the item has not gone anywhere yet. Dispatch
+  and receipt follow in the next part.
+- **Corrections are recorded.** A correction adds a `DETAILS_CHANGED` entry to the history
+  whose `note` lists each changed detail with its old and new value, for example
+  `From: Polonnaruwa Rehabilitation Centre → Kandy District Office`. Sending the same details
+  again changes nothing and records nothing.
+- A history entry is `{ "id", "type", "actor": { "membershipId", "displayName" }, "occurredAt", "note" }`.
+  Entries are only ever added.
+
+Error codes: `transfer.not-found`, `transfer.stale-version`, and those named above.
 
 ## Members
 

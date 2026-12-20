@@ -362,6 +362,65 @@ erDiagram
 - A case's timeline mentions its letters in words only. `service_case_activity` holds no
   reference to `letter`, so the case tables do not depend on the correspondence tables.
 
+## Equipment transfer tables (institution-owned)
+
+Added in Phase 6 (`V0012`).
+
+```mermaid
+erDiagram
+    institution ||--o{ equipment_transfer : "has"
+    location ||--o{ equipment_transfer : "from / to"
+    institution_membership ||--o{ equipment_transfer : "requested by"
+    equipment_transfer ||--o{ equipment_transfer_activity : "history"
+
+    equipment_transfer {
+        uuid id PK
+        uuid institution_id FK
+        varchar transfer_number "TR-2026-0015, unique per institution"
+        varchar status "REQUESTED"
+        varchar item_description
+        varchar item_identifier "serial or inventory number"
+        varchar accessories
+        varchar reason
+        uuid from_location_id FK "or from_place"
+        varchar from_place "an outside place, in words"
+        uuid to_location_id FK "or to_place"
+        varchar to_place "an outside place, in words"
+        uuid requested_by FK "a membership"
+        bigint version
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    equipment_transfer_activity {
+        uuid id PK
+        uuid institution_id FK
+        uuid transfer_id FK
+        varchar activity_type "REQUESTED, DETAILS_CHANGED"
+        uuid actor FK "the membership of whoever did it"
+        timestamptz occurred_at
+        varchar note
+    }
+
+    equipment_transfer_number {
+        uuid institution_id PK
+        integer year PK
+        integer last_number
+    }
+```
+
+- The equipment is described in words on the transfer until the asset register exists.
+- Each end of the journey is either a location of the institution or an outside place in
+  words, never both and never neither (`ck_equipment_transfer_from`, `ck_equipment_transfer_to`).
+- At least one end is the institution's own (`ck_equipment_transfer_own_end`), and the two
+  ends are different locations (`ck_equipment_transfer_route`).
+- Both location columns are paired with `institution_id`, so a transfer can only run between
+  locations of its own institution.
+- `equipment_transfer_activity` is the transfer's history. The application may only read it
+  and add to it.
+- `equipment_transfer_number` works like `service_case_number`, with one counter per
+  institution and year.
+
 ## The pattern for institution-owned tables
 
 Memberships, departments and locations already follow it. Cases, assets and letters will too.

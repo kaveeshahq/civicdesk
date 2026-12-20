@@ -30,7 +30,10 @@ The project is built backend-first, one phase at a time.
 | 5A | The correspondence register: entering, finding and correcting official letters | Done |
 | 5B | Linking letters to cases, sending and withdrawing them | Done |
 | 5C | Scanned copies of letters | Done |
-| 6+ | Equipment transfer, assets | Planned |
+| 6A | Equipment transfers: asking for them, finding and correcting them, with transfer numbers | Done |
+| 6B | Dispatch and receipt, where an item is now, linking transfers to cases | Next |
+| 6C | The return trip, handover, and scans of the handover note | Planned |
+| 7+ | Assets and the remaining services | Planned |
 
 ## Technology
 

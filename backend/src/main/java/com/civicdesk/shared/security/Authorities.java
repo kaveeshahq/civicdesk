@@ -46,6 +46,12 @@ public final class Authorities {
 	/** Keep the correspondence register: enter letters and keep their entries up to date. */
 	public static final String INSTITUTION_CORRESPONDENCE_MANAGE = "institution.correspondence.manage";
 
+	/** See equipment transfers: what is moving between which places, and where it has got to. */
+	public static final String INSTITUTION_TRANSFER_VIEW = "institution.transfer.view";
+
+	/** Look after equipment transfers: ask for them and keep their records up to date. */
+	public static final String INSTITUTION_TRANSFER_MANAGE = "institution.transfer.manage";
+
 	private Authorities() {
 	}
 

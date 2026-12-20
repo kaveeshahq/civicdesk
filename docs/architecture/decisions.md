@@ -266,3 +266,32 @@ qualifying, and these are the rules as implemented:
 - **Known limits:** no malware scanning; a withdrawn file's content is not removed from the
   storage; content left behind by a failed upload is not cleaned up; a file is held in memory
   while it is uploaded, which the 10 MB limit keeps small; no previews or thumbnails.
+
+## 16. Phase 6 decisions: equipment transfer
+
+- **A transfer is one journey of one item.** Sending a computer to Head Office and getting it
+  back are two transfers; the return is a new transfer in the opposite direction, linked to
+  the first (6C).
+- **The item is described in words**, with its serial or inventory number and a note of the
+  accessories sent with it. The asset register (Phase 7) will attach a real asset here.
+- **Each end is a location or an outside place.** An outside place, such as a repair shop, is
+  written in words. At least one end must be one of the institution's own locations.
+- **IT Officers and Institution Administrators record everything**, and name who handed the
+  item over and who received it. Staff at the sending location confirming dispatch themselves
+  is left for later, because it needs permissions that depend on a member's location. People
+  who can see a case will see the basic facts of its transfers (6B).
+- **A transfer moves its case forward** when that move is allowed at that moment: dispatch to
+  Dispatched, receipt to Received, receipt of a return to Returned. Otherwise it only adds an
+  entry to the case's timeline (6B).
+- **Where an item is, is worked out from its transfers.** Requested: still at the origin.
+  Dispatched: on its way. Received: at the destination, with whoever received it. There is no
+  separate custody table until the asset register exists.
+- **Scans of the signed handover note** can be attached to a transfer, under the same rules as
+  letter files (6C).
+- **Nothing is deleted.** Corrections go into the transfer's history, and a transfer entered
+  by mistake is withdrawn with a reason.
+- **Known limits:** an item that is lost on the way has no stage of its own; it stays
+  Dispatched with a note. There are no reminders for overdue transfers yet.
+- **Worked out while building 6A:** a location that goes out of use stays on the transfers
+  that already name it, but cannot be newly chosen. The two ends of a transfer cannot be the
+  same location.
