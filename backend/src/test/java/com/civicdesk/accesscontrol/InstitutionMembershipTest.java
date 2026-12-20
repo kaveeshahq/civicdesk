@@ -133,6 +133,16 @@ class InstitutionMembershipTest {
 	}
 
 	@Test
+	void everyoneSeesTheEquipmentTheyHoldAndOnlyDepartmentManagersTheirDepartments() {
+		for (InstitutionRole role : InstitutionRole.values()) {
+			assertThat(role.permissions()).as("%s", role).contains(Authorities.INSTITUTION_ASSET_VIEW_OWN);
+			assertThat(role.permissions().contains(Authorities.INSTITUTION_ASSET_VIEW_DEPARTMENT))
+				.as("%s sees its department's equipment", role)
+				.isEqualTo(role == InstitutionRole.DEPARTMENT_MANAGER);
+		}
+	}
+
+	@Test
 	void noInstitutionRoleCarriesAPlatformPermission() {
 		for (InstitutionRole role : InstitutionRole.values()) {
 			assertThat(role.permissions()).as("%s", role)

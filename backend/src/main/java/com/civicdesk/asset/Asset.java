@@ -75,6 +75,19 @@ class Asset extends InstitutionScopedEntity {
 	@Column(name = "withdrawn_reason", length = 500)
 	private String withdrawnReason;
 
+	@Column(name = "disposed_on")
+	private LocalDate disposedOn;
+
+	@Enumerated(EnumType.STRING)
+	@Column(name = "disposal_method", length = 30)
+	private DisposalMethod disposalMethod;
+
+	@Column(name = "disposal_reason", length = 500)
+	private String disposalReason;
+
+	@Column(name = "disposal_reference", length = 100)
+	private String disposalReference;
+
 	@Column(name = "registered_by", updatable = false, nullable = false)
 	private UUID registeredBy;
 
@@ -94,10 +107,10 @@ class Asset extends InstitutionScopedEntity {
 		if (status == null || condition == null || locationId == null) {
 			throw new IllegalArgumentException("An asset needs a status, a condition and the location it is kept at.");
 		}
-		if (!status.canBeRegisteredAs()) {
+		if (!status.isOpen()) {
 			throw new InvalidRequestException("asset.status-invalid",
-					"An asset is registered as in use, in store or under repair. An entry made by mistake is"
-							+ " withdrawn afterwards.");
+					"An asset is registered as in use, in store or under repair. Disposing of an asset and"
+							+ " withdrawing an entry are done afterwards, with their own requests.");
 		}
 		Asset asset = new Asset();
 		asset.assetNumber = assetNumber;
@@ -150,11 +163,118 @@ class Asset extends InstitutionScopedEntity {
 		this.withdrawnReason = tidied;
 	}
 
-	/** Nothing more can be done to an entry that was made by mistake. */
+	/**
+	 * Says what the asset is being used for now.
+	 * @param held whether someone holds the asset at the moment
+	 * @return the change in words fit for the asset's history, or {@code null} if it already
+	 * was what it is said to be
+	 */
+	String changeStatus(AssetStatus to, boolean held) {
+		requireOpen();
+		if (to == null) {
+			throw new IllegalArgumentException("A status is needed.");
+		}
+		if (!to.isOpen()) {
+			throw new InvalidRequestException("asset.status-invalid",
+					"An asset can be said to be in use, in store or under repair. Disposing of an asset and"
+							+ " withdrawing an entry have their own requests.");
+		}
+		if (to == AssetStatus.IN_STORE && held) {
+			throw new ConflictException("asset.assigned",
+					"This asset is held by someone, so it is not in store. Take it back from them first.");
+		}
+		if (to == this.status) {
+			return null;
+		}
+		String change = this.status.label() + " → " + to.label();
+		this.status = to;
+		return change;
+	}
+
+	/**
+	 * Says what state the asset was found in.
+	 * @return the change in words fit for the asset's history, or {@code null} if nothing changed
+	 */
+	String changeCondition(AssetCondition to) {
+		requireOpen();
+		if (to == null) {
+			throw new IllegalArgumentException("A condition is needed.");
+		}
+		if (to == this.condition) {
+			return null;
+		}
+		String change = this.condition.label() + " → " + to.label();
+		this.condition = to;
+		return change;
+	}
+
+	/**
+	 * Says where the asset is kept now.
+	 * @return whether that is somewhere else than before
+	 */
+	boolean moveTo(UUID locationId) {
+		requireOpen();
+		if (locationId == null) {
+			throw new IllegalArgumentException("A location is needed.");
+		}
+		if (locationId.equals(this.locationId)) {
+			return false;
+		}
+		this.locationId = locationId;
+		return true;
+	}
+
+	/** The asset was given to someone: one that was waiting in store is now in use. */
+	void handedOut() {
+		requireOpen();
+		if (this.status == AssetStatus.IN_STORE) {
+			this.status = AssetStatus.IN_USE;
+		}
+	}
+
+	/** The asset was taken back from whoever held it: one that was in use is now in store. */
+	void takenBack() {
+		requireOpen();
+		if (this.status == AssetStatus.IN_USE) {
+			this.status = AssetStatus.IN_STORE;
+		}
+	}
+
+	/**
+	 * Records that the asset has left the institution for good. The entry stays on record,
+	 * keeps its inventory number, and can no longer change.
+	 * @param today the current date where the institution is
+	 */
+	void dispose(AssetDisposal disposal, LocalDate today) {
+		requireOpen();
+		if (disposal.disposedOn() == null || disposal.method() == null || disposal.reason() == null) {
+			throw new IllegalArgumentException("A disposal needs the day, the method and the reason.");
+		}
+		if (disposal.disposedOn().isAfter(today)) {
+			throw new InvalidRequestException("asset.date-in-future",
+					"An asset cannot have been disposed of in the future. Record it once it has left.");
+		}
+		if (this.purchasedOn != null && disposal.disposedOn().isBefore(this.purchasedOn)) {
+			throw new ConflictException("asset.disposed-before-purchase",
+					"The asset was bought on " + this.purchasedOn + ". It cannot have been disposed of on "
+							+ disposal.disposedOn() + ", before that. Correct whichever is wrong.");
+		}
+		this.status = AssetStatus.DISPOSED;
+		this.disposedOn = disposal.disposedOn();
+		this.disposalMethod = disposal.method();
+		this.disposalReason = disposal.reason();
+		this.disposalReference = disposal.reference();
+	}
+
+	/** Nothing more can be done to an asset that has left, or to an entry that was made by mistake. */
 	void requireOpen() {
 		if (this.status == AssetStatus.WITHDRAWN) {
 			throw new ConflictException("asset.withdrawn",
 					"This entry was withdrawn as made by mistake. It can no longer be changed.");
+		}
+		if (this.status == AssetStatus.DISPOSED) {
+			throw new ConflictException("asset.disposed",
+					"This asset was disposed of on " + this.disposedOn + ". Its entry can no longer be changed.");
 		}
 	}
 
@@ -270,6 +390,12 @@ class Asset extends InstitutionScopedEntity {
 
 	String getWithdrawnReason() {
 		return this.withdrawnReason;
+	}
+
+	/** How the asset left the institution; {@code null} while it has not. */
+	AssetDisposal getDisposal() {
+		return (this.disposedOn != null) ? new AssetDisposal(this.disposedOn, this.disposalMethod,
+				this.disposalReason, this.disposalReference) : null;
 	}
 
 	UUID getRegisteredBy() {

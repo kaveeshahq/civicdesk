@@ -424,10 +424,54 @@ Worked out while building 7A:
 - **Where an asset is kept is asked when it is entered.** An asset with no location would be
   the very thing the register exists to prevent.
 - **Correcting the description does not change status, condition or location.** Those are
-  things that happen to an asset and get their own requests, with their own history entries,
-  in 7B. Until then they are set when the asset is entered.
+  things that happen to an asset and have their own requests, with their own history entries
+  (7B, entry 20).
 - **The Asset Manager also sees members and the institution's structure**, because equipment is
   held by people and kept at locations, and reports cases like any member of staff. Nothing
   else of what IT staff may do comes with the role.
 - **Money is rupees with two decimals**, stored as an exact number, never as a floating-point
   one.
+
+## 20. Who holds an asset, where it is, and how it leaves
+
+Worked out while building 7B:
+
+- **Periods are the only record of who holds an asset.** Each time an asset is given out, a row
+  says to whom and from when; taking it back or passing it on ends that row. The asset itself
+  has no holder columns, so "who holds it now" and "who has held it" can never disagree.
+- **One holder at a time, held by the database.** A unique index allows one running period per
+  asset. Passing an asset on ends the old period and starts the new one on the same day, in
+  one transaction.
+- **Saying again who holds it changes nothing.** The request is safe to repeat. A real change
+  of person or department is a new period, even if only the department changed.
+- **Only a newly chosen holder is checked.** A member must be active and a department in use
+  to be given something. Someone who has since been suspended may go on holding what they
+  have until it is taken back, because that is simply true, and the register must be able to
+  say so.
+- **A period is not edited.** One recorded wrongly is put right by assigning again; the wrong
+  period stays visible. Editing would let the past be rewritten quietly.
+- **Status follows the obvious cases only.** Giving out an asset from the store makes it in
+  use; taking back one in use puts it in store. Under repair is left alone. An asset somebody
+  holds cannot be said to be in store. In use without a holder is allowed, for shared
+  equipment such as a network printer or a server.
+- **Location, status and condition each have their own request**, with an optional note, and
+  each leaves its own entry in the history. Moving an asset says nothing about who holds it.
+- **Dates are asked, not assumed.** The day an asset was given or taken back may be given
+  (default today) because registers are often brought up to date afterwards. Nothing happens
+  in the future, a period cannot end before it began, and an asset cannot leave before it was
+  bought or before its current holder was given it.
+- **Disposal is final and is not a status change.** It asks its own questions (the day, the
+  method, the reason, and the paper that allowed it), ends the current period on the day the
+  asset left, and closes the entry. A disposed asset keeps its inventory number: the number
+  named that piece of equipment and must not be given to another. A withdrawn entry, which
+  never was a piece of equipment, still gives its number up.
+- **Withdrawing an entry also ends its current period**, so nobody is shown holding a mistake.
+- **Two new permissions rather than a wider one.** `institution.asset.view-own` (every role)
+  opens only the list of what the caller holds; `institution.asset.view-department`
+  (Department Managers) only the list of what was given out to the caller's own department,
+  taken from their membership and never from the request. Neither opens the register itself.
+- **Those two lists show less.** What a piece is, its numbers, where it is and since when,
+  and nothing about what it cost, from whom it was bought, or the register's notes.
+- **Known limits:** the department's list holds what was given out naming the department;
+  equipment given to a person alone is not added to their department's list. One asset has one
+  holder, so equipment shared by two named people is given to their department.

@@ -3,10 +3,13 @@ package com.civicdesk.asset;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 import com.civicdesk.asset.AssetService.AssetFilter;
 import com.civicdesk.asset.AssetService.AssetView;
+import com.civicdesk.asset.AssetService.AssignmentView;
+import com.civicdesk.asset.AssetService.HeldAsset;
 import com.civicdesk.asset.AssetService.HistoryEntry;
 import com.civicdesk.shared.security.Authorities;
 import com.civicdesk.shared.security.InstitutionAccess;
@@ -41,7 +44,8 @@ import org.springframework.web.bind.annotation.RestController;
  * <p>By the time a method here runs, the security filter has already confirmed that the
  * caller is an active member of that institution and has made it the current one. The
  * annotations below then decide what this member may do: those who may see the register may
- * look, and only those who keep it may enter an asset, correct it or withdraw it.
+ * look, and only those who keep it may change it. Every member may see what they hold
+ * themselves, and a Department Manager what their department has.
  */
 @RestController
 @RequestMapping("/api/v1/institutions/{institutionId}/assets")
@@ -51,6 +55,11 @@ class AssetController {
 	private static final String VIEW = "hasAuthority('" + Authorities.INSTITUTION_ASSET_VIEW + "')";
 
 	private static final String MANAGE = "hasAuthority('" + Authorities.INSTITUTION_ASSET_MANAGE + "')";
+
+	private static final String VIEW_OWN = "hasAuthority('" + Authorities.INSTITUTION_ASSET_VIEW_OWN + "')";
+
+	private static final String VIEW_DEPARTMENT = "hasAuthority('" + Authorities.INSTITUTION_ASSET_VIEW_DEPARTMENT
+			+ "')";
 
 	private final AssetService assets;
 
@@ -76,15 +85,38 @@ class AssetController {
 	@GetMapping
 	@PreAuthorize(VIEW)
 	@Operation(summary = "List assets, most recently registered first. Can be narrowed by status, category,"
-			+ " condition, the location they are kept at, whether they are under warranty, or by text in the asset"
-			+ " number, the description, the inventory or serial number, the supplier or the purchase reference.")
+			+ " condition, the location they are kept at, whether they are under warranty, the member or the"
+			+ " department that holds them, whether anybody holds them at all, or by text in the asset number, the"
+			+ " description, the inventory or serial number, the supplier, the purchase reference or the name of"
+			+ " a holder who is not a member.")
 	public PagedModel<AssetView> list(@RequestParam(required = false) AssetStatus status,
 			@RequestParam(required = false) AssetCategory category,
 			@RequestParam(required = false) AssetCondition condition, @RequestParam(required = false) UUID locationId,
-			@RequestParam(required = false) WarrantyState warranty, @RequestParam(required = false) String q,
+			@RequestParam(required = false) WarrantyState warranty,
+			@RequestParam(required = false) UUID holderMembershipId,
+			@RequestParam(required = false) UUID departmentId, @RequestParam(required = false) Boolean assigned,
+			@RequestParam(required = false) String q,
 			@PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
-		return new PagedModel<>(
-				this.assets.search(new AssetFilter(status, category, condition, locationId, warranty, q), pageable));
+		return new PagedModel<>(this.assets.search(new AssetFilter(status, category, condition, locationId, warranty,
+				holderMembershipId, departmentId, assigned, q), pageable));
+	}
+
+	@GetMapping("/mine")
+	@PreAuthorize(VIEW_OWN)
+	@Operation(summary = "The equipment you hold now, by asset number: what each piece is, where it is kept and"
+			+ " since when you have it. Open to every member; says nothing about what a piece cost.")
+	public List<HeldAsset> mine(@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		return this.assets.heldBy(access);
+	}
+
+	@GetMapping("/department")
+	@PreAuthorize(VIEW_DEPARTMENT)
+	@Operation(summary = "The equipment that was given out to your own department, most recently given first."
+			+ " Empty if you are placed in no department.")
+	public PagedModel<HeldAsset> department(
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access,
+			@PageableDefault(size = 20) Pageable pageable) {
+		return new PagedModel<>(this.assets.heldByDepartmentOf(access, pageable));
 	}
 
 	@GetMapping("/{id}")
@@ -110,6 +142,71 @@ class AssetController {
 	public AssetView withdraw(@PathVariable UUID id, @Valid @RequestBody ReasonRequest request,
 			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
 		return this.assets.withdraw(id, request.reason(), access);
+	}
+
+	@PutMapping("/{id}/assignment")
+	@PreAuthorize(MANAGE)
+	@Operation(summary = "Give an asset to a person, a department or both. The person is a member, or a name in"
+			+ " words for someone who has no account. Whoever held it before no longer does, from the same day."
+			+ " An asset that was in store is in use from then on.")
+	public AssetView assign(@PathVariable UUID id, @Valid @RequestBody AssignRequest request,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		return this.assets.assign(id,
+				new AssetHolder(request.holderMembershipId(), request.holderName(), request.departmentId()),
+				request.assignedOn(), request.note(), access);
+	}
+
+	@PostMapping("/{id}/unassign")
+	@PreAuthorize(MANAGE)
+	@Operation(summary = "Take an asset back from whoever holds it. One that was in use is in store from then"
+			+ " on.")
+	public AssetView unassign(@PathVariable UUID id, @Valid @RequestBody UnassignRequest request,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		return this.assets.unassign(id, request.endedOn(), request.note(), access);
+	}
+
+	@GetMapping("/{id}/assignments")
+	@PreAuthorize(VIEW)
+	@Operation(summary = "Everyone who has held an asset, from when until when, the latest first.")
+	public List<AssignmentView> assignments(@PathVariable UUID id) {
+		return this.assets.assignments(id);
+	}
+
+	@PutMapping("/{id}/location")
+	@PreAuthorize(MANAGE)
+	@Operation(summary = "Say where an asset is kept now.")
+	public AssetView move(@PathVariable UUID id, @Valid @RequestBody MoveRequest request,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		return this.assets.move(id, request.locationId(), request.note(), access);
+	}
+
+	@PutMapping("/{id}/status")
+	@PreAuthorize(MANAGE)
+	@Operation(summary = "Say what an asset is being used for now: IN_USE, IN_STORE or UNDER_REPAIR. An asset"
+			+ " that somebody holds cannot be in store; take it back first.")
+	public AssetView changeStatus(@PathVariable UUID id, @Valid @RequestBody StatusRequest request,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		return this.assets.changeStatus(id, request.status(), request.note(), access);
+	}
+
+	@PutMapping("/{id}/condition")
+	@PreAuthorize(MANAGE)
+	@Operation(summary = "Say what state an asset was found in.")
+	public AssetView changeCondition(@PathVariable UUID id, @Valid @RequestBody ConditionRequest request,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		return this.assets.changeCondition(id, request.condition(), request.note(), access);
+	}
+
+	@PostMapping("/{id}/dispose")
+	@PreAuthorize(MANAGE)
+	@Operation(summary = "Record that an asset has left the institution for good: condemned, sold, donated,"
+			+ " transferred out or lost. Whoever held it no longer does. The entry stays on record, keeps its"
+			+ " inventory number, and nothing more can be done to it.")
+	public AssetView dispose(@PathVariable UUID id, @Valid @RequestBody DisposeRequest request,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		return this.assets.dispose(id,
+				new AssetDisposal(request.disposedOn(), request.method(), request.reason(), request.reference()),
+				access);
 	}
 
 	@GetMapping("/{id}/history")
@@ -174,6 +271,47 @@ class AssetController {
 
 	/** @param reason why the entry was made by mistake */
 	record ReasonRequest(@NotBlank @Size(max = 500) String reason) {
+	}
+
+	/**
+	 * Who the asset is given to. At least one of the three must be said, and the person is named
+	 * one way only.
+	 *
+	 * @param holderMembershipId the person, if they are a member
+	 * @param holderName the person, in words, if they have no account
+	 * @param departmentId the department that has the asset
+	 * @param assignedOn the day it was given; today if left out
+	 * @param note anything worth saying about it
+	 */
+	record AssignRequest(UUID holderMembershipId, @Size(max = 200) String holderName, UUID departmentId,
+			LocalDate assignedOn, @Size(max = 500) String note) {
+	}
+
+	/**
+	 * @param endedOn the day it was taken back; today if left out
+	 * @param note anything worth saying about it
+	 */
+	record UnassignRequest(LocalDate endedOn, @Size(max = 500) String note) {
+	}
+
+	/** @param locationId the location the asset is kept at now */
+	record MoveRequest(@NotNull UUID locationId, @Size(max = 500) String note) {
+	}
+
+	record StatusRequest(@NotNull AssetStatus status, @Size(max = 500) String note) {
+	}
+
+	record ConditionRequest(@NotNull AssetCondition condition, @Size(max = 500) String note) {
+	}
+
+	/**
+	 * @param disposedOn the day the asset left the institution
+	 * @param method how it left
+	 * @param reason why, such as what the board of survey found
+	 * @param reference the file, minute or letter the disposal was approved under
+	 */
+	record DisposeRequest(@NotNull LocalDate disposedOn, @NotNull DisposalMethod method,
+			@NotBlank @Size(max = 500) String reason, @Size(max = 100) String reference) {
 	}
 
 }

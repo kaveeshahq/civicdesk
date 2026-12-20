@@ -58,6 +58,12 @@ public final class Authorities {
 	/** Keep the asset register: enter equipment and keep its entries up to date. */
 	public static final String INSTITUTION_ASSET_MANAGE = "institution.asset.manage";
 
+	/** See the equipment one holds oneself. Every member has this. */
+	public static final String INSTITUTION_ASSET_VIEW_OWN = "institution.asset.view-own";
+
+	/** See the equipment that was given out to one's own department. */
+	public static final String INSTITUTION_ASSET_VIEW_DEPARTMENT = "institution.asset.view-department";
+
 	private Authorities() {
 	}
 

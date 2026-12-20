@@ -171,11 +171,11 @@ Roles and what they permit so far:
 
 | Role | Permissions |
 |---|---|
-| `INSTITUTION_ADMIN` | Everything below, plus `institution.member.manage` and `institution.structure.manage` |
-| `IT_OFFICER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-all`, `institution.case.manage`, `institution.correspondence.view`, `institution.correspondence.manage`, `institution.transfer.view`, `institution.transfer.manage`, `institution.asset.view`, `institution.asset.manage` |
-| `ASSET_MANAGER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.asset.view`, `institution.asset.manage` |
-| `DEPARTMENT_MANAGER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-department`, `institution.case.approve` |
-| `STAFF` | `institution.structure.view`, `institution.case.report` |
+| `INSTITUTION_ADMIN` | Everything the IT Officer has, plus `institution.member.manage`, `institution.structure.manage` and `institution.case.approve` |
+| `IT_OFFICER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-all`, `institution.case.manage`, `institution.correspondence.view`, `institution.correspondence.manage`, `institution.transfer.view`, `institution.transfer.manage`, `institution.asset.view`, `institution.asset.manage`, `institution.asset.view-own` |
+| `ASSET_MANAGER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.asset.view`, `institution.asset.manage`, `institution.asset.view-own` |
+| `DEPARTMENT_MANAGER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-department`, `institution.case.approve`, `institution.asset.view-own`, `institution.asset.view-department` |
+| `STAFF` | `institution.structure.view`, `institution.case.report`, `institution.asset.view-own` |
 
 A member may hold several roles; their permissions are added together.
 
@@ -697,17 +697,29 @@ those named above.
 
 Under `/api/v1/institutions/{institutionId}/assets`. The asset register holds the institution's
 IT equipment, one entry per piece: what it is, how the institution identifies it, where it is
-kept, what state it is in, and when and from whom it was bought.
+kept, who holds it, what state it is in, when and from whom it was bought, and how it left.
 
 IT Officers, Asset Managers and Institution Administrators see the register
-(`institution.asset.view`) and keep it (`institution.asset.manage`). Other members get `403`.
+(`institution.asset.view`) and keep it (`institution.asset.manage`). Other members get `403`
+on the register, but every member sees the equipment they hold themselves
+(`institution.asset.view-own`), and a Department Manager sees what their department has
+(`institution.asset.view-department`).
 
 | Method and path | Needs | Purpose |
 |---|---|---|
 | `POST /` | manage | Enter an asset. Body: `category`, `description`, `locationId`; optional `inventoryNumber`, `serialNumber`, `status`, `condition`, `purchasedOn`, `supplier`, `purchaseCost`, `purchaseReference`, `warrantyUntil`, `notes`. |
-| `GET /?status=&category=&condition=&locationId=&warranty=&q=&page=&size=&sort=` | view | List assets, most recently entered first. `q` matches text in the asset number, the description, the inventory or serial number, the supplier or the purchase reference. Sortable by `createdAt`, `assetNumber`, `description`, `purchasedOn`, `warrantyUntil`. |
+| `GET /?status=&category=&condition=&locationId=&warranty=&holderMembershipId=&departmentId=&assigned=&q=&page=&size=&sort=` | view | List assets, most recently entered first. `q` matches text in the asset number, the description, the inventory or serial number, the supplier, the purchase reference, or the name of a current holder who is not a member. Sortable by `createdAt`, `assetNumber`, `description`, `purchasedOn`, `warrantyUntil`. |
+| `GET /mine` | view-own | The equipment the caller holds now, by asset number. A plain list. |
+| `GET /department?page=&size=` | view-department | The equipment given out to the caller's own department, most recently given first. |
 | `GET /{id}` | view | Get one asset. |
 | `PUT /{id}` | manage | Correct what the entry says. Body: `category`, `description`, `version`; optional `inventoryNumber`, `serialNumber`, `purchasedOn`, `supplier`, `purchaseCost`, `purchaseReference`, `warrantyUntil`, `notes`. |
+| `PUT /{id}/assignment` | manage | Give the asset to a person, a department or both. Body: at least one of `holderMembershipId`, `holderName`, `departmentId`; optional `assignedOn`, `note`. |
+| `POST /{id}/unassign` | manage | Take the asset back. Body: optional `endedOn`, `note` (send `{}` for neither). |
+| `GET /{id}/assignments` | view | Everyone who has held the asset, the latest first. A plain list. |
+| `PUT /{id}/location` | manage | Say where the asset is kept now. Body: `locationId`; optional `note`. |
+| `PUT /{id}/status` | manage | Say what it is used for now. Body: `status`; optional `note`. |
+| `PUT /{id}/condition` | manage | Say what state it was found in. Body: `condition`; optional `note`. |
+| `POST /{id}/dispose` | manage | Record that the asset has left the institution for good. Body: `disposedOn`, `method`, `reason`; optional `reference`. |
 | `POST /{id}/withdraw` | manage | Mark the entry as made by mistake. Body: `{"reason"}`. |
 | `GET /{id}/history?page=&size=&sort=` | view | Everything that happened to the entry, oldest first (`sort=occurredAt,desc` for newest first). Default `size` is 50. |
 
@@ -722,6 +734,16 @@ IT Officers, Asset Managers and Institution Administrators see the register
   "serialNumber": "7XK2M93",
   "condition": "FAIR",
   "location": { "id": "…", "code": "POL", "name": "Polonnaruwa Rehabilitation Centre" },
+  "assignment": {
+    "id": "…",
+    "holder": { "membershipId": "…", "name": "Sunil Fernando" },
+    "department": { "id": "…", "code": "FIN", "name": "Finance Division" },
+    "assignedOn": "2026-12-17",
+    "assignedBy": { "membershipId": "…", "displayName": "Nimal Silva" },
+    "note": "For the new accounts clerk.",
+    "endedOn": null,
+    "endedBy": null
+  },
   "purchasedOn": "2021-03-15",
   "supplier": "Metropolitan Computers (Pvt) Ltd",
   "purchaseCost": 185000.00,
@@ -731,11 +753,15 @@ IT Officers, Asset Managers and Institution Administrators see the register
   "notes": "8 GB RAM, 256 GB SSD",
   "registeredBy": { "membershipId": "…", "displayName": "Nimal Silva" },
   "withdrawnReason": null,
-  "version": 0,
+  "disposal": null,
+  "version": 1,
   "createdAt": "2026-12-20T04:30:00Z",
   "updatedAt": "2026-12-20T04:30:00Z"
 }
 ```
+
+`assignment` is who holds the asset now, and `null` when nobody does. `disposal` is `null`
+until the asset has left; then it is `{ "disposedOn", "method", "reason", "reference" }`.
 
 **What an entry says**
 
@@ -749,8 +775,9 @@ IT Officers, Asset Managers and Institution Administrators see the register
 - **`category`** is one of `DESKTOP`, `LAPTOP`, `MONITOR`, `PRINTER`, `SCANNER`, `UPS`,
   `NETWORK_DEVICE`, `SERVER`, `PROJECTOR`, `OTHER`. The list is the same for every institution.
 - **`status`** says what the asset is being used for: `IN_USE`, `IN_STORE` (the default) or
-  `UNDER_REPAIR`. **`condition`** says what state it is in: `GOOD` (the default), `FAIR`, `POOR`
-  or `NOT_WORKING`. The two are separate: a computer in store can be in poor condition.
+  `UNDER_REPAIR`; and, once it is over, `DISPOSED` or `WITHDRAWN`. **`condition`** says what
+  state it is in: `GOOD` (the default), `FAIR`, `POOR` or `NOT_WORKING`. The two are separate:
+  a computer in store can be in poor condition.
 - **`locationId`** is where the asset is kept. The location must exist in the institution
   (`404 location.not-found`) and still be in use (`409 location.inactive`).
 - **Purchase details are plain facts**, all optional. `purchaseCost` is in rupees, with at most
@@ -761,6 +788,70 @@ IT Officers, Asset Managers and Institution Administrators see the register
   read: `UNDER_WARRANTY` up to and including that day, `EXPIRED` after it, `NOT_RECORDED` when
   no day was given. `warranty=` in the list filters by it.
 
+**Who holds an asset**
+
+- An asset is held by **a person, a department, or both**. The person is a member
+  (`holderMembershipId`) or, for someone who has no account, a name in words (`holderName`),
+  never both (`400 asset.holder-ambiguous`). Naming nobody at all is refused
+  (`400 asset.holder-required`).
+- A newly chosen member must exist (`404 membership.not-found`) and be active
+  (`409 asset.holder-not-active`); a newly chosen department must exist
+  (`404 department.not-found`) and be in use (`409 department.inactive`). Someone who has since
+  left may go on holding what they already have until it is taken back.
+- **One holder at a time.** `PUT /{id}/assignment` on an asset that somebody holds passes it
+  on: the period before ends on `assignedOn`, and a new one starts that day. Naming the holder
+  it already has changes nothing and records nothing.
+- `assignedOn` and `endedOn` default to today, cannot be in the future
+  (`400 asset.date-in-future`), and a period cannot end before it began
+  (`409 asset.ended-before-assigned`).
+- `POST /{id}/unassign` on an asset nobody holds is refused (`409 asset.not-assigned`).
+- **Status follows.** Giving out an asset that was `IN_STORE` makes it `IN_USE`; taking back
+  one that was `IN_USE` makes it `IN_STORE`. An asset `UNDER_REPAIR` stays so either way.
+- `GET /{id}/assignments` lists every period, each shaped like `assignment` above; ended ones
+  carry `endedOn` and `endedBy`. A period is never edited or removed. One recorded wrongly is
+  put right by assigning again.
+- In the list, `holderMembershipId=` and `departmentId=` find what a member or a department
+  holds now, and `assigned=true` or `assigned=false` what somebody or nobody holds.
+
+**Where it is, what it is used for, what state it is in**
+
+- `PUT /{id}/location` moves the asset to another location of the institution. It says
+  nothing about who holds it.
+- `PUT /{id}/status` accepts `IN_USE`, `IN_STORE` and `UNDER_REPAIR`. An asset that somebody
+  holds cannot be `IN_STORE` (`409 asset.assigned`); take it back first. `IN_USE` without a
+  holder is fine: a shared printer, a server. `DISPOSED` and `WITHDRAWN` are refused here
+  (`400 asset.status-invalid`), because they have their own requests.
+- `PUT /{id}/condition` accepts any condition.
+- Each of the three takes an optional `note`, adds one history entry saying what changed (for
+  example `In store → Under repair. Power supply failed`), and changes and records nothing when
+  the asset already is what it is said to be.
+
+**Disposal**
+
+- `POST /{id}/dispose` records that the asset has left for good. `method` is one of
+  `CONDEMNED`, `SOLD`, `DONATED`, `TRANSFERRED_OUT`, `LOST`, `OTHER`; `reason` says why, and
+  `reference` names the paper that allowed it, such as a board of survey report.
+- `disposedOn` cannot be in the future (`400 asset.date-in-future`), before the asset was
+  bought (`409 asset.disposed-before-purchase`), or before whoever holds it was given it
+  (`409 asset.ended-before-assigned`).
+- Whoever held the asset no longer does, from `disposedOn`.
+- **Disposal is final.** The entry stays in the register with `status` `DISPOSED` and its
+  `disposal`, and nothing more can be done to it (`409 asset.disposed`). Unlike a withdrawn
+  entry it keeps its inventory number, because that number named this piece of equipment.
+
+**The equipment one holds**
+
+- `GET /mine` and `GET /department` return a shorter view: `id`, `assetNumber`, `status`,
+  `category`, `description`, `inventoryNumber`, `serialNumber`, `condition`, `location`,
+  `holder`, `department`, `assignedOn`. They say nothing about what a piece cost or where it
+  was bought.
+- `GET /mine` lists what was given to the caller as a member. Equipment given to their
+  department without their name is not theirs.
+- `GET /department` lists what was given out naming the caller's own department, whether or
+  not a person was named too. It is empty for a manager who is placed in no department.
+  Equipment given to a person without naming the department is not listed.
+- Neither opens anything else of the register: `GET /{id}` still needs `view`.
+
 **Corrections and mistakes**
 
 - `PUT /{id}` replaces what the entry says about the piece of equipment and its purchase; a
@@ -768,15 +859,19 @@ IT Officers, Asset Managers and Institution Administrators see the register
   `note` lists each changed detail with its old and new value, for example
   `Purchase cost: 185000.00 → 187500.50`. Sending the same details again changes nothing and
   records nothing.
-- `PUT /{id}` does not change `status`, `condition` or the location. Those are things that
-  happen to an asset, not corrections of its description, and get their own requests in 7B.
+- `PUT /{id}` does not change `status`, `condition`, the location or the holder. Those are
+  things that happen to an asset, not corrections of its description, and have the requests
+  above.
 - **`WITHDRAWN`**: an entry made by mistake is withdrawn with a reason, not deleted. It stays in
   the register with `withdrawnReason`, keeps its asset number, and nothing more can be done to
-  it (`409 asset.withdrawn`). It gives up its inventory number, so the right entry can carry it.
-- A status of `WITHDRAWN` cannot be chosen when entering an asset (`400 asset.status-invalid`).
+  it (`409 asset.withdrawn`). It gives up its inventory number, so the right entry can carry it,
+  and whoever was said to hold it no longer does.
+- A status of `WITHDRAWN` or `DISPOSED` cannot be chosen when entering an asset
+  (`400 asset.status-invalid`).
 
 A history entry is `{ "id", "type", "actor": { "membershipId", "displayName" }, "occurredAt", "note" }`,
-with `type` one of `REGISTERED`, `DETAILS_CHANGED`, `WITHDRAWN`. Entries are only ever added.
+with `type` one of `REGISTERED`, `DETAILS_CHANGED`, `ASSIGNED`, `UNASSIGNED`, `MOVED`,
+`STATUS_CHANGED`, `CONDITION_CHANGED`, `DISPOSED`, `WITHDRAWN`. Entries are only ever added.
 
 Error codes: `asset.not-found`, `asset.stale-version`, and those named above.
 

@@ -34,8 +34,8 @@ The project is built backend-first, one phase at a time.
 | 6B | Dispatch and receipt, where an item is now, cancelling and withdrawing, transfers that belong to cases and move them forward | Done |
 | 6C | Sending an item back, handing it back to its user, and scans of the handover note | Done |
 | 7A | The asset register: entering equipment, finding and correcting it, purchase and warranty details, the Asset Manager role | Done |
-| 7B | Who holds an asset and where it is, its condition, disposal | Next |
-| 7C | Cases and transfers that name an asset, maintenance records, service history | Planned |
+| 7B | Who holds an asset (a person, a department or both) and since when, moving it, its status and condition, disposal, "my equipment" for staff and the department's equipment for Department Managers | Done |
+| 7C | Cases and transfers that name an asset, maintenance records, service history | Next |
 | 8+ | The remaining services | Planned |
 
 ## Technology

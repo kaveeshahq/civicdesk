@@ -417,7 +417,8 @@ class AssetApiIT {
 		this.mockMvc.perform(get(base(this.a) + "/membership").session(session))
 			.andExpect(jsonPath("$.roles", contains("ASSET_MANAGER")))
 			.andExpect(jsonPath("$.permissions", containsInAnyOrder("institution.asset.view", "institution.asset.manage",
-					"institution.member.view", "institution.structure.view", "institution.case.report")));
+					"institution.asset.view-own", "institution.member.view", "institution.structure.view",
+					"institution.case.report")));
 
 		String id = id(as(session, post(assets(this.a)).content(plain("A monitor from the store"))));
 		String url = assets(this.a) + "/" + id;

@@ -120,14 +120,16 @@ class AssetTest {
 	}
 
 	@Test
-	void nothingIsRegisteredAsAMistake() {
+	void nothingIsRegisteredAsAMistakeOrAsAlreadyGone() {
 		for (AssetStatus status : List.of(AssetStatus.IN_USE, AssetStatus.IN_STORE, AssetStatus.UNDER_REPAIR)) {
 			assertThat(Asset
 				.register("AST-0001", details(), status, AssetCondition.NOT_WORKING, HEAD_OFFICE, REGISTRAR, TODAY)
 				.getStatus()).isEqualTo(status);
 		}
-		assertRefused(() -> Asset.register("AST-0001", details(), AssetStatus.WITHDRAWN, AssetCondition.GOOD,
-				HEAD_OFFICE, REGISTRAR, TODAY), "asset.status-invalid");
+		for (AssetStatus closed : List.of(AssetStatus.WITHDRAWN, AssetStatus.DISPOSED)) {
+			assertRefused(() -> Asset.register("AST-0001", details(), closed, AssetCondition.GOOD, HEAD_OFFICE,
+					REGISTRAR, TODAY), "asset.status-invalid");
+		}
 	}
 
 	// --- dates -------------------------------------------------------------------------------
@@ -212,6 +214,165 @@ class AssetTest {
 		assertRefused(() -> asset.changeDetails(details(), TODAY), "asset.withdrawn");
 		assertRefused(asset::requireOpen, "asset.withdrawn");
 		assertThat(asset.getWithdrawnReason()).isEqualTo("Entered twice; see AST-0002.");
+	}
+
+	// --- what it is used for, the state it is in, where it is kept ---------------------------
+
+	@Test
+	void aChangeOfStatusSaysWhatItWasAndWhatItIs() {
+		Asset asset = registered(details());
+
+		assertThat(asset.changeStatus(AssetStatus.UNDER_REPAIR, false)).isEqualTo("In use → Under repair");
+		assertThat(asset.getStatus()).isEqualTo(AssetStatus.UNDER_REPAIR);
+		assertThat(asset.changeStatus(AssetStatus.UNDER_REPAIR, false)).isNull();
+		assertThat(asset.changeStatus(AssetStatus.IN_STORE, false)).isEqualTo("Under repair → In store");
+		assertThat(asset.changeStatus(AssetStatus.IN_USE, true)).isEqualTo("In store → In use");
+	}
+
+	@Test
+	void anAssetThatSomeoneHoldsIsNotInStore() {
+		Asset asset = registered(details());
+
+		assertRefused(() -> asset.changeStatus(AssetStatus.IN_STORE, true), "asset.assigned");
+		assertThat(asset.getStatus()).isEqualTo(AssetStatus.IN_USE);
+		// It may be under repair while they wait for it, and in use without anyone's name on it.
+		assertThat(asset.changeStatus(AssetStatus.UNDER_REPAIR, true)).isNotNull();
+		assertThat(asset.changeStatus(AssetStatus.IN_USE, false)).isNotNull();
+	}
+
+	@Test
+	void disposingAndWithdrawingAreNotAChangeOfStatus() {
+		Asset asset = registered(details());
+
+		assertRefused(() -> asset.changeStatus(AssetStatus.DISPOSED, false), "asset.status-invalid");
+		assertRefused(() -> asset.changeStatus(AssetStatus.WITHDRAWN, false), "asset.status-invalid");
+		assertThat(asset.getStatus()).isEqualTo(AssetStatus.IN_USE);
+	}
+
+	@Test
+	void aChangeOfConditionSaysWhatItWasAndWhatItIs() {
+		Asset asset = registered(details());
+
+		assertThat(asset.changeCondition(AssetCondition.NOT_WORKING)).isEqualTo("Good → Not working");
+		assertThat(asset.getCondition()).isEqualTo(AssetCondition.NOT_WORKING);
+		assertThat(asset.changeCondition(AssetCondition.NOT_WORKING)).isNull();
+	}
+
+	@Test
+	void movingAnAssetToWhereItAlreadyIsChangesNothing() {
+		Asset asset = registered(details());
+		UUID polonnaruwa = UUID.randomUUID();
+
+		assertThat(asset.moveTo(HEAD_OFFICE)).isFalse();
+		assertThat(asset.moveTo(polonnaruwa)).isTrue();
+		assertThat(asset.getLocationId()).isEqualTo(polonnaruwa);
+	}
+
+	@Test
+	void givingOutTakesAnAssetOutOfTheStoreAndTakingBackPutsItThere() {
+		Asset asset = Asset.register("AST-0001", details(), AssetStatus.IN_STORE, AssetCondition.GOOD, HEAD_OFFICE,
+				REGISTRAR, TODAY);
+
+		asset.handedOut();
+		assertThat(asset.getStatus()).isEqualTo(AssetStatus.IN_USE);
+		asset.takenBack();
+		assertThat(asset.getStatus()).isEqualTo(AssetStatus.IN_STORE);
+
+		// What is under repair stays under repair, whoever's name is on it.
+		asset.changeStatus(AssetStatus.UNDER_REPAIR, false);
+		asset.handedOut();
+		assertThat(asset.getStatus()).isEqualTo(AssetStatus.UNDER_REPAIR);
+		asset.takenBack();
+		assertThat(asset.getStatus()).isEqualTo(AssetStatus.UNDER_REPAIR);
+	}
+
+	// --- leaving the institution -------------------------------------------------------------
+
+	private static AssetDisposal condemned(LocalDate on) {
+		return new AssetDisposal(on, DisposalMethod.CONDEMNED, "  Beyond economical repair. ", " BOS/2026/14 ");
+	}
+
+	@Test
+	void aDisposedAssetSaysWhenHowAndWhyAndKeepsWhatItSaid() {
+		Asset asset = registered(details());
+
+		asset.dispose(condemned(TODAY), TODAY);
+
+		assertThat(asset.getStatus()).isEqualTo(AssetStatus.DISPOSED);
+		assertThat(asset.getDisposal()).isEqualTo(new AssetDisposal(TODAY, DisposalMethod.CONDEMNED,
+				"Beyond economical repair.", "BOS/2026/14"));
+		assertThat(asset.getInventoryNumber()).isEqualTo("BOR/INV/2021/0456");
+		assertThat(asset.getWithdrawnReason()).isNull();
+	}
+
+	@Test
+	void anAssetThatHasNotLeftSaysNothingAboutLeaving() {
+		assertThat(registered(details()).getDisposal()).isNull();
+	}
+
+	@Test
+	void anAssetDoesNotLeaveInTheFutureOrBeforeItWasBought() {
+		Asset asset = registered(details());
+
+		assertRefused(() -> asset.dispose(condemned(TODAY.plusDays(1)), TODAY), "asset.date-in-future");
+		assertRefused(() -> asset.dispose(condemned(LocalDate.of(2021, 3, 14)), TODAY),
+				"asset.disposed-before-purchase");
+		assertThat(asset.getStatus()).isEqualTo(AssetStatus.IN_USE);
+		assertThat(asset.getDisposal()).isNull();
+		// The day it was bought is early enough, and an asset with no purchase date can leave any day.
+		asset.dispose(condemned(LocalDate.of(2021, 3, 15)), TODAY);
+		registered(only(AssetCategory.OTHER, "Old switch")).dispose(condemned(LocalDate.of(1999, 1, 1)), TODAY);
+	}
+
+	@Test
+	void aDisposalNeedsTheDayTheMethodAndTheReason() {
+		Asset asset = registered(details());
+
+		for (AssetDisposal incomplete : List.of(new AssetDisposal(null, DisposalMethod.SOLD, "Auctioned", null),
+				new AssetDisposal(TODAY, null, "Auctioned", null),
+				new AssetDisposal(TODAY, DisposalMethod.SOLD, "   ", null))) {
+			assertThatThrownBy(() -> asset.dispose(incomplete, TODAY)).isInstanceOf(IllegalArgumentException.class);
+		}
+		assertThat(asset.getStatus()).isEqualTo(AssetStatus.IN_USE);
+	}
+
+	@Test
+	void nothingMoreIsDoneToAnAssetThatHasLeft() {
+		Asset asset = registered(details());
+		asset.dispose(condemned(TODAY), TODAY);
+
+		assertRefused(asset::requireOpen, "asset.disposed");
+		assertRefused(() -> asset.dispose(condemned(TODAY), TODAY), "asset.disposed");
+		assertRefused(() -> asset.withdraw("A mistake after all"), "asset.disposed");
+		assertRefused(() -> asset.changeDetails(details(), TODAY), "asset.disposed");
+		assertRefused(() -> asset.changeStatus(AssetStatus.IN_USE, false), "asset.disposed");
+		assertRefused(() -> asset.changeCondition(AssetCondition.POOR), "asset.disposed");
+		assertRefused(() -> asset.moveTo(UUID.randomUUID()), "asset.disposed");
+		assertRefused(asset::handedOut, "asset.disposed");
+		assertRefused(asset::takenBack, "asset.disposed");
+		assertThat(asset.getStatus()).isEqualTo(AssetStatus.DISPOSED);
+	}
+
+	@Test
+	void anEntryMadeByMistakeIsNotMovedGivenOutOrDisposedOf() {
+		Asset asset = registered(details());
+		asset.withdraw("Entered twice");
+
+		assertRefused(() -> asset.changeStatus(AssetStatus.IN_STORE, false), "asset.withdrawn");
+		assertRefused(() -> asset.changeCondition(AssetCondition.POOR), "asset.withdrawn");
+		assertRefused(() -> asset.moveTo(UUID.randomUUID()), "asset.withdrawn");
+		assertRefused(asset::handedOut, "asset.withdrawn");
+		assertRefused(() -> asset.dispose(condemned(TODAY), TODAY), "asset.withdrawn");
+	}
+
+	@Test
+	void everyWayOfLeavingHasAName() {
+		for (DisposalMethod method : DisposalMethod.values()) {
+			assertThat(method.label()).isNotBlank();
+		}
+		for (AssetStatus status : AssetStatus.values()) {
+			assertThat(status.isOpen()).isEqualTo(status != AssetStatus.DISPOSED && status != AssetStatus.WITHDRAWN);
+		}
 	}
 
 	// --- numbers -----------------------------------------------------------------------------

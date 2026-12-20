@@ -19,7 +19,8 @@ enum InstitutionRole {
 					Authorities.INSTITUTION_CASE_MANAGE, Authorities.INSTITUTION_CASE_APPROVE,
 					Authorities.INSTITUTION_CORRESPONDENCE_VIEW, Authorities.INSTITUTION_CORRESPONDENCE_MANAGE,
 					Authorities.INSTITUTION_TRANSFER_VIEW, Authorities.INSTITUTION_TRANSFER_MANAGE,
-					Authorities.INSTITUTION_ASSET_VIEW, Authorities.INSTITUTION_ASSET_MANAGE)),
+					Authorities.INSTITUTION_ASSET_VIEW, Authorities.INSTITUTION_ASSET_MANAGE,
+					Authorities.INSTITUTION_ASSET_VIEW_OWN)),
 
 	/**
 	 * IT operations staff: sees every case and works on them, keeps the correspondence register
@@ -31,7 +32,7 @@ enum InstitutionRole {
 					Authorities.INSTITUTION_CASE_MANAGE, Authorities.INSTITUTION_CORRESPONDENCE_VIEW,
 					Authorities.INSTITUTION_CORRESPONDENCE_MANAGE, Authorities.INSTITUTION_TRANSFER_VIEW,
 					Authorities.INSTITUTION_TRANSFER_MANAGE, Authorities.INSTITUTION_ASSET_VIEW,
-					Authorities.INSTITUTION_ASSET_MANAGE)),
+					Authorities.INSTITUTION_ASSET_MANAGE, Authorities.INSTITUTION_ASSET_VIEW_OWN)),
 
 	/**
 	 * Keeps the asset register without being IT staff, such as a store keeper. Sees who works
@@ -41,16 +42,21 @@ enum InstitutionRole {
 	ASSET_MANAGER("Asset Manager",
 			Set.of(Authorities.INSTITUTION_MEMBER_VIEW, Authorities.INSTITUTION_STRUCTURE_VIEW,
 					Authorities.INSTITUTION_CASE_REPORT, Authorities.INSTITUTION_ASSET_VIEW,
-					Authorities.INSTITUTION_ASSET_MANAGE)),
+					Authorities.INSTITUTION_ASSET_MANAGE, Authorities.INSTITUTION_ASSET_VIEW_OWN)),
 
-	/** Follows the cases of their own department and decides those waiting for approval. */
+	/**
+	 * Follows the cases of their own department and decides those waiting for approval, and sees
+	 * the equipment their department has.
+	 */
 	DEPARTMENT_MANAGER("Department Manager",
 			Set.of(Authorities.INSTITUTION_MEMBER_VIEW, Authorities.INSTITUTION_STRUCTURE_VIEW,
 					Authorities.INSTITUTION_CASE_REPORT, Authorities.INSTITUTION_CASE_VIEW_DEPARTMENT,
-					Authorities.INSTITUTION_CASE_APPROVE)),
+					Authorities.INSTITUTION_CASE_APPROVE, Authorities.INSTITUTION_ASSET_VIEW_OWN,
+					Authorities.INSTITUTION_ASSET_VIEW_DEPARTMENT)),
 
-	/** Any other member of staff: reports cases and follows their own. */
-	STAFF("Staff", Set.of(Authorities.INSTITUTION_STRUCTURE_VIEW, Authorities.INSTITUTION_CASE_REPORT));
+	/** Any other member of staff: reports cases, follows their own and sees the equipment they hold. */
+	STAFF("Staff", Set.of(Authorities.INSTITUTION_STRUCTURE_VIEW, Authorities.INSTITUTION_CASE_REPORT,
+			Authorities.INSTITUTION_ASSET_VIEW_OWN));
 
 	private final String displayName;
 

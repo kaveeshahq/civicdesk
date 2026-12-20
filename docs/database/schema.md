@@ -470,7 +470,7 @@ erDiagram
 
 ## Asset tables (institution-owned)
 
-Added in Phase 7 (`V0015`).
+Added in Phase 7 (`V0015`, `V0016`).
 
 ```mermaid
 erDiagram
@@ -478,12 +478,15 @@ erDiagram
     location ||--o{ asset : "kept at"
     institution_membership ||--o{ asset : "registered by"
     asset ||--o{ asset_activity : "history"
+    asset ||--o{ asset_assignment : "held by"
+    institution_membership ||--o{ asset_assignment : "holds"
+    department ||--o{ asset_assignment : "has"
 
     asset {
         uuid id PK
         uuid institution_id FK
         varchar asset_number "AST-0042, unique per institution"
-        varchar status "IN_USE, IN_STORE, UNDER_REPAIR, WITHDRAWN"
+        varchar status "IN_USE, IN_STORE, UNDER_REPAIR, DISPOSED, WITHDRAWN"
         varchar category "DESKTOP, LAPTOP, MONITOR, PRINTER, SCANNER, UPS, NETWORK_DEVICE, SERVER, PROJECTOR, OTHER"
         varchar description "make and model, in words"
         varchar inventory_number "the institution's own, unique while not withdrawn"
@@ -497,6 +500,10 @@ erDiagram
         date warranty_until "the last day of the warranty"
         varchar notes
         varchar withdrawn_reason "why the entry was made by mistake"
+        date disposed_on "the day it left the institution"
+        varchar disposal_method "CONDEMNED, SOLD, DONATED, TRANSFERRED_OUT, LOST, OTHER"
+        varchar disposal_reason
+        varchar disposal_reference "the paper that allowed it"
         uuid registered_by FK "a membership"
         bigint version
         timestamptz created_at
@@ -507,10 +514,27 @@ erDiagram
         uuid id PK
         uuid institution_id FK
         uuid asset_id FK
-        varchar activity_type "REGISTERED, DETAILS_CHANGED, WITHDRAWN"
+        varchar activity_type "REGISTERED, DETAILS_CHANGED, ASSIGNED, UNASSIGNED, MOVED, STATUS_CHANGED, CONDITION_CHANGED, DISPOSED, WITHDRAWN"
         uuid actor FK "the membership of whoever did it"
         timestamptz occurred_at
         varchar note
+    }
+
+    asset_assignment {
+        uuid id PK
+        uuid institution_id FK
+        uuid asset_id FK
+        uuid holder_membership_id FK "the person, if a member"
+        varchar holder_name "the person, in words, if not"
+        uuid department_id FK "the department that has it"
+        date assigned_on
+        uuid assigned_by FK "the membership of whoever recorded it"
+        varchar note
+        date ended_on "empty for whoever holds it now"
+        uuid ended_by FK "the membership of whoever recorded the end"
+        bigint version
+        timestamptz created_at
+        timestamptz updated_at
     }
 
     asset_number {
@@ -536,11 +560,31 @@ erDiagram
     `ck_asset_purchase_reference`, `ck_asset_notes`);
   - a cost is not less than zero (`ck_asset_purchase_cost`);
   - a warranty does not end before the day of purchase (`ck_asset_warranty`);
-  - exactly the withdrawn entries give a reason (`ck_asset_withdrawn_reason`).
-- That an asset was not bought in the future is a rule of the application: the database has no
-  fixed idea of "today" for an institution.
+  - exactly the withdrawn entries give a reason (`ck_asset_withdrawn_reason`);
+  - exactly the disposed assets say when, how and why, and only they may name a reference
+    (`ck_asset_disposal`, `ck_asset_disposal_method`);
+  - an asset does not leave before the day it was bought (`ck_asset_disposed_after_purchase`).
+- That an asset was not bought or disposed of in the future is a rule of the application: the
+  database has no fixed idea of "today" for an institution.
 - Whether an asset is under warranty is not stored. It is worked out from `warranty_until`
   each time.
+- A disposed asset keeps its inventory number: `uq_asset_inventory_number` leaves out only
+  withdrawn rows.
+- **`asset_assignment` is the only record of who holds an asset.** `asset` has no holder
+  columns that could disagree with it. A row is one period: from `assigned_on` until
+  `ended_on`, or still running when `ended_on` is empty.
+  - Somebody holds it: a member, a name in words or a department; and the person is named one
+    way only (`ck_asset_assignment_holder`).
+  - **One holder at a time.** `uq_asset_assignment_current` is a unique index on the asset for
+    rows whose `ended_on` is empty, so an asset cannot have two running periods even if two
+    requests arrive at once.
+  - A period ends on a day and by someone, or not at all, and not before it began
+    (`ck_asset_assignment_end`).
+  - The asset, the holder, the department and both recorders are paired with `institution_id`,
+    so none of them can belong to another institution.
+  - The application may read rows, add them and end them. Who the holder was and from when
+    cannot be rewritten by the application (the columns are not updatable in the entity), and
+    no row can be deleted.
 - `asset_activity` is the entry's history. The application may only read it and add to it.
 - `asset_number` works like `service_case_number`, with one counter per institution and no
   year: an asset keeps its number for as long as it is kept.
