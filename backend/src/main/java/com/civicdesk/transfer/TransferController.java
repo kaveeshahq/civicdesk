@@ -115,11 +115,27 @@ class TransferController {
 	@PreAuthorize(MANAGE)
 	@Operation(summary = "Record that the item has arrived: when, and who took it in. The first time, this marks the"
 			+ " transfer as RECEIVED, notes it on its case and moves that case to RECEIVED if that is the case's"
-			+ " next step. After that it corrects what was recorded.")
+			+ " next step; when a return arrives, the case moves to RETURNED instead. After that it corrects what"
+			+ " was recorded. For a return, handedBackTo says who the item was given back to.")
 	public TransferView receive(@PathVariable UUID id, @Valid @RequestBody ReceiptRequest request,
 			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
 		return this.transfers.receive(id,
-				new TransferReceipt(request.receivedOn(), request.receivedBy(), request.note()), access);
+				new TransferReceipt(request.receivedOn(), request.receivedBy(), request.handedBackTo(), request.note()),
+				access);
+	}
+
+	@PostMapping("/{id}/return")
+	@PreAuthorize(MANAGE)
+	@Operation(summary = "Ask for an item that has arrived to be sent back to where it came from. The return is a new"
+			+ " transfer with its own number: the same item, the same route the other way, and the same case. An"
+			+ " item is sent back once.")
+	public ResponseEntity<TransferView> requestReturn(@PathVariable UUID institutionId, @PathVariable UUID id,
+			@Valid @RequestBody ReturnRequest request,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		TransferView back = this.transfers.requestReturn(id, request.reason(), request.accessories(), access);
+		return ResponseEntity
+			.created(URI.create("/api/v1/institutions/" + institutionId + "/transfers/" + back.id()))
+			.body(back);
 	}
 
 	@PostMapping("/{id}/cancel")
@@ -228,10 +244,19 @@ class TransferController {
 	/**
 	 * @param receivedOn the day the item arrived
 	 * @param receivedBy who took it in, by name
+	 * @param handedBackTo who the item was given back to, by name; only for a return, and it
+	 * may be filled in later by sending the receipt again
 	 * @param note anything worth recording, such as the condition it arrived in
 	 */
 	record ReceiptRequest(@NotNull LocalDate receivedOn, @NotBlank @Size(max = 200) String receivedBy,
-			@Size(max = 1000) String note) {
+			@Size(max = 200) String handedBackTo, @Size(max = 1000) String note) {
+	}
+
+	/**
+	 * @param reason why the item is being sent back
+	 * @param accessories what travels back with it; if left out, what came with it
+	 */
+	record ReturnRequest(@NotBlank @Size(max = 1000) String reason, @Size(max = 500) String accessories) {
 	}
 
 	/** @param reason why the transfer is being cancelled or withdrawn */

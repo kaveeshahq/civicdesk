@@ -8,8 +8,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import com.civicdesk.accesscontrol.MemberDirectory;
@@ -25,9 +28,11 @@ import com.civicdesk.shared.error.ConflictException;
 import com.civicdesk.shared.error.InvalidRequestException;
 import com.civicdesk.shared.error.NotFoundException;
 import com.civicdesk.shared.security.InstitutionAccess;
+import com.civicdesk.transfer.TransferFileRepository.FileCount;
 import jakarta.persistence.criteria.Predicate;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -56,6 +61,8 @@ class TransferService {
 
 	private final TransferActivityRepository activities;
 
+	private final TransferFileRepository files;
+
 	private final TransferNumbers numbers;
 
 	private final MemberDirectory members;
@@ -70,10 +77,12 @@ class TransferService {
 
 	/** @param timeZone decides what "today" is when a date is checked against it */
 	TransferService(EquipmentTransferRepository transfers, TransferActivityRepository activities,
-			TransferNumbers numbers, MemberDirectory members, OrganizationDirectory organization, CaseDirectory cases,
-			CaseTimeline caseTimeline, @Value("${civicdesk.time-zone:Asia/Colombo}") String timeZone) {
+			TransferFileRepository files, TransferNumbers numbers, MemberDirectory members,
+			OrganizationDirectory organization, CaseDirectory cases, CaseTimeline caseTimeline,
+			@Value("${civicdesk.time-zone:Asia/Colombo}") String timeZone) {
 		this.transfers = transfers;
 		this.activities = activities;
+		this.files = files;
 		this.numbers = numbers;
 		this.members = members;
 		this.organization = organization;
@@ -157,6 +166,37 @@ class TransferService {
 	}
 
 	/**
+	 * Asks for an item that has arrived to be sent back to where it came from. The return is a
+	 * transfer of its own, with the next number, going the other way and belonging to the same
+	 * case. An item is sent back once: while a return is under way, another cannot be asked for.
+	 * @param accessories what travels back with the item; if not said, what came with it
+	 */
+	@Transactional
+	TransferView requestReturn(UUID id, String reason, String accessories, InstitutionAccess access) {
+		EquipmentTransfer original = load(id);
+		openReturnOf(original).ifPresent((existing) -> {
+			throw returnExists(existing);
+		});
+		EquipmentTransfer back = EquipmentTransfer.returning(original, this.numbers.next(), reason, accessories,
+				access.membershipId());
+		// The item has to go somewhere that is still in use. Where it is now is a fact.
+		requireUsable(back.getTo());
+		try {
+			this.transfers.saveAndFlush(back);
+		}
+		catch (DataIntegrityViolationException ex) {
+			// Two returns asked for at the same moment: the database let only one in.
+			throw new ConflictException("transfer.return-exists", "This item is already being sent back.");
+		}
+		record(back, TransferActivityType.REQUESTED, access, "Return of " + original.getTransferNumber());
+		record(original, TransferActivityType.RETURN_REQUESTED, access, back.getTransferNumber());
+		if (back.getCaseId() != null) {
+			noteLinked(back, this.cases.findByIds(List.of(back.getCaseId())).get(back.getCaseId()), access);
+		}
+		return describe(back);
+	}
+
+	/**
 	 * Records that the item has left: when, who handed it over and who carries it. The first
 	 * time, this is what marks the transfer as dispatched, and its case is told. After that it
 	 * corrects what was recorded, and the case is told of the correction.
@@ -164,6 +204,10 @@ class TransferService {
 	@Transactional
 	TransferView dispatch(UUID id, TransferDispatch dispatch, InstitutionAccess access) {
 		EquipmentTransfer transfer = load(id);
+		if (transfer.isReturn() && dispatch.dispatchedOn() != null) {
+			EquipmentTransfer original = load(transfer.getReturnOf());
+			requireSentBackAfterArrival(original.getReceipt().receivedOn(), dispatch.dispatchedOn());
+		}
 		if (transfer.getStatus().hasLeft()) {
 			List<String> changes = transfer.correctDispatch(dispatch, today());
 			noteCorrection(transfer, "Dispatch corrected. ", changes, access);
@@ -174,31 +218,51 @@ class TransferService {
 		String who = ", handed over by " + dispatch.handedOverBy()
 				+ ((dispatch.carriedBy() != null) ? ", carried by " + dispatch.carriedBy() : "");
 		record(transfer, TransferActivityType.DISPATCHED, access, "Dispatched on " + dispatch.dispatchedOn() + who);
-		tellCase(transfer, CaseTransferEvent.DISPATCHED, access,
-				"Dispatched on " + dispatch.dispatchedOn() + " " + route(transfer) + who + ".");
+		if (transfer.isReturn()) {
+			// The case does not move yet: it waits until the item is back.
+			tellCase(transfer, CaseTransferEvent.RETURN_DISPATCHED, access,
+					"Sent back on " + dispatch.dispatchedOn() + " " + route(transfer) + who + ".");
+		}
+		else {
+			tellCase(transfer, CaseTransferEvent.DISPATCHED, access,
+					"Dispatched on " + dispatch.dispatchedOn() + " " + route(transfer) + who + ".");
+		}
 		return describe(transfer);
 	}
 
 	/**
 	 * Records that the item has arrived: when, and who took it in. The first time, this is what
 	 * marks the transfer as received, and its case is told. After that it corrects what was
-	 * recorded, and the case is told of the correction.
+	 * recorded, and the case is told of the correction. For an item that has come back, it can
+	 * also say who the item was handed back to, then or later.
 	 */
 	@Transactional
 	TransferView receive(UUID id, TransferReceipt receipt, InstitutionAccess access) {
 		EquipmentTransfer transfer = load(id);
 		if (transfer.getStatus() == TransferStatus.RECEIVED) {
+			if (receipt.receivedOn() != null) {
+				openReturnOf(transfer).map(EquipmentTransfer::getDispatch)
+					.ifPresent((sentBack) -> requireSentBackAfterArrival(receipt.receivedOn(),
+							sentBack.dispatchedOn()));
+			}
 			List<String> changes = transfer.correctReceipt(receipt, today());
 			noteCorrection(transfer, "Receipt corrected. ", changes, access);
 			return describe(transfer);
 		}
 		transfer.receive(receipt, today());
 		this.transfers.saveAndFlush(transfer);
-		record(transfer, TransferActivityType.RECEIVED, access,
-				"Received on " + receipt.receivedOn() + " by " + receipt.receivedBy());
-		Map<UUID, UnitRef> locations = locationsOf(Stream.of(transfer.getTo()));
-		tellCase(transfer, CaseTransferEvent.RECEIVED, access, "Received on " + receipt.receivedOn() + " at "
-				+ nameOf(transfer.getTo(), locations) + " by " + receipt.receivedBy() + ".");
+		String who = " by " + receipt.receivedBy()
+				+ ((receipt.handedBackTo() != null) ? ", handed back to " + receipt.handedBackTo() : "");
+		record(transfer, TransferActivityType.RECEIVED, access, "Received on " + receipt.receivedOn() + who);
+		String where = " at " + nameOf(transfer.getTo(), locationsOf(Stream.of(transfer.getTo())));
+		if (transfer.isReturn()) {
+			tellCase(transfer, CaseTransferEvent.RETURNED, access,
+					"Arrived back on " + receipt.receivedOn() + where + ", received" + who + ".");
+		}
+		else {
+			tellCase(transfer, CaseTransferEvent.RECEIVED, access,
+					"Received on " + receipt.receivedOn() + where + who + ".");
+		}
 		return describe(transfer);
 	}
 
@@ -214,10 +278,18 @@ class TransferService {
 		return describe(transfer);
 	}
 
-	/** Marks a transfer as entered by mistake. It stays on record with the reason. */
+	/**
+	 * Marks a transfer as entered by mistake. It stays on record with the reason. A transfer
+	 * whose item is being sent back cannot be withdrawn while that return stands: the return
+	 * would be left without the journey it undoes.
+	 */
 	@Transactional
 	TransferView withdraw(UUID id, String reason, InstitutionAccess access) {
 		EquipmentTransfer transfer = load(id);
+		openReturnOf(transfer).ifPresent((back) -> {
+			throw new ConflictException("transfer.has-return", "This item is being sent back with "
+					+ back.getTransferNumber() + ". Withdraw that return first if both were entered by mistake.");
+		});
 		transfer.withdraw(reason);
 		this.transfers.saveAndFlush(transfer);
 		record(transfer, TransferActivityType.WITHDRAWN, access, transfer.getClosedReason());
@@ -266,13 +338,16 @@ class TransferService {
 		List<EquipmentTransfer> found = this.transfers.findByCaseIdOrderByCreatedAtAscIdAsc(caseId);
 		Map<UUID, UnitRef> locations = locationsOf(
 				found.stream().flatMap((transfer) -> Stream.of(transfer.getFrom(), transfer.getTo())));
+		Map<UUID, EquipmentTransfer> returns = openReturnsOf(found);
+		Map<UUID, EquipmentTransfer> originals = originalsOf(found);
 		return found.stream()
 			.map((transfer) -> new CaseTransfer(transfer.getId(), transfer.getTransferNumber(), transfer.getStatus(),
 					transfer.getItemDescription(), transfer.getItemIdentifier(),
 					PlaceView.of(transfer.getFrom(), locations), PlaceView.of(transfer.getTo(), locations),
 					(transfer.getDispatch() != null) ? transfer.getDispatch().dispatchedOn() : null,
 					(transfer.getReceipt() != null) ? transfer.getReceipt().receivedOn() : null,
-					Whereabouts.of(transfer, locations)))
+					TransferRef.of(transfer.isReturn() ? originals.get(transfer.getReturnOf()) : null),
+					Whereabouts.of(transfer, returns.get(transfer.getId()), locations)))
 			.toList();
 	}
 
@@ -333,7 +408,52 @@ class TransferService {
 	private void noteLinked(EquipmentTransfer transfer, CaseRef linked, InstitutionAccess access) {
 		record(transfer, TransferActivityType.CASE_LINKED, access, linked.caseNumber() + ": " + linked.title());
 		Map<UUID, UnitRef> locations = locationsOf(Stream.of(transfer.getFrom(), transfer.getTo()));
-		tellCase(transfer, CaseTransferEvent.LINKED, access, Whereabouts.of(transfer, locations).summary());
+		String returnOf = transfer.isReturn()
+				? "Return of " + load(transfer.getReturnOf()).getTransferNumber() + ". " : "";
+		tellCase(transfer, CaseTransferEvent.LINKED, access,
+				returnOf + Whereabouts.of(transfer, openReturnOf(transfer).orElse(null), locations).summary());
+	}
+
+	/** The transfer that is taking this transfer's item back, if one was asked for and still stands. */
+	private Optional<EquipmentTransfer> openReturnOf(EquipmentTransfer transfer) {
+		return this.transfers.findByReturnOfAndStatusNotIn(transfer.getId(), TransferStatus.CLOSED);
+	}
+
+	/** The same for several transfers at once, by the id of the transfer whose item goes back. */
+	private Map<UUID, EquipmentTransfer> openReturnsOf(List<EquipmentTransfer> found) {
+		if (found.isEmpty()) {
+			return Map.of();
+		}
+		return this.transfers
+			.findByReturnOfInAndStatusNotIn(found.stream().map(EquipmentTransfer::getId).toList(),
+					TransferStatus.CLOSED)
+			.stream()
+			.collect(Collectors.toMap(EquipmentTransfer::getReturnOf, Function.identity()));
+	}
+
+	/** For the returns among these transfers, the transfers they are the way back of, by id. */
+	private Map<UUID, EquipmentTransfer> originalsOf(List<EquipmentTransfer> found) {
+		List<UUID> ids = found.stream().map(EquipmentTransfer::getReturnOf).filter(Objects::nonNull).distinct().toList();
+		if (ids.isEmpty()) {
+			return Map.of();
+		}
+		return this.transfers.findAllById(ids)
+			.stream()
+			.collect(Collectors.toMap(EquipmentTransfer::getId, Function.identity()));
+	}
+
+	private static ConflictException returnExists(EquipmentTransfer existing) {
+		return new ConflictException("transfer.return-exists",
+				"This item is already being sent back with " + existing.getTransferNumber() + ".");
+	}
+
+	/** An item cannot set off on its way back before the day it arrived. */
+	private static void requireSentBackAfterArrival(LocalDate arrived, LocalDate sentBack) {
+		if (sentBack.isBefore(arrived)) {
+			throw new ConflictException("transfer.return-before-arrival", "The item arrived on " + arrived
+					+ " and is said to have been sent back on " + sentBack
+					+ ". It cannot be sent back before it arrived; correct whichever is wrong.");
+		}
 	}
 
 	private void noteCorrection(EquipmentTransfer transfer, String what, List<String> changes,
@@ -396,8 +516,9 @@ class TransferService {
 	}
 
 	/**
-	 * Gathers what is needed to show transfers: the people's names, the names of the locations
-	 * and the cases they belong to. Each is fetched once for the whole list.
+	 * Gathers what is needed to show transfers: the people's names, the names of the locations,
+	 * the cases they belong to, the transfers they are paired with and how many files each has.
+	 * Each is fetched once for the whole list.
 	 */
 	private List<TransferView> describe(List<EquipmentTransfer> found) {
 		Map<UUID, MemberRef> people = this.members
@@ -407,6 +528,12 @@ class TransferService {
 		// Whoever may see transfers also sees every case, so the cases can be named to them.
 		Map<UUID, CaseRef> linked = this.cases.findByIds(
 				found.stream().map(EquipmentTransfer::getCaseId).filter(Objects::nonNull).distinct().toList());
+		Map<UUID, EquipmentTransfer> returns = openReturnsOf(found);
+		Map<UUID, EquipmentTransfer> originals = originalsOf(found);
+		Map<UUID, Long> fileCounts = found.isEmpty() ? Map.of()
+				: this.files.countCurrentByTransferIds(found.stream().map(EquipmentTransfer::getId).toList())
+					.stream()
+					.collect(Collectors.toMap(FileCount::getTransferId, FileCount::getFiles));
 		return found.stream()
 			.map((transfer) -> new TransferView(transfer.getId(), transfer.getTransferNumber(), transfer.getStatus(),
 					transfer.getItemDescription(), transfer.getItemIdentifier(), transfer.getAccessories(),
@@ -414,7 +541,10 @@ class TransferService {
 					PlaceView.of(transfer.getTo(), locations), Person.of(people.get(transfer.getRequestedBy())),
 					transfer.getDispatch(), transfer.getReceipt(), transfer.getClosedReason(),
 					(transfer.getCaseId() != null) ? linked.get(transfer.getCaseId()) : null,
-					Whereabouts.of(transfer, locations), transfer.getVersion(), transfer.getCreatedAt(),
+					TransferRef.of(transfer.isReturn() ? originals.get(transfer.getReturnOf()) : null),
+					TransferRef.of(returns.get(transfer.getId())),
+					Whereabouts.of(transfer, returns.get(transfer.getId()), locations),
+					fileCounts.getOrDefault(transfer.getId(), 0L), transfer.getVersion(), transfer.getCreatedAt(),
 					transfer.getUpdatedAt()))
 			.toList();
 	}
@@ -490,12 +620,13 @@ class TransferService {
 	}
 
 	/**
-	 * Where the item is and who holds it, going by this transfer alone. Nothing is stored for
-	 * this: it is worked out from what the transfer says.
+	 * Where the item is and who holds it. Nothing is stored for this: it is worked out from
+	 * what the transfer says, and from the transfer that takes the item back once that one has
+	 * left.
 	 *
 	 * @param place where the item is; absent while it is on its way
 	 * @param heldBy who has it, as far as was written down: whoever carries it while it is on
-	 * its way, whoever took it in once it has arrived
+	 * its way; once it has arrived, whoever took it in or was handed it back
 	 * @param since the day it left, while on its way; the day it arrived, once it has
 	 * @param summary the same in one sentence
 	 */
@@ -510,12 +641,30 @@ class TransferService {
 			IN_TRANSIT,
 
 			/** The item has arrived. */
-			AT_DESTINATION
+			AT_DESTINATION,
+
+			/** The item arrived, and is now on its way back with another transfer. */
+			RETURNING,
+
+			/** The item arrived, and has since been taken back to where it came from. */
+			RETURNED
 
 		}
 
-		/** @return {@code null} for a transfer entered by mistake, which says nothing true */
-		static Whereabouts of(EquipmentTransfer transfer, Map<UUID, UnitRef> locations) {
+		/**
+		 * @param back the transfer taking this transfer's item back, if there is one that
+		 * still stands
+		 * @return {@code null} for a transfer entered by mistake, which says nothing true
+		 */
+		static Whereabouts of(EquipmentTransfer transfer, EquipmentTransfer back, Map<UUID, UnitRef> locations) {
+			if (transfer.getStatus() == TransferStatus.RECEIVED && back != null && back.getStatus().hasLeft()) {
+				// The item is no longer where this transfer left it: the way back knows better.
+				Whereabouts onward = of(back, null, locations);
+				return new Whereabouts(
+						(back.getStatus() == TransferStatus.RECEIVED) ? State.RETURNED : State.RETURNING,
+						onward.place(), onward.heldBy(), onward.since(),
+						"Sent back with " + back.getTransferNumber() + ". " + onward.summary());
+			}
 			PlaceView from = PlaceView.of(transfer.getFrom(), locations);
 			PlaceView to = PlaceView.of(transfer.getTo(), locations);
 			TransferDispatch dispatch = transfer.getDispatch();
@@ -530,11 +679,25 @@ class TransferService {
 						"On its way from " + from.name() + " to " + to.name() + " since " + dispatch.dispatchedOn()
 								+ ((dispatch.carriedBy() != null) ? ", carried by " + dispatch.carriedBy() : "")
 								+ ".");
-				case RECEIVED -> new Whereabouts(State.AT_DESTINATION, to, receipt.receivedBy(), receipt.receivedOn(),
+				case RECEIVED -> new Whereabouts(State.AT_DESTINATION, to,
+						(receipt.handedBackTo() != null) ? receipt.handedBackTo() : receipt.receivedBy(),
+						receipt.receivedOn(),
 						"At " + to.name() + " since " + receipt.receivedOn() + ", received by " + receipt.receivedBy()
+								+ ((receipt.handedBackTo() != null) ? ", handed back to " + receipt.handedBackTo()
+										: "")
 								+ ".");
 				case WITHDRAWN -> null;
 			};
+		}
+
+	}
+
+	/** Another transfer, named briefly: the one this is the return of, or the one taking the item back. */
+	record TransferRef(UUID id, String transferNumber, TransferStatus status) {
+
+		static TransferRef of(EquipmentTransfer transfer) {
+			return (transfer != null)
+					? new TransferRef(transfer.getId(), transfer.getTransferNumber(), transfer.getStatus()) : null;
 		}
 
 	}
@@ -549,22 +712,28 @@ class TransferService {
 	 * @param receipt what was recorded when the item arrived; absent until it has
 	 * @param closedReason why the transfer was cancelled or withdrawn
 	 * @param linkedCase the case the transfer belongs to, if any
+	 * @param returnOf the transfer this one is the way back of, if it is a return
+	 * @param returnTransfer the transfer taking this one's item back, if one was asked for and
+	 * was neither cancelled nor withdrawn
 	 * @param whereabouts where the item is; absent for a withdrawn transfer
+	 * @param fileCount how many files the transfer has, not counting withdrawn ones
 	 */
 	record TransferView(UUID id, String transferNumber, TransferStatus status, String itemDescription,
 			String itemIdentifier, String accessories, String reason, PlaceView from, PlaceView to,
 			Person requestedBy, TransferDispatch dispatch, TransferReceipt receipt, String closedReason,
-			CaseRef linkedCase, Whereabouts whereabouts, long version, Instant createdAt, Instant updatedAt) {
+			CaseRef linkedCase, TransferRef returnOf, TransferRef returnTransfer, Whereabouts whereabouts,
+			long fileCount, long version, Instant createdAt, Instant updatedAt) {
 	}
 
 	/**
 	 * What someone following a case is shown of one of its transfers.
 	 *
+	 * @param returnOf the transfer this one is the way back of, if it is a return
 	 * @param whereabouts where the item is; absent for a withdrawn transfer
 	 */
 	record CaseTransfer(UUID id, String transferNumber, TransferStatus status, String itemDescription,
 			String itemIdentifier, PlaceView from, PlaceView to, LocalDate dispatchedOn, LocalDate receivedOn,
-			Whereabouts whereabouts) {
+			TransferRef returnOf, Whereabouts whereabouts) {
 	}
 
 	/**

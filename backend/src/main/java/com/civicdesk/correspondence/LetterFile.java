@@ -1,15 +1,10 @@
 package com.civicdesk.correspondence;
 
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
-import java.util.HexFormat;
-import java.util.Locale;
 import java.util.UUID;
 
 import com.civicdesk.shared.error.ConflictException;
-import com.civicdesk.shared.error.InvalidRequestException;
-import com.civicdesk.shared.error.PayloadTooLargeException;
+import com.civicdesk.shared.storage.Scan;
 import com.civicdesk.shared.tenancy.InstitutionScopedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -25,9 +20,6 @@ import jakarta.persistence.Table;
 @Entity
 @Table(name = "letter_file")
 class LetterFile extends InstitutionScopedEntity {
-
-	/** The largest file accepted: 10 MB. */
-	static final long MAX_SIZE_BYTES = 10L * 1024 * 1024;
 
 	/** How many files a letter can have at a time, not counting withdrawn ones. */
 	static final int MAX_PER_LETTER = 20;
@@ -73,29 +65,16 @@ class LetterFile extends InstitutionScopedEntity {
 	 * @param uploadedBy the membership of whoever uploaded it
 	 */
 	static LetterFile of(UUID letterId, String uploadedAs, byte[] content, String storageKey, UUID uploadedBy) {
-		if (content.length == 0) {
-			throw new InvalidRequestException("file.empty", "The file is empty.");
-		}
-		requireAcceptableSize(content.length);
-		LetterFileType type = LetterFileType.detect(content)
-			.orElseThrow(() -> new InvalidRequestException("file.type-not-allowed",
-					"Only PDF, JPEG and PNG files are accepted. This file is none of those, whatever its name says."));
+		Scan scan = Scan.inspect(uploadedAs, content);
 		LetterFile file = new LetterFile();
 		file.letterId = letterId;
-		file.fileName = type.fileName(uploadedAs);
-		file.contentType = type.mediaType();
-		file.sizeBytes = content.length;
-		file.sha256 = sha256(content);
+		file.fileName = scan.fileName();
+		file.contentType = scan.contentType();
+		file.sizeBytes = scan.sizeBytes();
+		file.sha256 = scan.sha256();
 		file.storageKey = storageKey;
 		file.uploadedBy = uploadedBy;
 		return file;
-	}
-
-	static void requireAcceptableSize(long sizeBytes) {
-		if (sizeBytes > MAX_SIZE_BYTES) {
-			throw new PayloadTooLargeException("file.too-large",
-					"The file is too large. A file can be at most " + size(MAX_SIZE_BYTES) + ".");
-		}
 	}
 
 	/**
@@ -125,29 +104,7 @@ class LetterFile extends InstitutionScopedEntity {
 
 	/** The file in a few words, for the letter's history: {@code scan.pdf (PDF, 1.2 MB)}. */
 	String described() {
-		return this.fileName + " (" + LetterFileType.labelOf(this.contentType) + ", " + size(this.sizeBytes) + ")";
-	}
-
-	/** A size the way people say it: {@code 512 bytes}, {@code 340 KB}, {@code 1.2 MB}. */
-	static String size(long bytes) {
-		if (bytes < 1024) {
-			return bytes + " bytes";
-		}
-		if (bytes < 1024 * 1024) {
-			return Math.round(bytes / 1024.0) + " KB";
-		}
-		double megabytes = bytes / (1024.0 * 1024.0);
-		return (megabytes == Math.rint(megabytes)) ? (long) megabytes + " MB"
-				: String.format(Locale.ROOT, "%.1f MB", megabytes);
-	}
-
-	private static String sha256(byte[] content) {
-		try {
-			return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
-		}
-		catch (NoSuchAlgorithmException ex) {
-			throw new IllegalStateException("Every Java runtime has SHA-256.", ex);
-		}
+		return Scan.describe(this.fileName, this.contentType, this.sizeBytes);
 	}
 
 	UUID getLetterId() {

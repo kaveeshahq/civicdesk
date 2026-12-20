@@ -364,7 +364,7 @@ erDiagram
 
 ## Equipment transfer tables (institution-owned)
 
-Added in Phase 6 (`V0012`, `V0013`).
+Added in Phase 6 (`V0012` to `V0014`).
 
 ```mermaid
 erDiagram
@@ -373,6 +373,8 @@ erDiagram
     institution_membership ||--o{ equipment_transfer : "requested by"
     service_case ||--o{ equipment_transfer : "belongs to"
     equipment_transfer ||--o{ equipment_transfer_activity : "history"
+    equipment_transfer ||--o| equipment_transfer : "is sent back by"
+    equipment_transfer ||--o{ equipment_transfer_file : "scans"
 
     equipment_transfer {
         uuid id PK
@@ -394,9 +396,11 @@ erDiagram
         varchar dispatch_note
         date received_on
         varchar received_by "a name, in words"
+        varchar handed_back_to "a return only: who got the item back"
         varchar receipt_note
         varchar closed_reason "why it was cancelled or withdrawn"
         uuid case_id FK "the case it belongs to, if any"
+        uuid return_of FK "the transfer this one sends back, if it is a return"
         bigint version
         timestamptz created_at
         timestamptz updated_at
@@ -406,7 +410,7 @@ erDiagram
         uuid id PK
         uuid institution_id FK
         uuid transfer_id FK
-        varchar activity_type "REQUESTED, DETAILS_CHANGED, DISPATCHED, RECEIVED, CANCELLED, WITHDRAWN, CASE_LINKED, CASE_UNLINKED"
+        varchar activity_type "REQUESTED, DETAILS_CHANGED, DISPATCHED, RECEIVED, CANCELLED, WITHDRAWN, CASE_LINKED, CASE_UNLINKED, RETURN_REQUESTED, FILE_ADDED, FILE_WITHDRAWN"
         uuid actor FK "the membership of whoever did it"
         timestamptz occurred_at
         varchar note
@@ -439,7 +443,26 @@ erDiagram
   own institution. A transfer belongs to at most one case.
 - A case's timeline mentions its transfers in words only, as it does its letters.
   `service_case_activity` holds no reference to a transfer, so cases do not depend on transfers.
-- Where an item is, is not stored. It is worked out from the transfer's stage each time.
+- Where an item is, is not stored. It is worked out from the transfer's stage each time, and
+  from its return once that has left.
+- **Returns** (added in `V0014`). A return is a row of `equipment_transfer` like any other,
+  whose `return_of` names the transfer it sends back.
+  - `return_of` is paired with `institution_id`, so a return can only undo a transfer of its
+    own institution (`fk_equipment_transfer_return_of`), and never itself
+    (`ck_equipment_transfer_return_of`).
+  - An item is sent back once: at most one return of a transfer stands at a time
+    (`uq_equipment_transfer_open_return`). Cancelled and withdrawn returns do not count.
+  - `handed_back_to` is the name of whoever got the item back. Only a return that has arrived
+    can carry it (`ck_equipment_transfer_handed_back`).
+  - That a return runs the opposite way, concerns the same item, starts from a transfer that
+    has arrived and does not leave before that arrival are rules of the application. They
+    compare two rows, which a check constraint cannot do.
+- `equipment_transfer_file` (added in `V0014`) is the record of a scan that belongs to a
+  transfer, such as the signed handover note. It is `letter_file` again with `transfer_id` in
+  place of `letter_id`: the same columns, the same checks under `ck_equipment_transfer_file_…`
+  names, the same content only once at a time (`uq_equipment_transfer_file_current_content`),
+  rows never deleted. Its `storage_key` is
+  `institutions/{institution}/transfers/{transfer}/{random}`.
 - `equipment_transfer_activity` is the transfer's history. The application may only read it
   and add to it.
 - `equipment_transfer_number` works like `service_case_number`, with one counter per

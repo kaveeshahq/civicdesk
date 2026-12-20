@@ -14,6 +14,7 @@ import com.civicdesk.TestInstitutions;
 import com.civicdesk.TestInstitutions.Institution;
 import com.civicdesk.TestInstitutions.JoinedMember;
 import com.civicdesk.shared.storage.DocumentStorage;
+import com.civicdesk.shared.storage.Scan;
 import com.jayway.jsonpath.JsonPath;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -243,7 +244,7 @@ class LetterFileIT {
 	@Test
 	void onlyRealPdfJpegAndPngFilesThatAreNotEmptyOrTooBigAreAccepted() throws Exception {
 		String letterId = letter("A letter nobody manages to attach anything to");
-		byte[] tooBig = new byte[(int) LetterFile.MAX_SIZE_BYTES + 1];
+		byte[] tooBig = new byte[(int) Scan.MAX_SIZE_BYTES + 1];
 		System.arraycopy(LetterFileTest.PDF, 0, tooBig, 0, LetterFileTest.PDF.length);
 
 		upload(letterId, "notes.pdf", "Only text, whatever the name says".getBytes(StandardCharsets.UTF_8))

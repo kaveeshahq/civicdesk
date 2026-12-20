@@ -334,3 +334,48 @@ Worked out while building 6B.
 - **Where an item is, belongs to one transfer.** Each transfer reports the whereabouts it knows
   of. Joining the journeys of one item into a single answer waits for the return trip (6C) and
   the asset register (Phase 7), which give a way to say two transfers concern the same item.
+
+## 18. The way back, handing back, and the paper that goes with a transfer
+
+Worked out while building 6C.
+
+- **A return is asked for from the transfer it undoes.** `POST …/transfers/{id}/return` makes
+  the new transfer, so the item, the route turned round and the case never have to be typed
+  again and cannot be typed wrongly. Only what can differ is asked for: the reason, and what
+  travels back with the item.
+- **Only an item that has arrived is sent back, and once at a time.** A transfer that is still
+  on the road has nothing to send back yet. One return of a transfer stands at a time; the
+  database holds that rule itself. A return that was cancelled or withdrawn no longer counts.
+- **A return is not sent back again.** An item that goes out a second time is an ordinary new
+  transfer. This keeps "the return of" one step deep: an out journey and its way back.
+- **A return goes back the way the item came, always.** Its route cannot be changed, even
+  before it leaves. A return to somewhere else is not a return; it is a new transfer.
+- **The two journeys cannot overlap.** A return cannot leave before its item arrived, and
+  neither date can later be corrected to make it so. The check runs on both sides.
+- **A transfer cannot be withdrawn from under its return.** The return would be left undoing a
+  journey that is said never to have happened. The return is withdrawn first.
+- **Handed back to is a name in words, and only for a return.** It is the last step of the
+  official process: the item is not just back in the building, a named person has it. Like
+  the other people on a transfer it is a name, because the receiver is often not a user. It
+  can be added after the receipt, because the store keeper often takes the item in days before
+  its user collects it.
+- **A case becomes Returned by the same rule as every other move.** A return arriving moves the
+  case to Returned only if an IT officer could make that move by hand at that moment. A return
+  leaving moves nothing: the case's stages have no "on its way back". As before, nothing is
+  refused and the timeline is always told.
+- **The first transfer answers "where is it now" for the whole trip.** Once its return has left,
+  it reports the return's whereabouts, as `RETURNING` and then `RETURNED`. Someone who looks
+  up the transfer that took the computer away is not told it is still at Head Office.
+  Journeys that are not a return of one another stay separate until the asset register
+  (Phase 7) can say they concern the same item.
+- **One set of rules for scans.** What a scan may be, how its name is tidied and how its size
+  is said moved out of the correspondence module into `shared.storage` (`Scan`, `ScanType`).
+  Letters and transfers both use it, so the rules cannot drift apart. Each module still keeps
+  its own table, its own limits and its own error codes; the transfers module does not depend
+  on the correspondence module.
+- **A transfer's scans stay with IT.** People who follow a case see the basic facts of its
+  transfers, not the files. A handover note carries signatures and names.
+- **Known limits:** an item sent back only part of the way, or to a different place, is
+  entered as a new transfer and is not connected to the first. Nothing checks that a signed
+  handover note was attached before a transfer is received. The limits of letter files apply
+  to transfer files too.

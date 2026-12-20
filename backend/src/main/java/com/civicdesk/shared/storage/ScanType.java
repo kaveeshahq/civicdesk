@@ -1,17 +1,18 @@
-package com.civicdesk.correspondence;
+package com.civicdesk.shared.storage;
 
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 
 /**
- * The kinds of file accepted as the scanned copy of a letter.
+ * The kinds of file accepted as the scanned copy of a paper document, such as a letter or a
+ * signed handover note.
  *
  * <p>What a file is, is decided by looking at how its content begins, never by the name or
  * the content type the sender gave it: both are easily wrong, and a file dressed up as a
  * picture must not be stored and later handed out as one.
  */
-enum LetterFileType {
+public enum ScanType {
 
 	PDF("application/pdf", "pdf", "PDF", new int[] { 0x25, 0x50, 0x44, 0x46, 0x2D }),
 
@@ -42,7 +43,7 @@ enum LetterFileType {
 
 	private final int[] signature;
 
-	LetterFileType(String mediaType, String extension, String label, int[] signature) {
+	ScanType(String mediaType, String extension, String label, int[] signature) {
 		this.mediaType = mediaType;
 		this.extension = extension;
 		this.label = label;
@@ -50,13 +51,13 @@ enum LetterFileType {
 	}
 
 	/** The content type the file is stored and handed out with, such as {@code application/pdf}. */
-	String mediaType() {
+	public String mediaType() {
 		return this.mediaType;
 	}
 
-	/** The kind of file in words, for a letter's history. */
-	static String labelOf(String mediaType) {
-		for (LetterFileType type : values()) {
+	/** The kind of file in words, for a history entry. */
+	public static String labelOf(String mediaType) {
+		for (ScanType type : values()) {
 			if (type.mediaType.equals(mediaType)) {
 				return type.label;
 			}
@@ -65,8 +66,8 @@ enum LetterFileType {
 	}
 
 	/** @return the kind of file this content is, or empty if it is none of the accepted kinds */
-	static Optional<LetterFileType> detect(byte[] content) {
-		for (LetterFileType type : values()) {
+	public static Optional<ScanType> detect(byte[] content) {
+		for (ScanType type : values()) {
 			if (type.matches(content)) {
 				return Optional.of(type);
 			}
@@ -94,7 +95,7 @@ enum LetterFileType {
 	 * name, in whatever language it was written, that always ends the way this kind of file
 	 * should.
 	 */
-	String fileName(String uploadedAs) {
+	public String fileName(String uploadedAs) {
 		String name = (uploadedAs != null) ? uploadedAs : "";
 		name = name.substring(Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\')) + 1);
 		StringBuilder plain = new StringBuilder();

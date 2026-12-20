@@ -4,7 +4,9 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.UUID;
 
+import com.civicdesk.TestScans;
 import com.civicdesk.shared.error.DomainException;
+import com.civicdesk.shared.storage.Scan;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -22,18 +24,14 @@ class LetterFileTest {
 
 	private static final String KEY = "institutions/a/letters/b/c";
 
-	static final byte[] PDF = "%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n".getBytes(StandardCharsets.US_ASCII);
+	static final byte[] PDF = TestScans.PDF;
 
-	static final byte[] JPEG = bytes(0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00);
+	static final byte[] JPEG = TestScans.JPEG;
 
-	static final byte[] PNG = bytes(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D);
+	static final byte[] PNG = TestScans.PNG;
 
 	static byte[] bytes(int... values) {
-		byte[] bytes = new byte[values.length];
-		for (int i = 0; i < values.length; i++) {
-			bytes[i] = (byte) values[i];
-		}
-		return bytes;
+		return TestScans.bytes(values);
 	}
 
 	private static LetterFile file(String name, byte[] content) {
@@ -100,9 +98,9 @@ class LetterFileTest {
 
 	@Test
 	void aFileOfExactlyTenMegabytesIsAcceptedAndOneByteMoreIsNot() {
-		byte[] largest = new byte[(int) LetterFile.MAX_SIZE_BYTES];
+		byte[] largest = new byte[(int) Scan.MAX_SIZE_BYTES];
 		System.arraycopy(PDF, 0, largest, 0, PDF.length);
-		byte[] tooLarge = new byte[(int) LetterFile.MAX_SIZE_BYTES + 1];
+		byte[] tooLarge = new byte[(int) Scan.MAX_SIZE_BYTES + 1];
 		System.arraycopy(PDF, 0, tooLarge, 0, PDF.length);
 
 		assertThat(file("big.pdf", largest).getSizeBytes()).isEqualTo(10_485_760);
@@ -115,7 +113,7 @@ class LetterFileTest {
 	@CsvSource({ "0, 0 bytes", "1023, 1023 bytes", "1024, 1 KB", "348160, 340 KB", "1048576, 1 MB", "1258291, 1.2 MB",
 			"10485760, 10 MB" })
 	void sizesAreSaidTheWayPeopleSayThem(long bytes, String expected) {
-		assertThat(LetterFile.size(bytes)).isEqualTo(expected);
+		assertThat(Scan.size(bytes)).isEqualTo(expected);
 	}
 
 	@Test

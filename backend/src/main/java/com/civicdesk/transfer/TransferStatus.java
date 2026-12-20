@@ -1,5 +1,7 @@
 package com.civicdesk.transfer;
 
+import java.util.Set;
+
 /**
  * The stages of a transfer.
  *
@@ -27,6 +29,9 @@ enum TransferStatus {
 
 	/** The transfer was entered by mistake. */
 	WITHDRAWN;
+
+	/** The stages at which a transfer no longer counts for anything. */
+	static final Set<TransferStatus> CLOSED = Set.of(CANCELLED, WITHDRAWN);
 
 	/** Whether the item has left where it was, going by this transfer. */
 	boolean hasLeft() {

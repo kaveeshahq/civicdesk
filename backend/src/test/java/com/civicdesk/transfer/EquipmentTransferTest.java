@@ -10,6 +10,8 @@ import com.civicdesk.shared.error.DomainException;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 
+import org.springframework.test.util.ReflectionTestUtils;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -192,7 +194,7 @@ class EquipmentTransferTest {
 	}
 
 	private static TransferReceipt arrivedOn(LocalDate day) {
-		return new TransferReceipt(day, "N. Silva", "As described");
+		return new TransferReceipt(day, "N. Silva", null, "As described");
 	}
 
 	private static EquipmentTransfer dispatched() {
@@ -253,14 +255,14 @@ class EquipmentTransferTest {
 		assertRefused(() -> transfer.receive(arrivedOn(TODAY.minusDays(4)), TODAY),
 				"transfer.received-before-dispatched");
 		assertRefused(() -> transfer.receive(arrivedOn(TODAY.plusDays(1)), TODAY), "transfer.date-in-future");
-		assertThatThrownBy(() -> transfer.receive(new TransferReceipt(TODAY, " ", null), TODAY))
+		assertThatThrownBy(() -> transfer.receive(new TransferReceipt(TODAY, " ", null, null), TODAY))
 			.isInstanceOf(IllegalArgumentException.class);
 		assertThat(transfer.getStatus()).isEqualTo(TransferStatus.DISPATCHED);
 
 		// The same day it left is fine.
 		transfer.receive(arrivedOn(TODAY.minusDays(3)), TODAY);
 		assertThat(transfer.getStatus()).isEqualTo(TransferStatus.RECEIVED);
-		assertThat(transfer.getReceipt()).isEqualTo(new TransferReceipt(TODAY.minusDays(3), "N. Silva", "As described"));
+		assertThat(transfer.getReceipt()).isEqualTo(new TransferReceipt(TODAY.minusDays(3), "N. Silva", null, "As described"));
 		assertRefused(() -> transfer.receive(arrivedOn(TODAY), TODAY), "transfer.already-received");
 	}
 
@@ -274,7 +276,7 @@ class EquipmentTransferTest {
 			.containsExactly("Dispatched on: " + TODAY.minusDays(3) + " → " + TODAY.minusDays(2),
 					"Carried by: S. Bandara (driver) → (none)", "Dispatch note changed");
 		assertThat(transfer.correctReceipt(arrivedOn(TODAY.minusDays(1)), TODAY)).isEmpty();
-		assertThat(transfer.correctReceipt(new TransferReceipt(TODAY, "M. Fernando", "As described"), TODAY))
+		assertThat(transfer.correctReceipt(new TransferReceipt(TODAY, "M. Fernando", null, "As described"), TODAY))
 			.containsExactly("Received on: " + TODAY.minusDays(1) + " → " + TODAY, "Received by: N. Silva → M. Fernando");
 
 		assertThat(transfer.getStatus()).isEqualTo(TransferStatus.RECEIVED);
@@ -389,6 +391,122 @@ class EquipmentTransferTest {
 		assertThat(transfer.unlinkFromCase()).isEqualTo(caseId);
 		assertThat(transfer.getCaseId()).isNull();
 		assertThat(transfer.linkToCase(UUID.randomUUID())).isTrue();
+	}
+
+	// --- the way back -----------------------------------------------------------------------
+
+	/** A transfer that arrived at Head Office and is on record, so it has an id to refer to. */
+	private static EquipmentTransfer arrivedAtHeadOffice() {
+		EquipmentTransfer original = received();
+		ReflectionTestUtils.setField(original, "id", UUID.randomUUID());
+		original.linkToCase(UUID.randomUUID());
+		return original;
+	}
+
+	private static EquipmentTransfer returnOf(EquipmentTransfer original) {
+		return EquipmentTransfer.returning(original, "TR-2026-0002", "Repaired; to go back to the centre.", null,
+				REQUESTER);
+	}
+
+	@Test
+	void aReturnIsTheSameItemGoingTheOtherWayUnderTheSameCase() {
+		EquipmentTransfer original = arrivedAtHeadOffice();
+
+		EquipmentTransfer back = returnOf(original);
+
+		assertThat(back.isReturn()).isTrue();
+		assertThat(back.getReturnOf()).isEqualTo(original.getId());
+		assertThat(back.getTransferNumber()).isEqualTo("TR-2026-0002");
+		assertThat(back.getStatus()).isEqualTo(TransferStatus.REQUESTED);
+		assertThat(back.getItemDescription()).isEqualTo(original.getItemDescription());
+		assertThat(back.getItemIdentifier()).isEqualTo(original.getItemIdentifier());
+		assertThat(back.getAccessories()).isEqualTo("Power cable and keyboard");
+		assertThat(back.getReason()).isEqualTo("Repaired; to go back to the centre.");
+		assertThat(back.getFrom()).isEqualTo(TransferPlace.location(HEAD_OFFICE));
+		assertThat(back.getTo()).isEqualTo(TransferPlace.location(POLONNARUWA));
+		assertThat(back.getCaseId()).isEqualTo(original.getCaseId());
+		assertThat(back.getDispatch()).isNull();
+		assertThat(back.getReceipt()).isNull();
+		// The transfer that brought the item is left as it was.
+		assertThat(original.isReturn()).isFalse();
+		assertThat(original.getStatus()).isEqualTo(TransferStatus.RECEIVED);
+	}
+
+	@Test
+	void whatTravelsBackCanDifferFromWhatCame() {
+		EquipmentTransfer original = arrivedAtHeadOffice();
+
+		assertThat(EquipmentTransfer.returning(original, "TR-2026-0002", "Repaired.", "  Power cable only  ", REQUESTER)
+			.getAccessories()).isEqualTo("Power cable only");
+		assertThat(EquipmentTransfer.returning(original, "TR-2026-0002", "Repaired.", "   ", REQUESTER)
+			.getAccessories()).isEqualTo("Power cable and keyboard");
+		assertThatThrownBy(() -> EquipmentTransfer.returning(original, "TR-2026-0002", "  ", null, REQUESTER))
+			.isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@Test
+	void onlyAnItemThatHasArrivedCanBeSentBackAndAReturnIsNotSentBackAgain() {
+		EquipmentTransfer notYetGone = requested(toHeadOffice());
+		EquipmentTransfer onItsWay = dispatched();
+		EquipmentTransfer cancelled = requested(toHeadOffice());
+		cancelled.cancel("No longer needed");
+		EquipmentTransfer withdrawn = received();
+		withdrawn.withdraw("Entered twice");
+		EquipmentTransfer back = returnOf(arrivedAtHeadOffice());
+		ReflectionTestUtils.setField(back, "id", UUID.randomUUID());
+		back.dispatch(leftOn(TODAY.minusDays(1)), TODAY);
+		back.receive(arrivedOn(TODAY), TODAY);
+
+		assertRefused(() -> returnOf(notYetGone), "transfer.not-received");
+		assertRefused(() -> returnOf(onItsWay), "transfer.not-received");
+		assertRefused(() -> returnOf(cancelled), "transfer.cancelled");
+		assertRefused(() -> returnOf(withdrawn), "transfer.withdrawn");
+		assertRefused(() -> returnOf(back), "transfer.is-return");
+	}
+
+	@Test
+	void aReturnAlwaysGoesBackTheWayTheItemCame() {
+		EquipmentTransfer back = returnOf(arrivedAtHeadOffice());
+
+		// Even before it has left, its route is not open to change.
+		assertRefused(() -> back.changeDetails(
+				details(TransferPlace.location(HEAD_OFFICE), TransferPlace.location(KANDY)), PLACE_NAMES),
+				"transfer.route-fixed");
+		assertThatThrownBy(() -> back.changeDetails(
+				details(TransferPlace.location(HEAD_OFFICE), TransferPlace.location(KANDY)), PLACE_NAMES))
+			.hasMessageContaining("A return goes back the way the item came");
+		// The rest can still be put right.
+		assertThat(back.changeDetails(new TransferDetails("Desktop computer, Dell OptiPlex 3080", "BOR/INV/2021/0456",
+				"Power cable only", "Repaired; to go back to the centre.", TransferPlace.location(HEAD_OFFICE),
+				TransferPlace.location(POLONNARUWA)), PLACE_NAMES))
+			.containsExactly("Accessories: Power cable and keyboard → Power cable only");
+	}
+
+	@Test
+	void whoTheItemWasHandedBackToIsRecordedOnlyForAReturnAndCanBeAddedLater() {
+		EquipmentTransfer back = returnOf(arrivedAtHeadOffice());
+		back.dispatch(leftOn(TODAY.minusDays(1)), TODAY);
+
+		// Taken in at the centre; the officer who uses it is not there yet.
+		back.receive(new TransferReceipt(TODAY, "The storekeeper", "   ", null), TODAY);
+		assertThat(back.getReceipt().handedBackTo()).isNull();
+
+		assertThat(back.correctReceipt(new TransferReceipt(TODAY, "The storekeeper", "  S. Fernando ", null), TODAY))
+			.containsExactly("Handed back to: (none) → S. Fernando");
+		assertThat(back.getReceipt())
+			.isEqualTo(new TransferReceipt(TODAY, "The storekeeper", "S. Fernando", null));
+		assertThat(back.getStatus()).isEqualTo(TransferStatus.RECEIVED);
+
+		// On the way out there is nobody to hand anything back to.
+		EquipmentTransfer out = dispatched();
+		assertRefused(() -> out.receive(new TransferReceipt(TODAY, "N. Silva", "S. Fernando", null), TODAY),
+				"transfer.not-a-return");
+		assertThat(out.getStatus()).isEqualTo(TransferStatus.DISPATCHED);
+		EquipmentTransfer arrived = received();
+		assertRefused(
+				() -> arrived.correctReceipt(new TransferReceipt(TODAY, "N. Silva", "S. Fernando", null), TODAY),
+				"transfer.not-a-return");
+		assertThat(arrived.getReceipt().handedBackTo()).isNull();
 	}
 
 }

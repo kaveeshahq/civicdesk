@@ -2,7 +2,7 @@ package com.civicdesk.servicedesk;
 
 /**
  * What can happen to an equipment transfer that belongs to a case, as far as the case cares.
- * Two of them say the equipment itself moved, and the case can follow it.
+ * Some of them say the equipment itself moved, and the case can follow it.
  */
 public enum CaseTransferEvent {
 
@@ -17,6 +17,15 @@ public enum CaseTransferEvent {
 
 	/** The equipment arrived. A case whose equipment was on its way becomes RECEIVED. */
 	RECEIVED(CaseActivityType.TRANSFER_RECEIVED, CaseStatus.RECEIVED),
+
+	/**
+	 * The equipment was sent back to where it came from. The case is told; its stage waits
+	 * until the equipment has arrived.
+	 */
+	RETURN_DISPATCHED(CaseActivityType.TRANSFER_DISPATCHED, null),
+
+	/** The equipment arrived back. A case whose equipment was away becomes RETURNED. */
+	RETURNED(CaseActivityType.TRANSFER_RECEIVED, CaseStatus.RETURNED),
 
 	/** What was recorded about the equipment leaving or arriving was corrected. */
 	CORRECTED(CaseActivityType.TRANSFER_CORRECTED, null),

@@ -10,6 +10,7 @@ import com.civicdesk.correspondence.LetterFileService.FileContent;
 import com.civicdesk.correspondence.LetterFileService.FileView;
 import com.civicdesk.shared.security.Authorities;
 import com.civicdesk.shared.security.InstitutionAccess;
+import com.civicdesk.shared.storage.Scan;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -62,7 +63,7 @@ class LetterFileController {
 	public ResponseEntity<FileView> attach(@PathVariable UUID institutionId, @PathVariable UUID letterId,
 			@RequestPart("file") MultipartFile file,
 			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) throws IOException {
-		LetterFile.requireAcceptableSize(file.getSize());
+		Scan.requireAcceptableSize(file.getSize());
 		FileView attached = this.files.attach(letterId, file.getOriginalFilename(), file.getBytes(), access);
 		return ResponseEntity
 			.created(URI.create("/api/v1/institutions/" + institutionId + "/letters/" + letterId + "/files/"

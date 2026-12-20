@@ -293,7 +293,7 @@ A timeline entry:
 | `NEXT_ACTION_CHANGED` | `note` holds the new next action, or `null` if it was cleared |
 | `COMMENT` | `note` holds the comment |
 | `LETTER_LINKED`, `LETTER_UNLINKED`, `LETTER_SENT`, `LETTER_WITHDRAWN` | `note` describes the letter and what happened to it, for example `OUT-2026-0012 (BOR/IT/2026/118): Send the computer to Head Office for inspection. Sent on 2026-11-19 (POST).` Written by the correspondence register. |
-| `TRANSFER_LINKED`, `TRANSFER_UNLINKED`, `TRANSFER_DISPATCHED`, `TRANSFER_RECEIVED`, `TRANSFER_CORRECTED`, `TRANSFER_CANCELLED`, `TRANSFER_WITHDRAWN` | `note` describes the equipment transfer and what happened to it, for example `TR-2026-0015: Desktop computer, Dell OptiPlex 3080 (BOR/INV/2021/0456). Dispatched on 2026-12-18 from Polonnaruwa Rehabilitation Centre to Head Office, handed over by K. Perera, carried by S. Bandara (driver).` Written by the transfers module. A dispatch or receipt that moves the case is followed by a `STATUS_CHANGED` entry whose note begins `Followed the transfer.` |
+| `TRANSFER_LINKED`, `TRANSFER_UNLINKED`, `TRANSFER_DISPATCHED`, `TRANSFER_RECEIVED`, `TRANSFER_CORRECTED`, `TRANSFER_CANCELLED`, `TRANSFER_WITHDRAWN` | `note` describes the equipment transfer and what happened to it, for example `TR-2026-0015: Desktop computer, Dell OptiPlex 3080 (BOR/INV/2021/0456). Dispatched on 2026-12-18 from Polonnaruwa Rehabilitation Centre to Head Office, handed over by K. Perera, carried by S. Bandara (driver).` Written by the transfers module. A return is told with the same types, in its own words (`Sent back on …`, `Arrived back on …`). A dispatch or receipt that moves the case is followed by a `STATUS_CHANGED` entry whose note begins `Followed the transfer.` |
 
 - Whoever can see a case sees its whole timeline; there are no private comments.
 - A comment changes nothing about the case itself, not even its `version`.
@@ -465,7 +465,8 @@ view described under "Transfers of a case" below.
 | `GET /{id}` | view | Get one transfer, with where the item is now. |
 | `PUT /{id}` | manage | Correct a transfer. Body: `itemDescription`, `reason`, `from`, `to`, `version`; optional `itemIdentifier`, `accessories`. |
 | `PUT /{id}/dispatch` | manage | Record that the item has left. Body: `dispatchedOn`, `handedOverBy`; optional `carriedBy`, `note`. Sent again later, it corrects what was recorded. |
-| `PUT /{id}/receipt` | manage | Record that the item has arrived. Body: `receivedOn`, `receivedBy`; optional `note`. Sent again later, it corrects what was recorded. |
+| `PUT /{id}/receipt` | manage | Record that the item has arrived. Body: `receivedOn`, `receivedBy`; optional `note`; for a return, optional `handedBackTo`. Sent again later, it corrects what was recorded. |
+| `POST /{id}/return` | manage | Ask for the item to be sent back. Body: `reason`; optional `accessories`. Answers `201` with the new transfer, the return. |
 | `POST /{id}/cancel` | manage | Call the transfer off before the item has left. Body: `{"reason"}`. |
 | `POST /{id}/withdraw` | manage | Mark the transfer as entered by mistake, at any stage. Body: `{"reason"}`. |
 | `PUT /{id}/case/{caseId}` | manage | Say which case the transfer belongs to. No body. |
@@ -485,9 +486,11 @@ view described under "Transfers of a case" below.
   "to": { "locationId": "…", "code": "HO", "name": "Head Office", "outside": false },
   "requestedBy": { "membershipId": "…", "displayName": "Nimal Silva" },
   "dispatch": { "dispatchedOn": "2026-12-18", "handedOverBy": "K. Perera", "carriedBy": "S. Bandara (driver)", "note": "Screen cracked at one corner" },
-  "receipt": { "receivedOn": "2026-12-19", "receivedBy": "N. Silva", "note": null },
+  "receipt": { "receivedOn": "2026-12-19", "receivedBy": "N. Silva", "handedBackTo": null, "note": null },
   "closedReason": null,
   "linkedCase": { "id": "…", "caseNumber": "IT-2026-0042", "title": "Desktop computer will not start", "status": "RECEIVED" },
+  "returnOf": null,
+  "returnTransfer": { "id": "…", "transferNumber": "TR-2026-0021", "status": "REQUESTED" },
   "whereabouts": {
     "state": "AT_DESTINATION",
     "place": { "locationId": "…", "code": "HO", "name": "Head Office", "outside": false },
@@ -495,6 +498,7 @@ view described under "Transfers of a case" below.
     "since": "2026-12-19",
     "summary": "At Head Office since 2026-12-19, received by N. Silva."
   },
+  "fileCount": 1,
   "version": 2,
   "createdAt": "2026-12-17T04:30:00Z",
   "updatedAt": "2026-12-19T09:10:00Z"
@@ -560,11 +564,42 @@ REQUESTED ─► DISPATCHED ─► RECEIVED
 |---|---|---|---|---|
 | `REQUESTED`, `CANCELLED` | `AT_ORIGIN` | `from` | - | - |
 | `DISPATCHED` | `IN_TRANSIT` | - | `carriedBy`, if given | `dispatchedOn` |
-| `RECEIVED` | `AT_DESTINATION` | `to` | `receivedBy` | `receivedOn` |
+| `RECEIVED` | `AT_DESTINATION` | `to` | `handedBackTo` if given, otherwise `receivedBy` | `receivedOn` |
+| `RECEIVED`, and its return has left | `RETURNING` | - | the return's `carriedBy` | the return's `dispatchedOn` |
+| `RECEIVED`, and its return has arrived | `RETURNED` | the return's `to` | as for the return | the return's `receivedOn` |
 | `WITHDRAWN` | `whereabouts` is `null` | | | |
 
-`summary` says the same in one sentence. It is what this one transfer knows: an item that has
-since been moved again by another transfer is described by that other transfer.
+`summary` says the same in one sentence, for example
+`Sent back with TR-2026-0021. On its way from Head Office to Polonnaruwa Rehabilitation Centre since 2026-12-22, carried by S. Bandara (driver).`
+A transfer knows about its own journey and about the return that undoes it. An item that was
+sent somewhere else by an unrelated transfer is described by that other transfer.
+
+**Sending an item back**
+
+- `POST /{id}/return` asks for the item of a `RECEIVED` transfer to go back. The answer is a
+  **new transfer**, the return: the same item, the route turned round, the next transfer
+  number, stage `REQUESTED`, and the same case if the first transfer belongs to one.
+  `accessories` says what travels back; left out, it is what came.
+- The two transfers name each other: the return carries `returnOf`, the first transfer carries
+  `returnTransfer`, each `{ "id", "transferNumber", "status" }`. Both are `null` on a transfer
+  that has nothing to do with a return.
+- **Only an item that has arrived can be sent back** (`409 transfer.not-received`), and **once
+  at a time** (`409 transfer.return-exists`). A return that was cancelled or withdrawn no
+  longer counts, so another can be asked for.
+- **A return is not sent back again** (`409 transfer.is-return`). Sending the item out a second
+  time is an ordinary new transfer.
+- The place the item goes back to must still be in use (`409 location.inactive`).
+- **A return always goes back the way the item came.** Its `from` and `to` cannot be changed at
+  any stage (`409 transfer.route-fixed`); the item, the accessories and the reason can.
+- From there the return is dispatched, received, cancelled or withdrawn like any transfer. It
+  cannot leave before the item arrived (`409 transfer.return-before-arrival`), and neither
+  journey can later be corrected so that they overlap.
+- **Handing back.** The receipt of a return may name `handedBackTo`: the person the item was
+  given back to, such as the officer who uses the computer. It can be given when the receipt
+  is recorded or added later by sending the receipt again. On a transfer that is not a return
+  it is refused (`400 transfer.not-a-return`).
+- A transfer whose item is being sent back cannot be withdrawn while that return stands
+  (`409 transfer.has-return`). Withdraw the return first if both were entered by mistake.
 
 **Transfers and cases**
 
@@ -586,6 +621,14 @@ since been moved again by another transfer is described by that other transfer.
   `DISPATCHED`). The move appears on the timeline as an ordinary `STATUS_CHANGED` entry whose
   note begins `Followed the transfer.` In every other situation the case is told and left
   where it is: nothing is refused, and a case is never moved backwards or past a stage.
+- **The way back.** A return belongs to the same case as the transfer it undoes, and the
+  timeline is told with the same entry types: `TRANSFER_LINKED` when it is asked for,
+  `TRANSFER_DISPATCHED` (`Sent back on …`) and `TRANSFER_RECEIVED` (`Arrived back on … at …,
+  received by …, handed back to …`). A return leaving never moves the case. A return arriving
+  moves the case to `RETURNED` when that is its next step: the case is at `UNDER_INSPECTION` or
+  `REPAIRING` and its equipment was recorded as dispatched earlier. A case still at `RECEIVED`,
+  one waiting for approval, or one whose equipment never left by its own stages, is told and
+  left where it is.
 - Linking alone never moves a case, and neither does a correction. Cancelling or withdrawing
   a transfer does not move the case back; IT staff put the case right by hand.
 
@@ -601,18 +644,53 @@ order the transfers were asked for, with only the basic facts of each:
   "itemDescription": "Desktop computer, Dell OptiPlex 3080", "itemIdentifier": "BOR/INV/2021/0456",
   "from": { "…": "…" }, "to": { "…": "…" },
   "dispatchedOn": "2026-12-18", "receivedOn": null,
+  "returnOf": null,
   "whereabouts": { "state": "IN_TRANSIT", "place": null, "heldBy": "S. Bandara (driver)", "since": "2026-12-18", "summary": "…" }
 }]
 ```
 
-The reason, the notes, who asked for the transfer and its history stay with those who look
-after transfers. Withdrawn transfers are listed too, marked as such.
+A return is in the list as a transfer of its own, with `returnOf` naming the transfer it
+undoes. The reason, the notes, who asked for the transfer, its files and its history stay with
+those who look after transfers. Withdrawn transfers are listed too, marked as such.
 
 A history entry is `{ "id", "type", "actor": { "membershipId", "displayName" }, "occurredAt", "note" }`,
 with `type` one of `REQUESTED`, `DETAILS_CHANGED`, `DISPATCHED`, `RECEIVED`, `CANCELLED`,
-`WITHDRAWN`, `CASE_LINKED`, `CASE_UNLINKED`. Entries are only ever added.
+`WITHDRAWN`, `CASE_LINKED`, `CASE_UNLINKED`, `RETURN_REQUESTED`, `FILE_ADDED`,
+`FILE_WITHDRAWN`. Entries are only ever added. A return's first entry is `REQUESTED` with the
+note `Return of TR-2026-0015`; the transfer it undoes gets `RETURN_REQUESTED` with the
+return's number.
 
-Error codes: `transfer.not-found`, `transfer.stale-version`, and those named above.
+**Scans of a transfer**
+
+The signed handover note, or any other paper that travelled with the item, under
+`/api/v1/institutions/{institutionId}/transfers/{transferId}/files`. A return has files of its
+own. The same people see and keep the files as see and look after transfers.
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `POST /` | manage | Attach a file. Sent as `multipart/form-data` with one part named `file`. Answers `201` with the file's details. |
+| `GET /` | view | List the transfer's files in the order they were attached. Withdrawn files are included and marked. Not paged. |
+| `GET /{fileId}/content` | view | Download the file. |
+| `POST /{fileId}/withdraw` | manage | Body: `{"reason"}`. Marks a file as attached by mistake. |
+
+These files follow **exactly the rules of a letter's scanned copies**, described under
+"Scanned copies" above: PDF, JPEG and PNG up to 10 MB, the content deciding what a file is, the
+tidied name, downloads as attachments, the `sha256` fingerprint, withdrawing in place of
+deleting, and `503 storage.unavailable` with nothing recorded when the storage cannot be
+reached. The response has the same shape. What differs is only the names:
+
+- At most 20 files per transfer at a time (`409 transfer.too-many-files`), the same file only
+  once (`409 transfer.file-already-attached`), and a withdrawn file is no longer handed out
+  (`409 transfer.file-withdrawn`).
+- A cancelled or withdrawn transfer keeps its files readable, but none can be added or
+  withdrawn (`409 transfer.cancelled`, `409 transfer.withdrawn`).
+- A file belongs to one transfer. Asked for under another it is `404 transfer.file-not-found`.
+- Every transfer response carries `fileCount`, the number of files not withdrawn.
+- The history gets `FILE_ADDED` and `FILE_WITHDRAWN`. The timelines of cases are not told
+  about files.
+
+Error codes: `transfer.not-found`, `transfer.stale-version`, `transfer.file-not-found`, and
+those named above.
 
 ## Members
 

@@ -18,6 +18,13 @@ enum TransferActivityType {
 
 	CASE_LINKED,
 
-	CASE_UNLINKED
+	CASE_UNLINKED,
+
+	/** A return of this transfer was asked for. The note names it. */
+	RETURN_REQUESTED,
+
+	FILE_ADDED,
+
+	FILE_WITHDRAWN
 
 }

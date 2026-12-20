@@ -32,8 +32,9 @@ The project is built backend-first, one phase at a time.
 | 5C | Scanned copies of letters | Done |
 | 6A | Equipment transfers: asking for them, finding and correcting them, with transfer numbers | Done |
 | 6B | Dispatch and receipt, where an item is now, cancelling and withdrawing, transfers that belong to cases and move them forward | Done |
-| 6C | The return trip, handover, and scans of the handover note | Next |
-| 7+ | Assets and the remaining services | Planned |
+| 6C | Sending an item back, handing it back to its user, and scans of the handover note | Done |
+| 7 | The asset register | Next |
+| 8+ | The remaining services | Planned |
 
 ## Technology
 

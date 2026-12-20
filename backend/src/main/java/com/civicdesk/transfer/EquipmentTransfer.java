@@ -90,6 +90,12 @@ class EquipmentTransfer extends InstitutionScopedEntity {
 	@Column(name = "case_id")
 	private UUID caseId;
 
+	@Column(name = "return_of", updatable = false)
+	private UUID returnOf;
+
+	@Column(name = "handed_back_to", length = 200)
+	private String handedBackTo;
+
 	protected EquipmentTransfer() {
 	}
 
@@ -109,6 +115,36 @@ class EquipmentTransfer extends InstitutionScopedEntity {
 	}
 
 	/**
+	 * Asks for an item to be sent back to where it came from. The return is a transfer of its
+	 * own: the same item, travelling the same route the other way, and belonging to the same
+	 * case. Only an item that has arrived can be sent back.
+	 * @param original the transfer that brought the item here
+	 * @param accessories what travels back with it; if not said, what came with it
+	 * @param requestedBy the membership of whoever asked
+	 */
+	static EquipmentTransfer returning(EquipmentTransfer original, String transferNumber, String reason,
+			String accessories, UUID requestedBy) {
+		original.requireOpen();
+		if (original.isReturn()) {
+			throw new ConflictException("transfer.is-return",
+					"This transfer is itself a return. To send the item out again, ask for a new transfer.");
+		}
+		if (original.status != TransferStatus.RECEIVED) {
+			throw new ConflictException("transfer.not-received",
+					"Only an item that has arrived can be sent back. This transfer is " + original.status + ".");
+		}
+		String travelsBack = TransferDetails.tidy(accessories);
+		EquipmentTransfer transfer = request(transferNumber,
+				new TransferDetails(original.itemDescription, original.itemIdentifier,
+						(travelsBack != null) ? travelsBack : original.accessories, reason, original.getTo(),
+						original.getFrom()),
+				requestedBy);
+		transfer.returnOf = original.getId();
+		transfer.caseId = original.caseId;
+		return transfer;
+	}
+
+	/**
 	 * Corrects what the transfer says. Once the item has left, where it came from and where it
 	 * is going are facts and can no longer be changed; everything else still can.
 	 * @param placeNames gives a place its name, for describing a change of route
@@ -119,6 +155,12 @@ class EquipmentTransfer extends InstitutionScopedEntity {
 		requireOpen();
 		check(details);
 		boolean routeChanged = !getFrom().equals(details.from()) || !getTo().equals(details.to());
+		if (routeChanged && isReturn()) {
+			throw new ConflictException("transfer.route-fixed",
+					"A return goes back the way the item came, so where it comes from and where it is going cannot"
+							+ " be changed. To send the item somewhere else, withdraw this return and ask for a new"
+							+ " transfer.");
+		}
 		if (routeChanged && this.status.hasLeft()) {
 			throw new ConflictException("transfer.route-fixed",
 					"The item has already left, so where it came from and where it is going can no longer be"
@@ -207,6 +249,7 @@ class EquipmentTransfer extends InstitutionScopedEntity {
 		List<String> changes = new ArrayList<>();
 		describe(changes, "Received on", this.receivedOn, receipt.receivedOn());
 		describe(changes, "Received by", this.receivedBy, receipt.receivedBy());
+		describe(changes, "Handed back to", this.handedBackTo, receipt.handedBackTo());
 		if (!Objects.equals(this.receiptNote, receipt.note())) {
 			changes.add("Receipt note changed");
 		}
@@ -321,6 +364,10 @@ class EquipmentTransfer extends InstitutionScopedEntity {
 			throw new InvalidRequestException("transfer.date-in-future",
 					"An item cannot have been received in the future.");
 		}
+		if (receipt.handedBackTo() != null && !isReturn()) {
+			throw new InvalidRequestException("transfer.not-a-return",
+					"Only an item that has come back can be handed back to someone. This transfer is not a return.");
+		}
 		requireNotReceivedBeforeDispatched(this.dispatchedOn, receipt.receivedOn());
 	}
 
@@ -371,6 +418,7 @@ class EquipmentTransfer extends InstitutionScopedEntity {
 	private void apply(TransferReceipt receipt) {
 		this.receivedOn = receipt.receivedOn();
 		this.receivedBy = receipt.receivedBy();
+		this.handedBackTo = receipt.handedBackTo();
 		this.receiptNote = receipt.note();
 	}
 
@@ -426,8 +474,18 @@ class EquipmentTransfer extends InstitutionScopedEntity {
 
 	/** What was recorded when the item arrived, or {@code null} if it has not. */
 	TransferReceipt getReceipt() {
-		return (this.receivedOn != null) ? new TransferReceipt(this.receivedOn, this.receivedBy, this.receiptNote)
-				: null;
+		return (this.receivedOn != null)
+				? new TransferReceipt(this.receivedOn, this.receivedBy, this.handedBackTo, this.receiptNote) : null;
+	}
+
+	/** The transfer this one is the way back of, or {@code null} if it is not a return. */
+	UUID getReturnOf() {
+		return this.returnOf;
+	}
+
+	/** Whether this transfer takes an item back to where it came from. */
+	boolean isReturn() {
+		return this.returnOf != null;
 	}
 
 	/** Why the transfer was cancelled or withdrawn. */
