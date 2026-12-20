@@ -172,10 +172,10 @@ Roles and what they permit so far:
 | Role | Permissions |
 |---|---|
 | `INSTITUTION_ADMIN` | Everything the IT Officer has, plus `institution.member.manage`, `institution.structure.manage` and `institution.case.approve` |
-| `IT_OFFICER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-all`, `institution.case.manage`, `institution.correspondence.view`, `institution.correspondence.manage`, `institution.transfer.view`, `institution.transfer.manage`, `institution.asset.view`, `institution.asset.manage`, `institution.asset.view-own` |
-| `ASSET_MANAGER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.asset.view`, `institution.asset.manage`, `institution.asset.view-own` |
-| `DEPARTMENT_MANAGER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-department`, `institution.case.approve`, `institution.asset.view-own`, `institution.asset.view-department` |
-| `STAFF` | `institution.structure.view`, `institution.case.report`, `institution.asset.view-own` |
+| `IT_OFFICER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-all`, `institution.case.manage`, `institution.correspondence.view`, `institution.correspondence.manage`, `institution.transfer.view`, `institution.transfer.manage`, `institution.asset.view`, `institution.asset.manage`, `institution.asset.view-own`, `institution.incident.view`, `institution.incident.manage`, `institution.incident.view-current` |
+| `ASSET_MANAGER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.asset.view`, `institution.asset.manage`, `institution.asset.view-own`, `institution.incident.view-current` |
+| `DEPARTMENT_MANAGER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-department`, `institution.case.approve`, `institution.asset.view-own`, `institution.asset.view-department`, `institution.incident.view-current` |
+| `STAFF` | `institution.structure.view`, `institution.case.report`, `institution.asset.view-own`, `institution.incident.view-current` |
 
 A member may hold several roles; their permissions are added together.
 
@@ -294,6 +294,7 @@ More error codes: `case.invalid-status-transition`, `case.resolution-required`,
 | `POST /{id}/comments` | Anyone who can see the case | Body: `{"text"}` (up to 4000 characters). Adds a comment and returns it as a timeline entry with `201`. Allowed at every stage, including after the case is closed or cancelled. |
 | `PUT /{id}/next-action` | IT staff | Body: `{"nextAction"}` (up to 300 characters). A short note of what has to happen next, shown on the case as `nextAction`; leave it out to clear it. |
 | `GET /{id}/timeline?page=&size=&sort=` | Anyone who can see the case | Everything that has happened to the case, oldest first. `sort=occurredAt,desc` gives newest first; nothing else can be sorted on. Default `size` is 50. |
+| `GET /{id}/incident` | Anyone who can see the case | The incident the case is part of, in short: `id`, `incidentNumber`, `status`, `category`, `severity`, `major`, `title`, `startedAt`, `restoredAt`, `locations`. `204` when the case is part of none. A case stays part of its incident after the incident is resolved or closed. |
 
 A timeline entry:
 
@@ -321,6 +322,7 @@ A timeline entry:
 | `COMMENT` | `note` holds the comment |
 | `LETTER_LINKED`, `LETTER_UNLINKED`, `LETTER_SENT`, `LETTER_WITHDRAWN` | `note` describes the letter and what happened to it, for example `OUT-2026-0012 (BOR/IT/2026/118): Send the computer to Head Office for inspection. Sent on 2026-11-19 (POST).` Written by the correspondence register. |
 | `TRANSFER_LINKED`, `TRANSFER_UNLINKED`, `TRANSFER_DISPATCHED`, `TRANSFER_RECEIVED`, `TRANSFER_CORRECTED`, `TRANSFER_CANCELLED`, `TRANSFER_WITHDRAWN` | `note` describes the equipment transfer and what happened to it, for example `TR-2026-0015: Desktop computer, Dell OptiPlex 3080 (BOR/INV/2021/0456). Dispatched on 2026-12-18 from Polonnaruwa Rehabilitation Centre to Head Office, handed over by K. Perera, carried by S. Bandara (driver).` Written by the transfers module. A return is told with the same types, in its own words (`Sent back on …`, `Arrived back on …`). A dispatch or receipt that moves the case is followed by a `STATUS_CHANGED` entry whose note begins `Followed the transfer.` |
+| `INCIDENT_LINKED`, `INCIDENT_UNLINKED`, `INCIDENT_MITIGATED`, `INCIDENT_RESOLVED`, `INCIDENT_REOPENED`, `INCIDENT_WITHDRAWN` | `note` names the incident the case is part of and what happened to it, for example `INC-2026-0003: Network down at Polonnaruwa. Things work again for now. Use the spare switch in room 4.` Written by the incidents module. The workaround or the resolution is quoted, up to 1000 characters. None of these moves the case. |
 
 - Whoever can see a case sees its whole timeline; there are no private comments.
 - A comment changes nothing about the case itself, not even its `version`.
@@ -982,18 +984,21 @@ is **right now** when that is somewhere else.
 | `MAINTENANCE` | the day the work was done | the case it was done under, if any | - |
 | `CASE` | the day the case was reported | the case number | the stage the case is at |
 | `TRANSFER` | the day the transfer was asked for | the transfer number | the stage the transfer is at |
+| `INCIDENT` | the day the disruption began | the incident number | the stage the incident is at |
 
-- `id` is the record itself: an assignment, a maintenance record, a case or a transfer.
+- `id` is the record itself: an assignment, a maintenance record, a case, a transfer or an
+  incident.
 - **Nothing is stored for it.** It is read from the records each time, so it always says what
   they say now: a case that moved on shows its new stage.
-- Withdrawn maintenance records are left out. Cancelled and withdrawn cases and transfers
-  are listed with that stage, because they did name the asset.
+- Withdrawn maintenance records are left out. Cancelled and withdrawn cases, transfers and
+  incidents are listed with that stage, because they did name the asset.
 - A long account of the work is cut to 200 characters here; the record has all of it.
 - Within one day, what was written down last comes first, so a busy day still reads in order.
 - **Who sees it:** everyone who may see the register. It shows a case's number, title and
-  stage, and a transfer's number, route, stage and days, also to someone who could not open
-  that case or transfer: where an asset has been is part of its story. The case and the
-  transfer themselves keep their own rules.
+  stage, a transfer's number, route, stage and days, and an incident's number, title and stage,
+  also to someone who could not open that case, transfer or incident: where an asset has been
+  is part of its story. The case, the transfer and the incident themselves keep their own
+  rules.
 
 **Disposal**
 
@@ -1045,6 +1050,197 @@ with `type` one of `REGISTERED`, `DETAILS_CHANGED`, `ASSIGNED`, `UNASSIGNED`, `M
 added.
 
 Error codes: `asset.not-found`, `asset.stale-version`, and those named above.
+
+## Incidents
+
+Under `/api/v1/institutions/{institutionId}/incidents`. An incident is a disruption of IT that
+affects many people at once: the network of a centre is down, email does not work, a server
+has failed. One person's broken computer stays a case. An incident says what is wrong, how bad
+it is, where, since when, who is responsible for putting it right, and which cases are part of
+it.
+
+IT Officers and Institution Administrators see incidents in full (`institution.incident.view`)
+and handle them (`institution.incident.manage`). Every other member gets `403` on them, but
+every member sees in short what is disrupted right now (`institution.incident.view-current`).
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `POST /` | manage | Write down an incident. Body: `title`, `description`, `category`, `severity`; optional `major`, `startedAt`, `locationIds`, `assetId`. Answers `201`. |
+| `GET /?status=&open=&category=&severity=&major=&locationId=&assetId=&assignedTo=&q=&page=&size=&sort=` | view | List incidents, most recently written down first. `open=true` narrows to those not yet resolved, `open=false` to the others. `q` matches text in the incident number or the title. Sortable by `createdAt`, `startedAt`, `incidentNumber`. |
+| `GET /current` | view-current | What is disrupted right now, in short. A plain list. |
+| `GET /{id}` | view | Get one incident. |
+| `PUT /{id}` | manage | Correct what the incident says. Body: `title`, `description`, `category`, `severity`, `major`, `startedAt`, `version`; optional `locationIds`, `assetId`. |
+| `POST /{id}/status` | manage | Move it to another stage. Body: `status`; optional `note`, `resolution`, `restoredAt`. |
+| `PUT /{id}/assignee` | manage | Make someone responsible. Body: `{"membershipId"}`. |
+| `POST /{id}/updates` | manage | Add a progress update. Body: `{"text"}` (up to 4000 characters). Answers `201` with the timeline entry. |
+| `POST /{id}/withdraw` | manage | Mark the incident as entered by mistake. Body: `{"reason"}`. |
+| `GET /{id}/timeline?page=&size=&sort=` | view | Everything that has happened to the incident, oldest first (`sort=occurredAt,desc` for newest first). Default `size` is 50. |
+| `GET /{id}/cases` | view | The cases that are part of the incident, in the order they were made part of it. A plain list. |
+| `PUT /{id}/cases/{caseId}` | manage | Make a case part of the incident. No body. |
+| `DELETE /{id}/cases/{caseId}` | manage | Take a case off the incident again. |
+
+```json
+{
+  "id": "…",
+  "incidentNumber": "INC-2026-0003",
+  "status": "MITIGATED",
+  "category": "NETWORK",
+  "severity": "CRITICAL",
+  "major": true,
+  "title": "Network down at Polonnaruwa",
+  "description": "Nobody at the centre can reach the file server or the internet.",
+  "startedAt": "2026-12-20T03:10:00Z",
+  "restoredAt": "2026-12-20T04:25:00Z",
+  "downtimeMinutes": 75,
+  "locations": [ { "id": "…", "code": "POL", "name": "Polonnaruwa Rehabilitation Centre" } ],
+  "asset": { "id": "…", "assetNumber": "AST-0042", "description": "Cisco Catalyst 2960 switch" },
+  "assignedTo": { "membershipId": "…", "displayName": "Nimal Jayasuriya" },
+  "recordedBy": { "membershipId": "…", "displayName": "Nimal Jayasuriya" },
+  "resolution": null,
+  "withdrawnReason": null,
+  "caseCount": 4,
+  "nextStatuses": [ "INVESTIGATING", "RESOLVED" ],
+  "version": 3,
+  "createdAt": "…",
+  "updatedAt": "…"
+}
+```
+
+**What an incident says**
+
+- **Incident numbers** look like `INC-2026-0003`: per institution, in order, starting again
+  each year, exactly like case numbers.
+- **Categories:** `NETWORK`, `INTERNET`, `EMAIL`, `SERVER`, `SOFTWARE`, `SECURITY`, `POWER`,
+  `OTHER`. **Severities:** `LOW`, `MEDIUM`, `HIGH`, `CRITICAL`.
+- `major` marks a major incident. It is a flag of its own, not a severity: a disruption can be
+  critical for one small office, or of medium severity for the whole institution. Left out
+  when writing an incident down, it is `false`.
+- `startedAt` is when the disruption began. Left out, it began now. It cannot be in the future
+  (`400 incident.time-in-future`).
+- `locationIds` are the locations affected (up to 50). An incident that is not tied to a place
+  has none. A location of another institution, or one that does not exist, answers
+  `404 location.not-found`; one that is no longer in use `409 location.inactive`.
+- `assetId` names the asset at fault, if one is known. It follows the same rules as naming an
+  asset on a case (`404 asset.not-found`, `409 asset.disposed`, `asset.withdrawn`). Unlike a
+  case, the incident does not copy the asset: `asset` is shown as the register describes it
+  now.
+- Whoever writes an incident down is responsible for it (`assignedTo`) until it is given to
+  someone else.
+
+**Stages**
+
+| Stage | Meaning | Can become |
+|---|---|---|
+| `OPEN` | Written down, nobody has started on it | `INVESTIGATING`, `MITIGATED`, `RESOLVED` |
+| `INVESTIGATING` | Being looked into | `MITIGATED`, `RESOLVED` |
+| `MITIGATED` | Things work again by a workaround; the cause is still there | `INVESTIGATING`, `RESOLVED` |
+| `RESOLVED` | Put right | `INVESTIGATING` (it broke again), `CLOSED` |
+| `CLOSED` | Finished. Final | - |
+| `WITHDRAWN` | Entered by mistake. Final. Reached with `POST /{id}/withdraw`, not here | - |
+
+- `nextStatuses` lists where the incident can go from where it is. Any other move answers
+  `409 incident.invalid-status-transition`.
+- **`MITIGATED` needs `note`**: the workaround, so that people know what to do meanwhile
+  (`400 incident.note-required`).
+- **`RESOLVED` needs `resolution`**: what put it right (`400 incident.resolution-required`).
+- **Going back to `INVESTIGATING`** from `MITIGATED` or `RESOLVED` needs `note` saying why,
+  and takes back `restoredAt` and `resolution`: things do not work after all.
+- `restoredAt` is when things worked again. It is set on `MITIGATED` and `RESOLVED`: the
+  moment sent, otherwise now. Resolving an incident that was mitigated keeps the moment of
+  the workaround unless another is sent, because things did not start working again just
+  now. It cannot be in the future (`400 incident.time-in-future`) or before `startedAt`
+  (`409 incident.restored-before-started`). Sent with any other move, it is ignored.
+- `downtimeMinutes` is the time from `startedAt` to `restoredAt`, in whole minutes; `null`
+  while things do not work. It is worked out, not stored.
+- Nothing more can be done to a closed or withdrawn incident: no correction, move, update,
+  new person responsible or case (`409 incident.closed`, `incident.withdrawn`).
+
+**Who is responsible**
+
+- Somebody is always responsible for an incident; it cannot be given to nobody.
+- Only an active member who may handle incidents can be made responsible
+  (`409 incident.assignee-not-eligible`). An unknown member, or one of another institution,
+  answers `404 membership.not-found`.
+- Naming whoever already is responsible changes nothing and records nothing.
+
+**Corrections and mistakes**
+
+- `PUT /{id}` replaces what the incident says; `locationIds` and `assetId` that are left out
+  are cleared. It adds a `DETAILS_CHANGED` entry whose `note` lists each change, for example
+  `Severity: High → Critical; Affected locations: added Kandy District Office; removed Head Office`.
+  Sending the same again changes nothing and records nothing.
+- It needs the `version` last read (`409 incident.stale-version` otherwise). The affected
+  locations are part of what an incident says, so changing only them moves `version` on too.
+- Only a newly chosen location or asset is checked. One that has gone out of use since stays
+  on the incidents that already name it.
+- `PUT /{id}` does not change the stage, `restoredAt`, `resolution` or who is responsible.
+  While things work again, `startedAt` cannot be corrected to after `restoredAt`
+  (`409 incident.restored-before-started`).
+- **`WITHDRAWN`**: an incident entered by mistake is withdrawn with a reason, not deleted. It
+  stays on record with `withdrawnReason` and keeps its number. The cases that were part of it
+  are let go, so they can be made part of the right one. A closed incident cannot be
+  withdrawn.
+
+**Progress updates and the timeline**
+
+A timeline entry is
+`{ "id", "type", "actor": { "membershipId", "displayName" }, "occurredAt", "fromStatus", "toStatus", "note" }`.
+
+| `type` | What is filled in besides `actor` and `occurredAt` |
+|---|---|
+| `RECORDED` | `toStatus` (`OPEN`) |
+| `DETAILS_CHANGED` | `note` lists what changed |
+| `STATUS_CHANGED` | `fromStatus`, `toStatus`; `note` holds what was written about the move, or the resolution |
+| `ASSIGNED` | `note` names who was responsible and who is now, for example `Nimal Jayasuriya → Kumari Perera` |
+| `UPDATE` | `note` holds the progress update |
+| `CASE_LINKED`, `CASE_UNLINKED` | `note` names the case, for example `IT-2026-0042: No internet` |
+| `WITHDRAWN` | `note` holds the reason |
+
+- A progress update says something about the incident; it does not change the incident, not
+  even its `version`.
+- Entries are only ever added. Nothing in a timeline can be edited or removed.
+
+**The cases that are part of an incident**
+
+- `PUT /{id}/cases/{caseId}` makes a case part of the incident; `DELETE` takes it off again.
+  Both answer with the incident. `GET /{id}/cases` lists
+  `{ "id", "caseNumber", "title", "status", "linkedAt" }`.
+- **A case is part of one incident at a time.** Linking it to a second answers
+  `409 incident.case-already-linked`; take it off the first one before. Linking it to the
+  incident it already belongs to changes nothing.
+- Taking off a case that is not part of the incident answers `404 incident.case-not-linked`;
+  an unknown case, or one of another institution, `404 case.not-found`.
+- **The case's timeline is told** (see Cases): `INCIDENT_LINKED` and `INCIDENT_UNLINKED`, and
+  then `INCIDENT_MITIGATED`, `INCIDENT_RESOLVED`, `INCIDENT_REOPENED` and
+  `INCIDENT_WITHDRAWN` as the incident moves. The workaround and the resolution are quoted,
+  so whoever reported the case reads there what to do and what put it right.
+- **An incident never moves its cases.** Resolving the incident does not close them: each case
+  is finished in its own time, by whoever handles it.
+- A closed incident keeps its cases. A withdrawn one lets them go.
+- `GET /cases/{caseId}/incident` (see Cases) shows the incident a case is part of, in short,
+  to anyone who can see the case.
+
+**What is disrupted right now**
+
+`GET /current` is for every member. It lists the incidents that are `OPEN`, `INVESTIGATING`
+or `MITIGATED`: major ones first, then the most severe, then the most recent.
+
+```json
+[
+  { "id": "…", "incidentNumber": "INC-2026-0003", "status": "MITIGATED", "category": "NETWORK",
+    "severity": "CRITICAL", "major": true, "title": "Network down at Polonnaruwa",
+    "startedAt": "2026-12-20T03:10:00Z", "restoredAt": "2026-12-20T04:25:00Z",
+    "locations": [ { "id": "…", "code": "POL", "name": "Polonnaruwa Rehabilitation Centre" } ] }
+]
+```
+
+- It is enough to know that something is down, where, and since when, before reporting a
+  case about it. It says nothing of the description, the timeline, the cases or who is
+  responsible; those stay with IT staff.
+- It is not narrowed to the caller's own location: a disruption at Head Office can be why
+  something does not work at a centre.
+
+Error codes: `incident.not-found`, `incident.stale-version`, and those named above.
 
 ## Members
 

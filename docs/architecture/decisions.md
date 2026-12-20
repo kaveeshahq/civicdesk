@@ -541,3 +541,71 @@ Worked out while building 7C:
   away by the latest transfer that reported; two transfers open for the same asset at once
   are not refused. No barcode or QR labels, no depreciation, no bulk import, no software
   licences.
+
+## 22. Phase 8 decisions: incidents
+
+Phase 8 covers the remaining services and is built in parts: 8A incidents, 8B problems, 8C and
+8D procurement, 8E notifications and reminders, 8F reporting, 8G audit.
+
+Approved before building 8A:
+
+- **A new module, `incident`.** It depends on cases, assets, locations and members. Cases know
+  nothing of incidents: the incident module writes to the case timeline, the way letters and
+  transfers do. The module check holds this in place.
+- **An incident disrupts IT for many people at once.** One person's broken computer stays a
+  case. Only IT staff and the Institution Administrator write incidents down.
+- **What it holds:** its own number (`INC-2026-0001`), a title and description, a fixed
+  category, a severity (low, medium, high, critical), a separate "major incident" mark, the
+  locations affected, the asset at fault if one is known, when the disruption began and when
+  things worked again.
+- **Stages:** Open, Investigating, Mitigated, Resolved, Closed. A resolved incident can be
+  looked into again. One entered by mistake is withdrawn with a reason, never deleted. One
+  member of IT staff is responsible for it.
+- **Progress updates** go into an add-only timeline.
+- **Many cases per incident; a case in at most one.** The case's timeline is told when it is
+  linked and when the incident is resolved. Resolving an incident does not close its cases.
+- **Everyone sees what is down right now**, in short: number, title, severity, where, since
+  when. The full incident is for IT staff and the Institution Administrator.
+- **Left out:** response-time clocks, automatic escalation, a public status page. Emails and
+  reminders come in 8E.
+
+Worked out while building 8A:
+
+- **Severity and "major" are two things.** Severity says how bad it is for those affected;
+  "major" says those in charge must know. A disruption can be critical for one small office.
+- **Categories are a fixed list** (network, internet, email, server, software, security,
+  power, other), like case categories. A list that anyone can add to stops being useful for
+  counting, and counting repeated trouble is what 8B needs it for.
+- **Times are moments, not days.** A case has a day; a disruption is measured in minutes.
+  When it began defaults to now and cannot be in the future.
+- **"Works again" is recorded when the incident is mitigated or resolved.** Resolving after a
+  workaround keeps the moment of the workaround, because that is when people could work
+  again; another moment can be given. Looking into it again takes the moment and the
+  resolution back.
+- **How long things were down is worked out, not stored**, so it cannot disagree with the two
+  times it comes from.
+- **A workaround must be written down, and so must what put it right.** A move to Mitigated
+  without a note, or to Resolved without a resolution, is refused. Going back to
+  Investigating needs a reason too. These are exactly the things people ask about later.
+- **Somebody is always responsible.** Whoever writes the incident down is, until it is given
+  to someone else, and it can only be given to an active member who may handle incidents.
+- **Closed is final, and a closed incident cannot be withdrawn.** By then it has been through
+  every stage; calling it a mistake afterwards would hide a real disruption. Nothing can be
+  changed on a closed or withdrawn incident.
+- **Withdrawing lets the cases go; closing keeps them.** Cases of a mistaken incident must be
+  free to join the right one. Cases of a finished incident are part of its record.
+- **Cases are told more than first planned:** also when things work again by a workaround
+  and when the incident is looked into again, with the workaround or resolution quoted. That
+  is what the person who reported a case wants to read. Cases are still never moved.
+- **Whoever follows a case sees its incident in short**, through the case's own address. They
+  need to know their report is part of something bigger without being let into the incident.
+- **The short list has its own permission** (`institution.incident.view-current`), held by
+  every role. It leaves out the description, the timeline, the cases and who is responsible,
+  and is not narrowed by location: trouble at Head Office can be why a centre cannot work.
+- **Affected locations are rows, removed by marking.** Changing only the locations still
+  moves the incident's version on, so two people correcting it at once are told.
+- **The asset at fault is shown from the register, not copied.** A case copies because it is
+  a record of what was reported; an incident is worked on by people who see the register
+  anyway. The incident appears in that asset's service history.
+- **Known limits:** nobody is notified yet (8E); an incident affects locations, not
+  departments or named systems; no planned maintenance windows; no link between incidents.

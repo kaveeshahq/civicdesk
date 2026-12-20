@@ -143,6 +143,20 @@ class InstitutionMembershipTest {
 	}
 
 	@Test
+	void everyoneSeesWhatIsDisruptedAndOnlyItStaffAndTheAdministratorHandleIncidents() {
+		for (InstitutionRole role : InstitutionRole.values()) {
+			boolean handles = role == InstitutionRole.IT_OFFICER || role == InstitutionRole.INSTITUTION_ADMIN;
+
+			assertThat(role.permissions()).as("%s", role).contains(Authorities.INSTITUTION_INCIDENT_VIEW_CURRENT);
+			assertThat(role.permissions().contains(Authorities.INSTITUTION_INCIDENT_VIEW)).as("%s sees incidents", role)
+				.isEqualTo(handles);
+			assertThat(role.permissions().contains(Authorities.INSTITUTION_INCIDENT_MANAGE))
+				.as("%s handles incidents", role)
+				.isEqualTo(handles);
+		}
+	}
+
+	@Test
 	void noInstitutionRoleCarriesAPlatformPermission() {
 		for (InstitutionRole role : InstitutionRole.values()) {
 			assertThat(role.permissions()).as("%s", role)

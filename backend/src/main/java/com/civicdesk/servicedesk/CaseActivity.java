@@ -143,6 +143,17 @@ class CaseActivity {
 		return activity;
 	}
 
+	/**
+	 * Something happened to the incident the case is part of.
+	 * @param type one of the {@code INCIDENT_} kinds
+	 * @param description the incident and what happened, in words
+	 */
+	static CaseActivity incident(UUID caseId, CaseActivityType type, UUID actor, String description) {
+		CaseActivity activity = of(caseId, type, actor);
+		activity.note = description;
+		return activity;
+	}
+
 	UUID getId() {
 		return this.id;
 	}

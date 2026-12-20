@@ -36,7 +36,13 @@ The project is built backend-first, one phase at a time.
 | 7A | The asset register: entering equipment, finding and correcting it, purchase and warranty details, the Asset Manager role | Done |
 | 7B | Who holds an asset (a person, a department or both) and since when, moving it, its status and condition, disposal, "my equipment" for staff and the department's equipment for Department Managers | Done |
 | 7C | Cases and transfers that name an asset, the asset following its transfers, maintenance records and the service history of each asset | Done |
-| 8+ | The remaining services | Next |
+| 8A | Incidents: disruptions that affect many people, their stages, progress updates and downtime, the cases that are part of them, and "what is down right now" for every member | Done |
+| 8B | Problems: the cause behind repeated trouble, known issues, corrective actions, spotting repeat trouble | Next |
+| 8C | Procurement requests, with quotations | Planned |
+| 8D | Procurement approval and status, linking purchases to assets | Planned |
+| 8E | Notifications and reminders | Planned |
+| 8F | Reporting | Planned |
+| 8G | Audit | Planned |
 
 ## Technology
 

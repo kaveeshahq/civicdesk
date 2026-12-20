@@ -652,6 +652,112 @@ erDiagram
   `MAINTENANCE_WITHDRAWN` to the kinds of entry an asset's history can hold
   (`ck_asset_activity_type`).
 
+## Incident tables (institution-owned)
+
+Added in Phase 8 (`V0018`).
+
+```mermaid
+erDiagram
+    institution ||--o{ incident : "has"
+    institution_membership ||--o{ incident : "responsible for"
+    asset ||--o{ incident : "at fault in"
+    incident ||--o{ incident_location : "affects"
+    location ||--o{ incident_location : "affected by"
+    incident ||--o{ incident_case : "gathers"
+    service_case ||--o{ incident_case : "part of"
+    incident ||--o{ incident_activity : "timeline"
+
+    incident {
+        uuid id PK
+        uuid institution_id FK
+        varchar incident_number "INC-2026-0003, unique per institution"
+        varchar status "OPEN, INVESTIGATING, MITIGATED, RESOLVED, CLOSED, WITHDRAWN"
+        varchar category "NETWORK, INTERNET, EMAIL, SERVER, SOFTWARE, SECURITY, POWER, OTHER"
+        varchar severity "LOW, MEDIUM, HIGH, CRITICAL"
+        boolean major "a major incident, whatever its severity"
+        varchar title
+        varchar description
+        timestamptz started_at "when the disruption began"
+        timestamptz restored_at "when things worked again"
+        uuid asset_id FK "the asset at fault, optional"
+        uuid assigned_to FK "membership of whoever is responsible"
+        uuid recorded_by FK "membership of whoever wrote it down"
+        varchar resolution "what put it right"
+        varchar withdrawn_reason
+        bigint version
+    }
+    incident_location {
+        uuid id PK
+        uuid institution_id FK
+        uuid incident_id FK
+        uuid location_id FK
+        uuid added_by FK
+        uuid removed_by FK
+        timestamptz removed_at "empty while the location is affected"
+    }
+    incident_case {
+        uuid id PK
+        uuid institution_id FK
+        uuid incident_id FK
+        uuid case_id FK
+        uuid linked_by FK
+        uuid removed_by FK
+        timestamptz removed_at "empty while the case is part of the incident"
+    }
+    incident_activity {
+        uuid id PK
+        uuid institution_id FK
+        uuid incident_id FK
+        varchar activity_type "RECORDED, DETAILS_CHANGED, STATUS_CHANGED, ASSIGNED, UPDATE, CASE_LINKED, CASE_UNLINKED, WITHDRAWN"
+        uuid actor FK "membership"
+        timestamptz occurred_at
+        varchar from_status
+        varchar to_status
+        varchar note
+    }
+    incident_number {
+        uuid institution_id PK
+        int year PK
+        int last_number
+    }
+```
+
+All five follow the pattern for institution-owned tables below: `institution_id`, row-level
+security, and foreign keys paired with `institution_id`.
+
+- **The stage and what it needs are held together** (`ck_incident_resolved`): an incident that
+  is `RESOLVED` or `CLOSED` says when things worked again and what put it right; one that is
+  `MITIGATED` says when things worked again and no resolution yet; one that is `OPEN` or
+  `INVESTIGATING` says neither. A withdrawn incident keeps whatever it said.
+- Things do not work again before they stopped (`ck_incident_restored`). How long things were
+  down is not stored; it is worked out from the two times.
+- Exactly the withdrawn incidents say why (`ck_incident_withdrawn_reason`).
+- The status, category and severity are ones the application knows (`ck_incident_status`,
+  `ck_incident_category`, `ck_incident_severity`); the title is trimmed and not empty, the
+  description not empty (`ck_incident_title`, `ck_incident_description`).
+- Somebody is always responsible: `assigned_to` is never empty. The asset, whoever is
+  responsible and whoever wrote the incident down are paired with `institution_id`, so none
+  of them can belong to another institution.
+- **`incident_location` and `incident_case` are never deleted from.** A location that is no
+  longer affected, or a case that was taken off, keeps its row with `removed_at` and
+  `removed_by`, both filled or both empty (`ck_incident_location_removed`,
+  `ck_incident_case_removed`).
+  - A location is on an incident once at a time (`uq_incident_location_current`, a unique
+    index on the rows whose `removed_at` is empty).
+  - **A case is part of one incident at a time.** `uq_incident_case_current` is a unique index
+    on the case alone for rows whose `removed_at` is empty, so two requests arriving at once
+    cannot put one case into two incidents.
+  - `incident_case.case_id` is where the incident tables point at a case table. The case
+    tables do not point back: a case does not know it is part of an incident.
+- `incident_activity` is the incident's timeline, progress updates included. The application
+  may only read it and add to it.
+- `incident_number` works like `service_case_number`: one counter per institution and year.
+- **An incident shows in the service history of the asset at fault** without a table of its
+  own: it is read from `incident.asset_id` (`ix_incident_asset`).
+- `V0018` also adds `INCIDENT_LINKED`, `INCIDENT_UNLINKED`, `INCIDENT_MITIGATED`,
+  `INCIDENT_RESOLVED`, `INCIDENT_REOPENED` and `INCIDENT_WITHDRAWN` to the kinds of entry a
+  case's timeline can hold (`ck_case_activity_type`).
+
 ## The pattern for institution-owned tables
 
 Memberships, departments and locations already follow it. Cases, assets and letters will too.

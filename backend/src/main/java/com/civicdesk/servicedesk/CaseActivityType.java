@@ -38,6 +38,19 @@ enum CaseActivityType {
 
 	TRANSFER_CANCELLED,
 
-	TRANSFER_WITHDRAWN
+	TRANSFER_WITHDRAWN,
+
+	/** The case was made part of an incident. Written by the incidents module. */
+	INCIDENT_LINKED,
+
+	INCIDENT_UNLINKED,
+
+	INCIDENT_MITIGATED,
+
+	INCIDENT_RESOLVED,
+
+	INCIDENT_REOPENED,
+
+	INCIDENT_WITHDRAWN
 
 }

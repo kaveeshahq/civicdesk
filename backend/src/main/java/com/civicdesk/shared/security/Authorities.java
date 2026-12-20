@@ -64,6 +64,15 @@ public final class Authorities {
 	/** See the equipment that was given out to one's own department. */
 	public static final String INSTITUTION_ASSET_VIEW_DEPARTMENT = "institution.asset.view-department";
 
+	/** See every incident in full: its description, timeline, cases and who is responsible. */
+	public static final String INSTITUTION_INCIDENT_VIEW = "institution.incident.view";
+
+	/** Record incidents, correct them, move them through their stages and link cases to them. */
+	public static final String INSTITUTION_INCIDENT_MANAGE = "institution.incident.manage";
+
+	/** See, in short, what is disrupted right now. Every member has this. */
+	public static final String INSTITUTION_INCIDENT_VIEW_CURRENT = "institution.incident.view-current";
+
 	private Authorities() {
 	}
 

@@ -418,7 +418,7 @@ class AssetApiIT {
 			.andExpect(jsonPath("$.roles", contains("ASSET_MANAGER")))
 			.andExpect(jsonPath("$.permissions", containsInAnyOrder("institution.asset.view", "institution.asset.manage",
 					"institution.asset.view-own", "institution.member.view", "institution.structure.view",
-					"institution.case.report")));
+					"institution.case.report", "institution.incident.view-current")));
 
 		String id = id(as(session, post(assets(this.a)).content(plain("A monitor from the store"))));
 		String url = assets(this.a) + "/" + id;
