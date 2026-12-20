@@ -25,4 +25,10 @@ public interface CaseDirectory {
 	 */
 	Map<UUID, CaseRef> findByIds(Collection<UUID> caseIds);
 
+	/**
+	 * The piece of equipment a case is about, if the case describes one. For callers that have
+	 * already established the reader may see the case.
+	 */
+	Optional<CaseEquipment> findEquipment(UUID caseId);
+
 }

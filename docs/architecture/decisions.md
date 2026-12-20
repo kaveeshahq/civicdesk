@@ -295,3 +295,42 @@ qualifying, and these are the rules as implemented:
 - **Worked out while building 6A:** a location that goes out of use stays on the transfers
   that already name it, but cannot be newly chosen. The two ends of a transfer cannot be the
   same location.
+
+## 17. How transfers are followed, and how cases follow them
+
+Worked out while building 6B.
+
+- **One request records, a second one corrects.** `PUT …/dispatch` marks the transfer as
+  dispatched the first time and corrects the record after that; `PUT …/receipt` likewise.
+  This is the same shape as sending a letter, so there is one thing to learn.
+- **People on the road are names in words.** Whoever hands an item over, drives it or takes it
+  in is typed in as a name. Requiring a member account for each of them would make the record
+  wrong the first time a driver is involved. The member who recorded it is in the history.
+- **Cancelled and withdrawn are different.** Cancelled means the move was called off before
+  the item left; the item is still at the origin. Withdrawn means the transfer should never
+  have been entered; it says nothing true about where the item is, so it reports no
+  whereabouts. After dispatch a transfer cannot be cancelled, only followed or withdrawn.
+- **The route is fixed once the item has left.** Changing where a dispatched item came from
+  would rewrite a fact that people have acted on. The description of the item can still be
+  put right.
+- **A transfer belongs to at most one case.** A letter can concern several cases; a piece of
+  equipment on the road is being moved for one reason. This keeps "which case does this move"
+  unambiguous.
+- **A case follows its equipment one step, and only its next step.** Recording a dispatch moves
+  the case to Dispatched only if the case is Awaiting Transfer; recording a receipt moves it to
+  Received only if the case is Dispatched. The check is the same stage rule that applies to a
+  move by hand, so a transfer can never do what an IT officer could not. In every other
+  situation the timeline is told and the stage is left alone, and nothing is refused: the
+  transfer is a record of what physically happened and must not be blocked by where the case
+  happens to stand.
+- **Only recording a dispatch or receipt moves a case.** Linking an already dispatched transfer
+  to a case, or correcting a date, does not. Otherwise a case could jump stages because of
+  paperwork done late.
+- **Cases never move back.** If a dispatch that moved a case turns out to be a mistake, the
+  transfer is withdrawn and the case stays Dispatched; the timeline shows both. This is a known
+  limit of the fixed stages, the same as a stage chosen wrongly by hand.
+- **The cases module still knows nothing of transfers.** It offers `CaseTimeline.recordTransfer`
+  and decides itself whether its case moves; the transfers module only says what happened.
+- **Where an item is, belongs to one transfer.** Each transfer reports the whereabouts it knows
+  of. Joining the journeys of one item into a single answer waits for the return trip (6C) and
+  the asset register (Phase 7), which give a way to say two transfers concern the same item.

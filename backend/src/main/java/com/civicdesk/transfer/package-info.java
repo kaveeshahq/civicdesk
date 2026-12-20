@@ -3,8 +3,12 @@
  * computer sent from a centre to Head Office for inspection.
  *
  * <p>A transfer records who asked for the move, where the item is coming from and going to,
- * and what happens along the way, so that nobody has to ask around to find out where a piece
- * of equipment is.
+ * when it left and arrived and in whose hands, so that nobody has to ask around to find out
+ * where a piece of equipment is.
+ *
+ * <p>A transfer can belong to a case. The case's timeline is then told what happens to the
+ * transfer, and the case follows its equipment when it leaves and arrives. Cases know nothing
+ * of transfers; this module tells them.
  *
  * <p>Everything here is owned by one institution.
  */

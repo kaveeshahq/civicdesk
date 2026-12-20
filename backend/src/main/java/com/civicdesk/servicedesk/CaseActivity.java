@@ -132,6 +132,17 @@ class CaseActivity {
 		return activity;
 	}
 
+	/**
+	 * Something happened to an equipment transfer that belongs to the case.
+	 * @param type one of the {@code TRANSFER_} kinds
+	 * @param description the transfer and what happened, in words
+	 */
+	static CaseActivity transfer(UUID caseId, CaseActivityType type, UUID actor, String description) {
+		CaseActivity activity = of(caseId, type, actor);
+		activity.note = description;
+		return activity;
+	}
+
 	UUID getId() {
 		return this.id;
 	}

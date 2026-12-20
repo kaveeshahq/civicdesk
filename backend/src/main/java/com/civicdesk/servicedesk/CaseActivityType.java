@@ -22,6 +22,22 @@ enum CaseActivityType {
 
 	LETTER_SENT,
 
-	LETTER_WITHDRAWN
+	LETTER_WITHDRAWN,
+
+	/** An equipment transfer was linked to the case. Written by the transfers module. */
+	TRANSFER_LINKED,
+
+	TRANSFER_UNLINKED,
+
+	TRANSFER_DISPATCHED,
+
+	TRANSFER_RECEIVED,
+
+	/** What was recorded about a transfer leaving or arriving was corrected. */
+	TRANSFER_CORRECTED,
+
+	TRANSFER_CANCELLED,
+
+	TRANSFER_WITHDRAWN
 
 }

@@ -1,5 +1,6 @@
 package com.civicdesk.transfer;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -12,8 +13,13 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** What a transfer must say, which journeys make sense, and what a correction reports. */
+/**
+ * What a transfer must say, which journeys make sense, what a correction reports, and how a
+ * transfer is followed until the item arrives or the transfer is called off.
+ */
 class EquipmentTransferTest {
+
+	private static final LocalDate TODAY = LocalDate.of(2026, 12, 10);
 
 	private static final UUID REQUESTER = UUID.randomUUID();
 
@@ -177,6 +183,212 @@ class EquipmentTransferTest {
 		assertThat(TransferNumbers.format(2026, 15)).isEqualTo("TR-2026-0015");
 		assertThat(TransferNumbers.format(2027, 1)).isEqualTo("TR-2027-0001");
 		assertThat(TransferNumbers.format(2026, 12345)).isEqualTo("TR-2026-12345");
+	}
+
+	// --- leaving and arriving ---------------------------------------------------------------
+
+	private static TransferDispatch leftOn(LocalDate day) {
+		return new TransferDispatch(day, "K. Perera", "S. Bandara (driver)", "Screen cracked at one corner");
+	}
+
+	private static TransferReceipt arrivedOn(LocalDate day) {
+		return new TransferReceipt(day, "N. Silva", "As described");
+	}
+
+	private static EquipmentTransfer dispatched() {
+		EquipmentTransfer transfer = requested(toHeadOffice());
+		transfer.dispatch(leftOn(TODAY.minusDays(3)), TODAY);
+		return transfer;
+	}
+
+	private static EquipmentTransfer received() {
+		EquipmentTransfer transfer = dispatched();
+		transfer.receive(arrivedOn(TODAY.minusDays(1)), TODAY);
+		return transfer;
+	}
+
+	@Test
+	void aRequestedTransferSaysNothingAboutLeavingOrArriving() {
+		EquipmentTransfer transfer = requested(toHeadOffice());
+
+		assertThat(transfer.getDispatch()).isNull();
+		assertThat(transfer.getReceipt()).isNull();
+		assertThat(transfer.getClosedReason()).isNull();
+		assertThat(transfer.getCaseId()).isNull();
+		assertThat(transfer.getStatus().hasLeft()).isFalse();
+	}
+
+	@Test
+	void recordingTheDispatchMarksTheTransferAsDispatched() {
+		EquipmentTransfer transfer = requested(toHeadOffice());
+
+		transfer.dispatch(new TransferDispatch(TODAY, "  K. Perera ", "   ", null), TODAY);
+
+		assertThat(transfer.getStatus()).isEqualTo(TransferStatus.DISPATCHED);
+		assertThat(transfer.getStatus().hasLeft()).isTrue();
+		assertThat(transfer.getDispatch()).isEqualTo(new TransferDispatch(TODAY, "K. Perera", null, null));
+		assertThat(transfer.getReceipt()).isNull();
+		assertRefused(() -> transfer.dispatch(leftOn(TODAY), TODAY), "transfer.already-dispatched");
+	}
+
+	@Test
+	void anItemCannotLeaveInTheFutureOrWithoutSayingWhoHandedItOver() {
+		EquipmentTransfer transfer = requested(toHeadOffice());
+
+		assertRefused(() -> transfer.dispatch(leftOn(TODAY.plusDays(1)), TODAY), "transfer.date-in-future");
+		assertThatThrownBy(() -> transfer.dispatch(new TransferDispatch(TODAY, "  ", null, null), TODAY))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> transfer.dispatch(new TransferDispatch(null, "K. Perera", null, null), TODAY))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThat(transfer.getStatus()).isEqualTo(TransferStatus.REQUESTED);
+		assertThat(transfer.getDispatch()).isNull();
+	}
+
+	@Test
+	void onlyAnItemThatLeftCanArriveAndNotBeforeItLeft() {
+		EquipmentTransfer notYetGone = requested(toHeadOffice());
+		assertRefused(() -> notYetGone.receive(arrivedOn(TODAY), TODAY), "transfer.not-dispatched");
+
+		EquipmentTransfer transfer = dispatched();
+		assertRefused(() -> transfer.receive(arrivedOn(TODAY.minusDays(4)), TODAY),
+				"transfer.received-before-dispatched");
+		assertRefused(() -> transfer.receive(arrivedOn(TODAY.plusDays(1)), TODAY), "transfer.date-in-future");
+		assertThatThrownBy(() -> transfer.receive(new TransferReceipt(TODAY, " ", null), TODAY))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThat(transfer.getStatus()).isEqualTo(TransferStatus.DISPATCHED);
+
+		// The same day it left is fine.
+		transfer.receive(arrivedOn(TODAY.minusDays(3)), TODAY);
+		assertThat(transfer.getStatus()).isEqualTo(TransferStatus.RECEIVED);
+		assertThat(transfer.getReceipt()).isEqualTo(new TransferReceipt(TODAY.minusDays(3), "N. Silva", "As described"));
+		assertRefused(() -> transfer.receive(arrivedOn(TODAY), TODAY), "transfer.already-received");
+	}
+
+	@Test
+	void whatWasRecordedAboutLeavingAndArrivingCanBeCorrected() {
+		EquipmentTransfer transfer = received();
+
+		assertThat(transfer.correctDispatch(leftOn(TODAY.minusDays(3)), TODAY)).isEmpty();
+		assertThat(transfer.correctDispatch(
+				new TransferDispatch(TODAY.minusDays(2), "K. Perera", null, "Screen cracked at two corners"), TODAY))
+			.containsExactly("Dispatched on: " + TODAY.minusDays(3) + " → " + TODAY.minusDays(2),
+					"Carried by: S. Bandara (driver) → (none)", "Dispatch note changed");
+		assertThat(transfer.correctReceipt(arrivedOn(TODAY.minusDays(1)), TODAY)).isEmpty();
+		assertThat(transfer.correctReceipt(new TransferReceipt(TODAY, "M. Fernando", "As described"), TODAY))
+			.containsExactly("Received on: " + TODAY.minusDays(1) + " → " + TODAY, "Received by: N. Silva → M. Fernando");
+
+		assertThat(transfer.getStatus()).isEqualTo(TransferStatus.RECEIVED);
+		assertThat(transfer.getDispatch().dispatchedOn()).isEqualTo(TODAY.minusDays(2));
+		assertThat(transfer.getReceipt().receivedBy()).isEqualTo("M. Fernando");
+	}
+
+	@Test
+	void aCorrectionCannotMakeTheItemArriveBeforeItLeft() {
+		EquipmentTransfer transfer = received();
+
+		assertRefused(() -> transfer.correctDispatch(leftOn(TODAY), TODAY), "transfer.received-before-dispatched");
+		assertRefused(() -> transfer.correctReceipt(arrivedOn(TODAY.minusDays(5)), TODAY),
+				"transfer.received-before-dispatched");
+		assertRefused(() -> transfer.correctDispatch(leftOn(TODAY.plusDays(1)), TODAY), "transfer.date-in-future");
+		assertRefused(() -> requested(toHeadOffice()).correctDispatch(leftOn(TODAY), TODAY),
+				"transfer.not-dispatched");
+		assertRefused(() -> dispatched().correctReceipt(arrivedOn(TODAY), TODAY), "transfer.not-received");
+		assertThat(transfer.getDispatch().dispatchedOn()).isEqualTo(TODAY.minusDays(3));
+		assertThat(transfer.getReceipt().receivedOn()).isEqualTo(TODAY.minusDays(1));
+	}
+
+	@Test
+	void onceTheItemHasLeftItsRouteIsFixedButTheRestCanStillBeCorrected() {
+		EquipmentTransfer transfer = dispatched();
+
+		assertRefused(() -> transfer.changeDetails(
+				details(TransferPlace.location(KANDY), TransferPlace.location(HEAD_OFFICE)), PLACE_NAMES),
+				"transfer.route-fixed");
+		assertRefused(() -> transfer.changeDetails(
+				details(TransferPlace.location(POLONNARUWA), TransferPlace.outside("ABC Computers")), PLACE_NAMES),
+				"transfer.route-fixed");
+		assertThat(transfer.changeDetails(
+				new TransferDetails("Desktop computer, Dell OptiPlex 3090", "BOR/INV/2021/0456",
+						"Power cable and keyboard", "For inspection at Head Office, as asked in letter BOR/IT/2026/118.",
+						TransferPlace.location(POLONNARUWA), TransferPlace.location(HEAD_OFFICE)),
+				PLACE_NAMES))
+			.containsExactly("Item: Desktop computer, Dell OptiPlex 3080 → Desktop computer, Dell OptiPlex 3090");
+		assertThat(transfer.getFrom()).isEqualTo(TransferPlace.location(POLONNARUWA));
+	}
+
+	// --- cancelling and withdrawing ---------------------------------------------------------
+
+	@Test
+	void aTransferIsCancelledOnlyWhileTheItemIsStillWhereItWas() {
+		EquipmentTransfer transfer = requested(toHeadOffice());
+
+		assertThatThrownBy(() -> transfer.cancel("   ")).isInstanceOf(IllegalArgumentException.class);
+		transfer.cancel("  Repaired on site instead  ");
+
+		assertThat(transfer.getStatus()).isEqualTo(TransferStatus.CANCELLED);
+		assertThat(transfer.getClosedReason()).isEqualTo("Repaired on site instead");
+		assertRefused(() -> dispatched().cancel("Too late"), "transfer.already-dispatched");
+		assertRefused(() -> received().cancel("Too late"), "transfer.already-dispatched");
+	}
+
+	@Test
+	void aTransferEnteredByMistakeIsWithdrawnAtAnyStageAndKeepsWhatItSaid() {
+		EquipmentTransfer early = requested(toHeadOffice());
+		EquipmentTransfer late = received();
+
+		early.withdraw("Entered twice");
+		late.withdraw("  Wrong computer  ");
+
+		assertThat(early.getStatus()).isEqualTo(TransferStatus.WITHDRAWN);
+		assertThat(early.getDispatch()).isNull();
+		assertThat(late.getStatus()).isEqualTo(TransferStatus.WITHDRAWN);
+		assertThat(late.getClosedReason()).isEqualTo("Wrong computer");
+		assertThat(late.getDispatch()).isEqualTo(leftOn(TODAY.minusDays(3)));
+		assertThat(late.getReceipt()).isEqualTo(arrivedOn(TODAY.minusDays(1)));
+		assertThatThrownBy(() -> dispatched().withdraw(null)).isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@Test
+	void nothingMoreCanBeDoneToACancelledOrWithdrawnTransfer() {
+		EquipmentTransfer cancelled = requested(toHeadOffice());
+		cancelled.cancel("No longer needed");
+		EquipmentTransfer withdrawn = dispatched();
+		withdrawn.withdraw("Entered twice");
+
+		assertLeftAlone(cancelled, "transfer.cancelled");
+		assertLeftAlone(withdrawn, "transfer.withdrawn");
+		assertThat(cancelled.getClosedReason()).isEqualTo("No longer needed");
+		assertThat(withdrawn.getClosedReason()).isEqualTo("Entered twice");
+	}
+
+	private static void assertLeftAlone(EquipmentTransfer transfer, String code) {
+		assertRefused(() -> transfer.changeDetails(toHeadOffice(), PLACE_NAMES), code);
+		assertRefused(() -> transfer.dispatch(leftOn(TODAY), TODAY), code);
+		assertRefused(() -> transfer.correctDispatch(leftOn(TODAY), TODAY), code);
+		assertRefused(() -> transfer.receive(arrivedOn(TODAY), TODAY), code);
+		assertRefused(() -> transfer.correctReceipt(arrivedOn(TODAY), TODAY), code);
+		assertRefused(() -> transfer.cancel("Again"), code);
+		assertRefused(() -> transfer.withdraw("Again"), code);
+		assertRefused(() -> transfer.linkToCase(UUID.randomUUID()), code);
+		assertRefused(transfer::unlinkFromCase, code);
+	}
+
+	// --- belonging to a case ----------------------------------------------------------------
+
+	@Test
+	void aTransferBelongsToOneCaseAtMost() {
+		EquipmentTransfer transfer = requested(toHeadOffice());
+		UUID caseId = UUID.randomUUID();
+
+		assertRefused(transfer::unlinkFromCase, "transfer.case-not-linked");
+		assertThat(transfer.linkToCase(caseId)).isTrue();
+		assertThat(transfer.linkToCase(caseId)).isFalse();
+		assertRefused(() -> transfer.linkToCase(UUID.randomUUID()), "transfer.already-linked");
+		assertThat(transfer.getCaseId()).isEqualTo(caseId);
+
+		assertThat(transfer.unlinkFromCase()).isEqualTo(caseId);
+		assertThat(transfer.getCaseId()).isNull();
+		assertThat(transfer.linkToCase(UUID.randomUUID())).isTrue();
 	}
 
 }

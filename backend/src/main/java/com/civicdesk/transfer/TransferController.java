@@ -1,6 +1,7 @@
 package com.civicdesk.transfer;
 
 import java.net.URI;
+import java.time.LocalDate;
 import java.util.UUID;
 
 import com.civicdesk.shared.security.Authorities;
@@ -21,6 +22,7 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -37,7 +39,8 @@ import org.springframework.web.bind.annotation.RestController;
  * <p>By the time a method here runs, the security filter has already confirmed that the
  * caller is an active member of that institution and has made it the current one. The
  * annotations below then decide what this member may do: those who may see transfers may
- * look, and only those who look after them may ask for one or correct it.
+ * look, and only those who look after them may ask for one, correct it or record what
+ * happened to it.
  */
 @RestController
 @RequestMapping("/api/v1/institutions/{institutionId}/transfers")
@@ -58,11 +61,12 @@ class TransferController {
 	@PreAuthorize(MANAGE)
 	@Operation(summary = "Ask for a piece of equipment to be moved. The transfer starts as REQUESTED and is given"
 			+ " the next transfer number. Each end of the journey is either one of the institution's locations or"
-			+ " an outside place in words.")
+			+ " an outside place in words. With caseId the transfer belongs to that case from the start, and the"
+			+ " item may be left out to use the case's own description of its equipment.")
 	public ResponseEntity<TransferView> request(@PathVariable UUID institutionId,
 			@Valid @RequestBody RequestTransferRequest request,
 			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
-		TransferView requested = this.transfers.request(request.details(), access);
+		TransferView requested = this.transfers.request(request.details(), request.caseId(), access);
 		return ResponseEntity
 			.created(URI.create("/api/v1/institutions/" + institutionId + "/transfers/" + requested.id()))
 			.body(requested);
@@ -71,27 +75,86 @@ class TransferController {
 	@GetMapping
 	@PreAuthorize(VIEW)
 	@Operation(summary = "List transfers, most recently requested first. Can be narrowed by status, by a location at"
-			+ " either end, or by text in the transfer number, the item, its serial or inventory number, or an"
-			+ " outside place.")
+			+ " either end, by the case they belong to, or by text in the transfer number, the item, its serial or"
+			+ " inventory number, or an outside place.")
 	public PagedModel<TransferView> list(@RequestParam(required = false) TransferStatus status,
-			@RequestParam(required = false) UUID locationId, @RequestParam(required = false) String q,
+			@RequestParam(required = false) UUID locationId, @RequestParam(required = false) UUID caseId,
+			@RequestParam(required = false) String q,
 			@PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
-		return new PagedModel<>(this.transfers.search(new TransferFilter(status, locationId, q), pageable));
+		return new PagedModel<>(this.transfers.search(new TransferFilter(status, locationId, caseId, q), pageable));
 	}
 
 	@GetMapping("/{id}")
 	@PreAuthorize(VIEW)
-	@Operation(summary = "Get one transfer.")
+	@Operation(summary = "Get one transfer, with where the item is now and who holds it.")
 	public TransferView get(@PathVariable UUID id) {
 		return this.transfers.get(id);
 	}
 
 	@PutMapping("/{id}")
 	@PreAuthorize(MANAGE)
-	@Operation(summary = "Correct a transfer. What changed is written to the transfer's history.")
+	@Operation(summary = "Correct a transfer. What changed is written to the transfer's history. Once the item has"
+			+ " left, where it came from and where it is going can no longer be changed.")
 	public TransferView changeDetails(@PathVariable UUID id, @Valid @RequestBody ChangeTransferRequest request,
 			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
 		return this.transfers.changeDetails(id, request.version(), request.details(), access);
+	}
+
+	@PutMapping("/{id}/dispatch")
+	@PreAuthorize(MANAGE)
+	@Operation(summary = "Record that the item has left: when, who handed it over and who carries it. The first time,"
+			+ " this marks the transfer as DISPATCHED, notes it on its case and moves that case to DISPATCHED if"
+			+ " that is the case's next step. After that it corrects what was recorded.")
+	public TransferView dispatch(@PathVariable UUID id, @Valid @RequestBody DispatchRequest request,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		return this.transfers.dispatch(id, new TransferDispatch(request.dispatchedOn(), request.handedOverBy(),
+				request.carriedBy(), request.note()), access);
+	}
+
+	@PutMapping("/{id}/receipt")
+	@PreAuthorize(MANAGE)
+	@Operation(summary = "Record that the item has arrived: when, and who took it in. The first time, this marks the"
+			+ " transfer as RECEIVED, notes it on its case and moves that case to RECEIVED if that is the case's"
+			+ " next step. After that it corrects what was recorded.")
+	public TransferView receive(@PathVariable UUID id, @Valid @RequestBody ReceiptRequest request,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		return this.transfers.receive(id,
+				new TransferReceipt(request.receivedOn(), request.receivedBy(), request.note()), access);
+	}
+
+	@PostMapping("/{id}/cancel")
+	@PreAuthorize(MANAGE)
+	@Operation(summary = "Call a transfer off before the item has left. It stays on record with the reason, and"
+			+ " nothing more can be done to it.")
+	public TransferView cancel(@PathVariable UUID id, @Valid @RequestBody ReasonRequest request,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		return this.transfers.cancel(id, request.reason(), access);
+	}
+
+	@PostMapping("/{id}/withdraw")
+	@PreAuthorize(MANAGE)
+	@Operation(summary = "Mark a transfer as entered by mistake, at any stage. It stays on record with the reason,"
+			+ " and nothing more can be done to it.")
+	public TransferView withdraw(@PathVariable UUID id, @Valid @RequestBody ReasonRequest request,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		return this.transfers.withdraw(id, request.reason(), access);
+	}
+
+	@PutMapping("/{id}/case/{caseId}")
+	@PreAuthorize(MANAGE)
+	@Operation(summary = "Say which case a transfer belongs to. A transfer belongs to one case at most. The link is"
+			+ " noted on the case's timeline.")
+	public TransferView linkToCase(@PathVariable UUID id, @PathVariable UUID caseId,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		return this.transfers.linkToCase(id, caseId, access);
+	}
+
+	@DeleteMapping("/{id}/case")
+	@PreAuthorize(MANAGE)
+	@Operation(summary = "Take a transfer off its case again. The removal is noted on the case's timeline.")
+	public TransferView unlinkFromCase(@PathVariable UUID id,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		return this.transfers.unlinkFromCase(id, access);
 	}
 
 	@GetMapping("/{id}/history")
@@ -119,17 +182,18 @@ class TransferController {
 	}
 
 	/**
-	 * @param itemDescription the piece of equipment, in words
+	 * @param itemDescription the piece of equipment, in words; may be left out only when
+	 * {@code caseId} names a case that describes its equipment
 	 * @param itemIdentifier its serial or inventory number
 	 * @param accessories what travels with it, such as cables or its box
 	 * @param reason why it is being moved
 	 * @param from where it is now
 	 * @param to where it is to go
+	 * @param caseId the case the transfer belongs to, if any
 	 */
-	record RequestTransferRequest(@NotBlank @Size(max = 300) String itemDescription,
-			@Size(max = 100) String itemIdentifier, @Size(max = 500) String accessories,
-			@NotBlank @Size(max = 1000) String reason, @NotNull @Valid PlaceRequest from,
-			@NotNull @Valid PlaceRequest to) {
+	record RequestTransferRequest(@Size(max = 300) String itemDescription, @Size(max = 100) String itemIdentifier,
+			@Size(max = 500) String accessories, @NotBlank @Size(max = 1000) String reason,
+			@NotNull @Valid PlaceRequest from, @NotNull @Valid PlaceRequest to, UUID caseId) {
 
 		TransferDetails details() {
 			return new TransferDetails(this.itemDescription, this.itemIdentifier, this.accessories, this.reason,
@@ -149,6 +213,29 @@ class TransferController {
 					this.from.toPlace(), this.to.toPlace());
 		}
 
+	}
+
+	/**
+	 * @param dispatchedOn the day the item left
+	 * @param handedOverBy who gave it out, by name
+	 * @param carriedBy who or what carries it, such as a driver, a vehicle or a courier
+	 * @param note anything worth recording, such as the condition it left in
+	 */
+	record DispatchRequest(@NotNull LocalDate dispatchedOn, @NotBlank @Size(max = 200) String handedOverBy,
+			@Size(max = 200) String carriedBy, @Size(max = 1000) String note) {
+	}
+
+	/**
+	 * @param receivedOn the day the item arrived
+	 * @param receivedBy who took it in, by name
+	 * @param note anything worth recording, such as the condition it arrived in
+	 */
+	record ReceiptRequest(@NotNull LocalDate receivedOn, @NotBlank @Size(max = 200) String receivedBy,
+			@Size(max = 1000) String note) {
+	}
+
+	/** @param reason why the transfer is being cancelled or withdrawn */
+	record ReasonRequest(@NotBlank @Size(max = 500) String reason) {
 	}
 
 }

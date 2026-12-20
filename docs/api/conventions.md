@@ -293,6 +293,7 @@ A timeline entry:
 | `NEXT_ACTION_CHANGED` | `note` holds the new next action, or `null` if it was cleared |
 | `COMMENT` | `note` holds the comment |
 | `LETTER_LINKED`, `LETTER_UNLINKED`, `LETTER_SENT`, `LETTER_WITHDRAWN` | `note` describes the letter and what happened to it, for example `OUT-2026-0012 (BOR/IT/2026/118): Send the computer to Head Office for inspection. Sent on 2026-11-19 (POST).` Written by the correspondence register. |
+| `TRANSFER_LINKED`, `TRANSFER_UNLINKED`, `TRANSFER_DISPATCHED`, `TRANSFER_RECEIVED`, `TRANSFER_CORRECTED`, `TRANSFER_CANCELLED`, `TRANSFER_WITHDRAWN` | `note` describes the equipment transfer and what happened to it, for example `TR-2026-0015: Desktop computer, Dell OptiPlex 3080 (BOR/INV/2021/0456). Dispatched on 2026-12-18 from Polonnaruwa Rehabilitation Centre to Head Office, handed over by K. Perera, carried by S. Bandara (driver).` Written by the transfers module. A dispatch or receipt that moves the case is followed by a `STATUS_CHANGED` entry whose note begins `Followed the transfer.` |
 
 - Whoever can see a case sees its whole timeline; there are no private comments.
 - A comment changes nothing about the case itself, not even its `version`.
@@ -454,33 +455,53 @@ moving from one place to another, such as a broken computer sent from a centre t
 for inspection.
 
 IT Officers and Institution Administrators see transfers (`institution.transfer.view`) and
-look after them (`institution.transfer.manage`). Other members get `403`.
+look after them (`institution.transfer.manage`). Other members get `403`, except for the one
+view described under "Transfers of a case" below.
 
 | Method and path | Needs | Purpose |
 |---|---|---|
-| `POST /` | manage | Ask for a transfer. Body: `itemDescription`, `reason`, `from`, `to`; optional `itemIdentifier`, `accessories`. |
-| `GET /?status=&locationId=&q=&page=&size=&sort=` | view | List transfers, most recently requested first. `locationId` matches a location at either end; `q` matches text in the transfer number, the item, its serial or inventory number, or an outside place. Sortable by `createdAt`, `transferNumber`. |
-| `GET /{id}` | view | Get one transfer. |
-| `PUT /{id}` | manage | Correct a transfer. Same body as `POST`, plus `version`. |
+| `POST /` | manage | Ask for a transfer. Body: `reason`, `from`, `to`; `itemDescription` unless the case supplies it; optional `itemIdentifier`, `accessories`, `caseId`. |
+| `GET /?status=&locationId=&caseId=&q=&page=&size=&sort=` | view | List transfers, most recently requested first. `locationId` matches a location at either end; `caseId` gives the transfers of one case; `q` matches text in the transfer number, the item, its serial or inventory number, or an outside place. Sortable by `createdAt`, `transferNumber`. |
+| `GET /{id}` | view | Get one transfer, with where the item is now. |
+| `PUT /{id}` | manage | Correct a transfer. Body: `itemDescription`, `reason`, `from`, `to`, `version`; optional `itemIdentifier`, `accessories`. |
+| `PUT /{id}/dispatch` | manage | Record that the item has left. Body: `dispatchedOn`, `handedOverBy`; optional `carriedBy`, `note`. Sent again later, it corrects what was recorded. |
+| `PUT /{id}/receipt` | manage | Record that the item has arrived. Body: `receivedOn`, `receivedBy`; optional `note`. Sent again later, it corrects what was recorded. |
+| `POST /{id}/cancel` | manage | Call the transfer off before the item has left. Body: `{"reason"}`. |
+| `POST /{id}/withdraw` | manage | Mark the transfer as entered by mistake, at any stage. Body: `{"reason"}`. |
+| `PUT /{id}/case/{caseId}` | manage | Say which case the transfer belongs to. No body. |
+| `DELETE /{id}/case` | manage | Take the transfer off its case again. |
 | `GET /{id}/history?page=&size=&sort=` | view | Everything that happened to the transfer, oldest first (`sort=occurredAt,desc` for newest first). Default `size` is 50. |
 
 ```json
 {
   "id": "…",
   "transferNumber": "TR-2026-0015",
-  "status": "REQUESTED",
+  "status": "RECEIVED",
   "itemDescription": "Desktop computer, Dell OptiPlex 3080",
   "itemIdentifier": "BOR/INV/2021/0456",
   "accessories": "Power cable and keyboard",
   "reason": "For inspection at Head Office, as asked in letter BOR/IT/2026/118.",
   "from": { "locationId": "…", "code": "POL", "name": "Polonnaruwa Rehabilitation Centre", "outside": false },
-  "to": { "locationId": null, "code": null, "name": "ABC Computers, Colombo 03", "outside": true },
+  "to": { "locationId": "…", "code": "HO", "name": "Head Office", "outside": false },
   "requestedBy": { "membershipId": "…", "displayName": "Nimal Silva" },
-  "version": 0,
-  "createdAt": "2026-12-20T04:30:00Z",
-  "updatedAt": "2026-12-20T04:30:00Z"
+  "dispatch": { "dispatchedOn": "2026-12-18", "handedOverBy": "K. Perera", "carriedBy": "S. Bandara (driver)", "note": "Screen cracked at one corner" },
+  "receipt": { "receivedOn": "2026-12-19", "receivedBy": "N. Silva", "note": null },
+  "closedReason": null,
+  "linkedCase": { "id": "…", "caseNumber": "IT-2026-0042", "title": "Desktop computer will not start", "status": "RECEIVED" },
+  "whereabouts": {
+    "state": "AT_DESTINATION",
+    "place": { "locationId": "…", "code": "HO", "name": "Head Office", "outside": false },
+    "heldBy": "N. Silva",
+    "since": "2026-12-19",
+    "summary": "At Head Office since 2026-12-19, received by N. Silva."
+  },
+  "version": 2,
+  "createdAt": "2026-12-17T04:30:00Z",
+  "updatedAt": "2026-12-19T09:10:00Z"
 }
 ```
+
+**What a transfer says**
 
 - **The item is described in words**: `itemDescription`, its serial or inventory number in
   `itemIdentifier`, and what travels with it in `accessories`. One item per transfer.
@@ -494,14 +515,102 @@ look after them (`institution.transfer.manage`). Other members get `403`.
   that already name it.
 - **`transferNumber`** is given by CivicDesk: per institution, in order, starting again each
   year. Two transfers asked for at the same moment never share a number, and none is skipped.
-- **Status.** A transfer starts as `REQUESTED`: the item has not gone anywhere yet. Dispatch
-  and receipt follow in the next part.
-- **Corrections are recorded.** A correction adds a `DETAILS_CHANGED` entry to the history
+
+**Stages**
+
+```
+REQUESTED ─► DISPATCHED ─► RECEIVED
+    │
+    └─► CANCELLED            (any of the first three) ─► WITHDRAWN
+```
+
+- **`REQUESTED`**: the move has been asked for; the item is still where it was.
+- **`DISPATCHED`**: set by the first `PUT /{id}/dispatch`. `dispatchedOn` cannot be in the
+  future (`400 transfer.date-in-future`). `handedOverBy` and `carriedBy` are names in words,
+  because the people who hand over and carry equipment are often not users of CivicDesk; who
+  recorded it is in the history.
+- **`RECEIVED`**: set by the first `PUT /{id}/receipt`. Only an item that has left can arrive
+  (`409 transfer.not-dispatched`), not in the future, and not before the day it left
+  (`409 transfer.received-before-dispatched`).
+- **`CANCELLED`**: called off with a reason while still `REQUESTED`. Once the item has left,
+  the transfer has to be followed to its end (`409 transfer.already-dispatched`).
+- **`WITHDRAWN`**: entered by mistake. Possible at any of the first three stages. The transfer
+  keeps what it said and its number, which is not reused.
+- A cancelled or withdrawn transfer stays on record with `closedReason`, and nothing more can
+  be done to it (`409 transfer.cancelled`, `409 transfer.withdrawn`).
+
+**Corrections**
+
+- `PUT /{id}` corrects what the transfer says and adds a `DETAILS_CHANGED` entry to the history
   whose `note` lists each changed detail with its old and new value, for example
   `From: Polonnaruwa Rehabilitation Centre → Kandy District Office`. Sending the same details
   again changes nothing and records nothing.
-- A history entry is `{ "id", "type", "actor": { "membershipId", "displayName" }, "occurredAt", "note" }`.
-  Entries are only ever added.
+- **Once the item has left, its route is a fact.** `from` and `to` can no longer be changed
+  (`409 transfer.route-fixed`); the item, its number, the accessories and the reason still can.
+  A transfer with the wrong route is withdrawn and entered again.
+- Sending `dispatch` or `receipt` again corrects what was recorded. The history gets a
+  `DETAILS_CHANGED` entry such as `Dispatch corrected. Dispatched on: 2026-12-17 → 2026-12-18`.
+  A correction cannot make the item arrive before it left.
+
+**Where the item is**
+
+`whereabouts` is worked out from what the transfer says; nothing is stored for it.
+
+| Transfer | `state` | `place` | `heldBy` | `since` |
+|---|---|---|---|---|
+| `REQUESTED`, `CANCELLED` | `AT_ORIGIN` | `from` | - | - |
+| `DISPATCHED` | `IN_TRANSIT` | - | `carriedBy`, if given | `dispatchedOn` |
+| `RECEIVED` | `AT_DESTINATION` | `to` | `receivedBy` | `receivedOn` |
+| `WITHDRAWN` | `whereabouts` is `null` | | | |
+
+`summary` says the same in one sentence. It is what this one transfer knows: an item that has
+since been moved again by another transfer is described by that other transfer.
+
+**Transfers and cases**
+
+- A transfer belongs to at most one case, chosen with `caseId` when asking for it or with
+  `PUT /{id}/case/{caseId}` later. The case must be one the caller can see
+  (`404 case.not-found`). Linking to the same case again changes nothing; linking while it
+  belongs to another case is `409 transfer.already-linked`. `DELETE /{id}/case` on a transfer
+  without a case is `404 transfer.case-not-linked`.
+- **The item can come from the case.** With `caseId` and no `itemDescription`, the case's own
+  equipment description is used, and its serial or inventory number too unless the request
+  gives one. Without either there is nothing to go by: `400 transfer.item-required`.
+- **The case's timeline is told** what happens to the transfer: `TRANSFER_LINKED`,
+  `TRANSFER_UNLINKED`, `TRANSFER_DISPATCHED`, `TRANSFER_RECEIVED`, `TRANSFER_CORRECTED`,
+  `TRANSFER_CANCELLED`, `TRANSFER_WITHDRAWN`. The entry describes the transfer in words.
+  Corrections of the item or the reason are not passed on.
+- **The case follows its equipment.** Recording the dispatch moves the case to `DISPATCHED`,
+  and recording the receipt moves it to `RECEIVED`, but only when that is a move the case
+  could make by hand at that moment (for a repair: from `AWAITING_TRANSFER`, and from
+  `DISPATCHED`). The move appears on the timeline as an ordinary `STATUS_CHANGED` entry whose
+  note begins `Followed the transfer.` In every other situation the case is told and left
+  where it is: nothing is refused, and a case is never moved backwards or past a stage.
+- Linking alone never moves a case, and neither does a correction. Cancelling or withdrawing
+  a transfer does not move the case back; IT staff put the case right by hand.
+
+**Transfers of a case**
+
+`GET /api/v1/institutions/{institutionId}/cases/{caseId}/transfers` is open to anyone who can
+see the case (someone who cannot gets `404 case.not-found`). It returns a plain list, in the
+order the transfers were asked for, with only the basic facts of each:
+
+```json
+[{
+  "id": "…", "transferNumber": "TR-2026-0015", "status": "DISPATCHED",
+  "itemDescription": "Desktop computer, Dell OptiPlex 3080", "itemIdentifier": "BOR/INV/2021/0456",
+  "from": { "…": "…" }, "to": { "…": "…" },
+  "dispatchedOn": "2026-12-18", "receivedOn": null,
+  "whereabouts": { "state": "IN_TRANSIT", "place": null, "heldBy": "S. Bandara (driver)", "since": "2026-12-18", "summary": "…" }
+}]
+```
+
+The reason, the notes, who asked for the transfer and its history stay with those who look
+after transfers. Withdrawn transfers are listed too, marked as such.
+
+A history entry is `{ "id", "type", "actor": { "membershipId", "displayName" }, "occurredAt", "note" }`,
+with `type` one of `REQUESTED`, `DETAILS_CHANGED`, `DISPATCHED`, `RECEIVED`, `CANCELLED`,
+`WITHDRAWN`, `CASE_LINKED`, `CASE_UNLINKED`. Entries are only ever added.
 
 Error codes: `transfer.not-found`, `transfer.stale-version`, and those named above.
 

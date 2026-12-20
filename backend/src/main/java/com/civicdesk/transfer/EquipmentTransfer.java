@@ -1,12 +1,15 @@
 package com.civicdesk.transfer;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 
+import com.civicdesk.shared.error.ConflictException;
 import com.civicdesk.shared.error.InvalidRequestException;
+import com.civicdesk.shared.error.NotFoundException;
 import com.civicdesk.shared.tenancy.InstitutionScopedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -18,8 +21,9 @@ import jakarta.persistence.Table;
  * One piece of equipment moving from one place to another. All rules about what a transfer
  * must say, and when it may change, live in this class.
  *
- * <p>The equipment is described in words. Places and people are referred to by id, so a
- * transfer can only point at locations and members of its own institution.
+ * <p>The equipment is described in words. Places, the member who asked and the case it belongs
+ * to are referred to by id, so a transfer can only point at things of its own institution.
+ * The people who hand the item over, carry it and take it in are named in words.
  */
 @Entity
 @Table(name = "equipment_transfer")
@@ -59,6 +63,33 @@ class EquipmentTransfer extends InstitutionScopedEntity {
 	@Column(name = "requested_by", updatable = false, nullable = false)
 	private UUID requestedBy;
 
+	@Column(name = "dispatched_on")
+	private LocalDate dispatchedOn;
+
+	@Column(name = "handed_over_by", length = 200)
+	private String handedOverBy;
+
+	@Column(name = "carried_by", length = 200)
+	private String carriedBy;
+
+	@Column(name = "dispatch_note", length = 1000)
+	private String dispatchNote;
+
+	@Column(name = "received_on")
+	private LocalDate receivedOn;
+
+	@Column(name = "received_by", length = 200)
+	private String receivedBy;
+
+	@Column(name = "receipt_note", length = 1000)
+	private String receiptNote;
+
+	@Column(name = "closed_reason", length = 500)
+	private String closedReason;
+
+	@Column(name = "case_id")
+	private UUID caseId;
+
 	protected EquipmentTransfer() {
 	}
 
@@ -78,13 +109,21 @@ class EquipmentTransfer extends InstitutionScopedEntity {
 	}
 
 	/**
-	 * Corrects what the transfer says.
+	 * Corrects what the transfer says. Once the item has left, where it came from and where it
+	 * is going are facts and can no longer be changed; everything else still can.
 	 * @param placeNames gives a place its name, for describing a change of route
 	 * @return what changed, one line per detail, in words fit for the transfer's history;
 	 * empty if the new details are the same as the old
 	 */
 	List<String> changeDetails(TransferDetails details, Function<TransferPlace, String> placeNames) {
+		requireOpen();
 		check(details);
+		boolean routeChanged = !getFrom().equals(details.from()) || !getTo().equals(details.to());
+		if (routeChanged && this.status.hasLeft()) {
+			throw new ConflictException("transfer.route-fixed",
+					"The item has already left, so where it came from and where it is going can no longer be"
+							+ " changed. If the transfer was entered wrongly, withdraw it and enter it again.");
+		}
 		List<String> changes = new ArrayList<>();
 		describe(changes, "Item", this.itemDescription, details.itemDescription());
 		describe(changes, "Serial or inventory number", this.itemIdentifier, details.itemIdentifier());
@@ -103,6 +142,150 @@ class EquipmentTransfer extends InstitutionScopedEntity {
 		return changes;
 	}
 
+	/**
+	 * Records that the item has left.
+	 * @param today the current date where the institution is
+	 */
+	void dispatch(TransferDispatch dispatch, LocalDate today) {
+		requireOpen();
+		if (this.status != TransferStatus.REQUESTED) {
+			throw new ConflictException("transfer.already-dispatched", "This transfer has already been dispatched.");
+		}
+		check(dispatch, today);
+		apply(dispatch);
+		this.status = TransferStatus.DISPATCHED;
+	}
+
+	/**
+	 * Corrects what was recorded when the item left.
+	 * @return what changed, in words fit for the transfer's history; empty if nothing did
+	 */
+	List<String> correctDispatch(TransferDispatch dispatch, LocalDate today) {
+		requireOpen();
+		requireLeft();
+		check(dispatch, today);
+		if (this.receivedOn != null) {
+			requireNotReceivedBeforeDispatched(dispatch.dispatchedOn(), this.receivedOn);
+		}
+		List<String> changes = new ArrayList<>();
+		describe(changes, "Dispatched on", this.dispatchedOn, dispatch.dispatchedOn());
+		describe(changes, "Handed over by", this.handedOverBy, dispatch.handedOverBy());
+		describe(changes, "Carried by", this.carriedBy, dispatch.carriedBy());
+		if (!Objects.equals(this.dispatchNote, dispatch.note())) {
+			changes.add("Dispatch note changed");
+		}
+		apply(dispatch);
+		return changes;
+	}
+
+	/**
+	 * Records that the item has arrived and who took it in. Only an item that left can arrive.
+	 * @param today the current date where the institution is
+	 */
+	void receive(TransferReceipt receipt, LocalDate today) {
+		requireOpen();
+		requireLeft();
+		if (this.status == TransferStatus.RECEIVED) {
+			throw new ConflictException("transfer.already-received", "This transfer has already been received.");
+		}
+		check(receipt, today);
+		apply(receipt);
+		this.status = TransferStatus.RECEIVED;
+	}
+
+	/**
+	 * Corrects what was recorded when the item arrived.
+	 * @return what changed, in words fit for the transfer's history; empty if nothing did
+	 */
+	List<String> correctReceipt(TransferReceipt receipt, LocalDate today) {
+		requireOpen();
+		if (this.status != TransferStatus.RECEIVED) {
+			throw new ConflictException("transfer.not-received",
+					"Only a transfer that was received has receipt details.");
+		}
+		check(receipt, today);
+		List<String> changes = new ArrayList<>();
+		describe(changes, "Received on", this.receivedOn, receipt.receivedOn());
+		describe(changes, "Received by", this.receivedBy, receipt.receivedBy());
+		if (!Objects.equals(this.receiptNote, receipt.note())) {
+			changes.add("Receipt note changed");
+		}
+		apply(receipt);
+		return changes;
+	}
+
+	/**
+	 * Calls the move off. Only possible while the item is still where it was: once it has
+	 * left, the transfer has to be followed to its end.
+	 */
+	void cancel(String reason) {
+		requireOpen();
+		if (this.status != TransferStatus.REQUESTED) {
+			throw new ConflictException("transfer.already-dispatched",
+					"The item has already left, so the transfer can no longer be cancelled. If it was entered by"
+							+ " mistake, withdraw it.");
+		}
+		this.closedReason = required(reason);
+		this.status = TransferStatus.CANCELLED;
+	}
+
+	/**
+	 * Marks the transfer as entered by mistake. It stays on record, with whatever it said, and
+	 * nothing more can be done to it.
+	 */
+	void withdraw(String reason) {
+		requireOpen();
+		this.closedReason = required(reason);
+		this.status = TransferStatus.WITHDRAWN;
+	}
+
+	/**
+	 * Says which case the transfer belongs to. A transfer belongs to one case at most.
+	 * @return whether this changed anything; linking to the same case again does not
+	 */
+	boolean linkToCase(UUID caseId) {
+		requireOpen();
+		if (caseId.equals(this.caseId)) {
+			return false;
+		}
+		if (this.caseId != null) {
+			throw new ConflictException("transfer.already-linked",
+					"This transfer already belongs to another case. Take that link off first.");
+		}
+		this.caseId = caseId;
+		return true;
+	}
+
+	/** @return the case the transfer belonged to */
+	UUID unlinkFromCase() {
+		requireOpen();
+		if (this.caseId == null) {
+			throw new NotFoundException("transfer.case-not-linked", "This transfer is not linked to a case.");
+		}
+		UUID previous = this.caseId;
+		this.caseId = null;
+		return previous;
+	}
+
+	/** @throws ConflictException if the transfer was cancelled or withdrawn */
+	void requireOpen() {
+		if (this.status == TransferStatus.CANCELLED) {
+			throw new ConflictException("transfer.cancelled",
+					"This transfer was cancelled and can no longer be changed.");
+		}
+		if (this.status == TransferStatus.WITHDRAWN) {
+			throw new ConflictException("transfer.withdrawn",
+					"This transfer was entered by mistake and can no longer be changed.");
+		}
+	}
+
+	private void requireLeft() {
+		if (!this.status.hasLeft()) {
+			throw new ConflictException("transfer.not-dispatched",
+					"The item has not been dispatched yet. Record the dispatch first.");
+		}
+	}
+
 	/** What every transfer must say, and which journeys make sense. */
 	private static void check(TransferDetails details) {
 		if (details.itemDescription() == null || details.reason() == null) {
@@ -118,6 +301,43 @@ class EquipmentTransfer extends InstitutionScopedEntity {
 			throw new InvalidRequestException("transfer.same-place",
 					"The item cannot be transferred to the place it is already in.");
 		}
+	}
+
+	private static void check(TransferDispatch dispatch, LocalDate today) {
+		if (dispatch.dispatchedOn() == null || dispatch.handedOverBy() == null) {
+			throw new IllegalArgumentException("A dispatch needs the day the item left and who handed it over.");
+		}
+		if (dispatch.dispatchedOn().isAfter(today)) {
+			throw new InvalidRequestException("transfer.date-in-future",
+					"An item cannot have been dispatched in the future.");
+		}
+	}
+
+	private void check(TransferReceipt receipt, LocalDate today) {
+		if (receipt.receivedOn() == null || receipt.receivedBy() == null) {
+			throw new IllegalArgumentException("A receipt needs the day the item arrived and who took it in.");
+		}
+		if (receipt.receivedOn().isAfter(today)) {
+			throw new InvalidRequestException("transfer.date-in-future",
+					"An item cannot have been received in the future.");
+		}
+		requireNotReceivedBeforeDispatched(this.dispatchedOn, receipt.receivedOn());
+	}
+
+	private static void requireNotReceivedBeforeDispatched(LocalDate dispatchedOn, LocalDate receivedOn) {
+		if (receivedOn.isBefore(dispatchedOn)) {
+			throw new ConflictException("transfer.received-before-dispatched",
+					"The item was dispatched on " + dispatchedOn + " and received on " + receivedOn
+							+ ". It cannot arrive before it left; correct whichever is wrong.");
+		}
+	}
+
+	private static String required(String reason) {
+		String tidied = TransferDetails.tidy(reason);
+		if (tidied == null) {
+			throw new IllegalArgumentException("A reason is needed.");
+		}
+		return tidied;
 	}
 
 	private static void describe(List<String> changes, String label, Object before, Object after) {
@@ -139,6 +359,19 @@ class EquipmentTransfer extends InstitutionScopedEntity {
 		this.fromPlace = details.from().outsidePlace();
 		this.toLocationId = details.to().locationId();
 		this.toPlace = details.to().outsidePlace();
+	}
+
+	private void apply(TransferDispatch dispatch) {
+		this.dispatchedOn = dispatch.dispatchedOn();
+		this.handedOverBy = dispatch.handedOverBy();
+		this.carriedBy = dispatch.carriedBy();
+		this.dispatchNote = dispatch.note();
+	}
+
+	private void apply(TransferReceipt receipt) {
+		this.receivedOn = receipt.receivedOn();
+		this.receivedBy = receipt.receivedBy();
+		this.receiptNote = receipt.note();
 	}
 
 	/** The item in a few words, for people who see the transfer mentioned elsewhere. */
@@ -183,6 +416,28 @@ class EquipmentTransfer extends InstitutionScopedEntity {
 
 	UUID getRequestedBy() {
 		return this.requestedBy;
+	}
+
+	/** What was recorded when the item left, or {@code null} if it has not. */
+	TransferDispatch getDispatch() {
+		return (this.dispatchedOn != null)
+				? new TransferDispatch(this.dispatchedOn, this.handedOverBy, this.carriedBy, this.dispatchNote) : null;
+	}
+
+	/** What was recorded when the item arrived, or {@code null} if it has not. */
+	TransferReceipt getReceipt() {
+		return (this.receivedOn != null) ? new TransferReceipt(this.receivedOn, this.receivedBy, this.receiptNote)
+				: null;
+	}
+
+	/** Why the transfer was cancelled or withdrawn. */
+	String getClosedReason() {
+		return this.closedReason;
+	}
+
+	/** The case the transfer belongs to, or {@code null}. */
+	UUID getCaseId() {
+		return this.caseId;
 	}
 
 }

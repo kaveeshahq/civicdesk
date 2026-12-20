@@ -244,7 +244,7 @@ erDiagram
         uuid id PK
         uuid institution_id FK
         uuid case_id FK
-        varchar activity_type "REPORTED, DETAILS_CHANGED, STATUS_CHANGED, ASSIGNED, NEXT_ACTION_CHANGED, COMMENT, LETTER_LINKED, LETTER_UNLINKED, LETTER_SENT, LETTER_WITHDRAWN"
+        varchar activity_type "REPORTED, DETAILS_CHANGED, STATUS_CHANGED, ASSIGNED, NEXT_ACTION_CHANGED, COMMENT, LETTER_LINKED, LETTER_UNLINKED, LETTER_SENT, LETTER_WITHDRAWN, TRANSFER_LINKED, TRANSFER_UNLINKED, TRANSFER_DISPATCHED, TRANSFER_RECEIVED, TRANSFER_CORRECTED, TRANSFER_CANCELLED, TRANSFER_WITHDRAWN"
         uuid actor FK "the membership of whoever did it"
         timestamptz occurred_at
         varchar from_status
@@ -364,20 +364,21 @@ erDiagram
 
 ## Equipment transfer tables (institution-owned)
 
-Added in Phase 6 (`V0012`).
+Added in Phase 6 (`V0012`, `V0013`).
 
 ```mermaid
 erDiagram
     institution ||--o{ equipment_transfer : "has"
     location ||--o{ equipment_transfer : "from / to"
     institution_membership ||--o{ equipment_transfer : "requested by"
+    service_case ||--o{ equipment_transfer : "belongs to"
     equipment_transfer ||--o{ equipment_transfer_activity : "history"
 
     equipment_transfer {
         uuid id PK
         uuid institution_id FK
         varchar transfer_number "TR-2026-0015, unique per institution"
-        varchar status "REQUESTED"
+        varchar status "REQUESTED, DISPATCHED, RECEIVED, CANCELLED, WITHDRAWN"
         varchar item_description
         varchar item_identifier "serial or inventory number"
         varchar accessories
@@ -387,6 +388,15 @@ erDiagram
         uuid to_location_id FK "or to_place"
         varchar to_place "an outside place, in words"
         uuid requested_by FK "a membership"
+        date dispatched_on
+        varchar handed_over_by "a name, in words"
+        varchar carried_by "a driver, a vehicle, a courier"
+        varchar dispatch_note
+        date received_on
+        varchar received_by "a name, in words"
+        varchar receipt_note
+        varchar closed_reason "why it was cancelled or withdrawn"
+        uuid case_id FK "the case it belongs to, if any"
         bigint version
         timestamptz created_at
         timestamptz updated_at
@@ -396,7 +406,7 @@ erDiagram
         uuid id PK
         uuid institution_id FK
         uuid transfer_id FK
-        varchar activity_type "REQUESTED, DETAILS_CHANGED"
+        varchar activity_type "REQUESTED, DETAILS_CHANGED, DISPATCHED, RECEIVED, CANCELLED, WITHDRAWN, CASE_LINKED, CASE_UNLINKED"
         uuid actor FK "the membership of whoever did it"
         timestamptz occurred_at
         varchar note
@@ -416,6 +426,20 @@ erDiagram
   ends are different locations (`ck_equipment_transfer_route`).
 - Both location columns are paired with `institution_id`, so a transfer can only run between
   locations of its own institution.
+- A transfer that is on its way or has arrived says when it left and who handed it over; one
+  that was only asked for, or cancelled, says nothing about leaving
+  (`ck_equipment_transfer_dispatch`).
+- Only a transfer that left can have arrived, not before the day it left, and it says when and
+  who took it in (`ck_equipment_transfer_receipt`).
+- Exactly the cancelled and withdrawn transfers give a reason
+  (`ck_equipment_transfer_closed_reason`). A withdrawn transfer keeps whatever it said.
+- The people who hand over, carry and take in an item are names in words, not memberships:
+  they are often not users. Which member recorded it is in the history.
+- `case_id` is paired with `institution_id`, so a transfer can only belong to a case of its
+  own institution. A transfer belongs to at most one case.
+- A case's timeline mentions its transfers in words only, as it does its letters.
+  `service_case_activity` holds no reference to a transfer, so cases do not depend on transfers.
+- Where an item is, is not stored. It is worked out from the transfer's stage each time.
 - `equipment_transfer_activity` is the transfer's history. The application may only read it
   and add to it.
 - `equipment_transfer_number` works like `service_case_number`, with one counter per

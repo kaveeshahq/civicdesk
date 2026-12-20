@@ -30,6 +30,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
@@ -297,6 +298,29 @@ class CaseService {
 					activity.getToStatus(), Person.of(people.get(activity.getFromAssignee())),
 					Person.of(people.get(activity.getToAssignee())), activity.getNote()))
 			.toList();
+	}
+
+	/**
+	 * Moves a case on because its equipment moved, when that is the case's next step anyway.
+	 * Nothing is refused here: if the case is not at the point where this move could be made
+	 * by hand, or the member is not someone who moves cases, the case is left where it is.
+	 * @param note says what the case followed, for its timeline
+	 * @return whether the case moved
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	boolean followEquipment(UUID caseId, CaseStatus target, String note, InstitutionAccess access) {
+		ServiceCase serviceCase = this.cases.findById(caseId)
+			.orElseThrow(() -> new NotFoundException("case.not-found", "No case has the id " + caseId + "."));
+		if (!access.may(Authorities.INSTITUTION_CASE_MANAGE)
+				|| serviceCase.getStatus() == CaseStatus.AWAITING_APPROVAL) {
+			return false;
+		}
+		if (!CaseWorkflow.next(serviceCase.getType(), serviceCase.getStatus(), wasDispatched(serviceCase))
+			.contains(target)) {
+			return false;
+		}
+		move(serviceCase, target, note, null, access);
+		return true;
 	}
 
 	private void assign(ServiceCase serviceCase, UUID membershipId, InstitutionAccess access) {

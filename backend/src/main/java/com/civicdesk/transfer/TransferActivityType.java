@@ -5,6 +5,19 @@ enum TransferActivityType {
 
 	REQUESTED,
 
-	DETAILS_CHANGED
+	/** Something the transfer says was corrected, including how it left or arrived. */
+	DETAILS_CHANGED,
+
+	DISPATCHED,
+
+	RECEIVED,
+
+	CANCELLED,
+
+	WITHDRAWN,
+
+	CASE_LINKED,
+
+	CASE_UNLINKED
 
 }

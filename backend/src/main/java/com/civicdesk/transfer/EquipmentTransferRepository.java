@@ -1,5 +1,6 @@
 package com.civicdesk.transfer;
 
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -14,5 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 interface EquipmentTransferRepository
 		extends JpaRepository<EquipmentTransfer, UUID>, JpaSpecificationExecutor<EquipmentTransfer> {
+
+	/** The transfers that belong to a case, in the order they were asked for. */
+	List<EquipmentTransfer> findByCaseIdOrderByCreatedAtAscIdAsc(UUID caseId);
 
 }

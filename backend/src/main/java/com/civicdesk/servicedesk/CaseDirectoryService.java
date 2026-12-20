@@ -21,9 +21,12 @@ class CaseDirectoryService implements CaseDirectory, CaseTimeline {
 
 	private final CaseActivityRepository activities;
 
-	CaseDirectoryService(ServiceCaseRepository cases, CaseActivityRepository activities) {
+	private final CaseService caseService;
+
+	CaseDirectoryService(ServiceCaseRepository cases, CaseActivityRepository activities, CaseService caseService) {
 		this.cases = cases;
 		this.activities = activities;
+		this.caseService = caseService;
 	}
 
 	@Override
@@ -47,9 +50,29 @@ class CaseDirectoryService implements CaseDirectory, CaseTimeline {
 	}
 
 	@Override
+	@Transactional(readOnly = true)
+	public Optional<CaseEquipment> findEquipment(UUID caseId) {
+		return this.cases.findById(caseId)
+			.filter((serviceCase) -> serviceCase.getEquipmentDescription() != null)
+			.map((serviceCase) -> new CaseEquipment(serviceCase.getEquipmentDescription(),
+					serviceCase.getEquipmentIdentifier()));
+	}
+
+	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void recordLetter(UUID caseId, CaseLetterEvent event, UUID actor, String description) {
 		this.activities.save(CaseActivity.letter(caseId, event.activityType(), actor, description));
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void recordTransfer(UUID caseId, CaseTransferEvent event, InstitutionAccess access, String description) {
+		this.activities
+			.save(CaseActivity.transfer(caseId, event.activityType(), access.membershipId(), description));
+		if (event.stageThatFollows() != null) {
+			this.caseService.followEquipment(caseId, event.stageThatFollows(), "Followed the transfer. " + description,
+					access);
+		}
 	}
 
 	private static CaseRef toRef(ServiceCase serviceCase) {

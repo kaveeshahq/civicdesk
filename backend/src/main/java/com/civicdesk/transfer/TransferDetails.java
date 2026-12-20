@@ -21,7 +21,7 @@ record TransferDetails(String itemDescription, String itemIdentifier, String acc
 		reason = tidy(reason);
 	}
 
-	private static String tidy(String text) {
+	static String tidy(String text) {
 		return (text == null || text.isBlank()) ? null : text.strip();
 	}
 
