@@ -42,7 +42,9 @@ class InstitutionTableConventionIT {
 			// One counter per institution, direction and year, keyed by exactly those columns.
 			"letter_register_number",
 			// One counter per institution and year, keyed by exactly those two columns.
-			"equipment_transfer_number");
+			"equipment_transfer_number",
+			// One counter per institution, keyed by exactly that column.
+			"asset_number");
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;

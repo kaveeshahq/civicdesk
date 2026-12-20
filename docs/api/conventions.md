@@ -172,7 +172,8 @@ Roles and what they permit so far:
 | Role | Permissions |
 |---|---|
 | `INSTITUTION_ADMIN` | Everything below, plus `institution.member.manage` and `institution.structure.manage` |
-| `IT_OFFICER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-all`, `institution.case.manage`, `institution.correspondence.view`, `institution.correspondence.manage`, `institution.transfer.view`, `institution.transfer.manage` |
+| `IT_OFFICER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-all`, `institution.case.manage`, `institution.correspondence.view`, `institution.correspondence.manage`, `institution.transfer.view`, `institution.transfer.manage`, `institution.asset.view`, `institution.asset.manage` |
+| `ASSET_MANAGER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.asset.view`, `institution.asset.manage` |
 | `DEPARTMENT_MANAGER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-department`, `institution.case.approve` |
 | `STAFF` | `institution.structure.view`, `institution.case.report` |
 
@@ -691,6 +692,93 @@ reached. The response has the same shape. What differs is only the names:
 
 Error codes: `transfer.not-found`, `transfer.stale-version`, `transfer.file-not-found`, and
 those named above.
+
+## Assets
+
+Under `/api/v1/institutions/{institutionId}/assets`. The asset register holds the institution's
+IT equipment, one entry per piece: what it is, how the institution identifies it, where it is
+kept, what state it is in, and when and from whom it was bought.
+
+IT Officers, Asset Managers and Institution Administrators see the register
+(`institution.asset.view`) and keep it (`institution.asset.manage`). Other members get `403`.
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `POST /` | manage | Enter an asset. Body: `category`, `description`, `locationId`; optional `inventoryNumber`, `serialNumber`, `status`, `condition`, `purchasedOn`, `supplier`, `purchaseCost`, `purchaseReference`, `warrantyUntil`, `notes`. |
+| `GET /?status=&category=&condition=&locationId=&warranty=&q=&page=&size=&sort=` | view | List assets, most recently entered first. `q` matches text in the asset number, the description, the inventory or serial number, the supplier or the purchase reference. Sortable by `createdAt`, `assetNumber`, `description`, `purchasedOn`, `warrantyUntil`. |
+| `GET /{id}` | view | Get one asset. |
+| `PUT /{id}` | manage | Correct what the entry says. Body: `category`, `description`, `version`; optional `inventoryNumber`, `serialNumber`, `purchasedOn`, `supplier`, `purchaseCost`, `purchaseReference`, `warrantyUntil`, `notes`. |
+| `POST /{id}/withdraw` | manage | Mark the entry as made by mistake. Body: `{"reason"}`. |
+| `GET /{id}/history?page=&size=&sort=` | view | Everything that happened to the entry, oldest first (`sort=occurredAt,desc` for newest first). Default `size` is 50. |
+
+```json
+{
+  "id": "…",
+  "assetNumber": "AST-0042",
+  "status": "IN_USE",
+  "category": "DESKTOP",
+  "description": "Dell OptiPlex 3080",
+  "inventoryNumber": "BOR/INV/2021/0456",
+  "serialNumber": "7XK2M93",
+  "condition": "FAIR",
+  "location": { "id": "…", "code": "POL", "name": "Polonnaruwa Rehabilitation Centre" },
+  "purchasedOn": "2021-03-15",
+  "supplier": "Metropolitan Computers (Pvt) Ltd",
+  "purchaseCost": 185000.00,
+  "purchaseReference": "PO/2021/118",
+  "warrantyUntil": "2024-03-14",
+  "warrantyState": "EXPIRED",
+  "notes": "8 GB RAM, 256 GB SSD",
+  "registeredBy": { "membershipId": "…", "displayName": "Nimal Silva" },
+  "withdrawnReason": null,
+  "version": 0,
+  "createdAt": "2026-12-20T04:30:00Z",
+  "updatedAt": "2026-12-20T04:30:00Z"
+}
+```
+
+**What an entry says**
+
+- **Two numbers.** `assetNumber` is given by CivicDesk: per institution, in order, never reused,
+  and not starting again each year. `inventoryNumber` is the number in the institution's own
+  inventory book, typed in as it stands there. It is optional, because not every piece is in
+  the book yet.
+- **An inventory number names one piece of equipment.** A second asset with the same number,
+  however it is typed (capitals or not), is refused with `409 asset.inventory-number-taken`.
+  Serial numbers may repeat.
+- **`category`** is one of `DESKTOP`, `LAPTOP`, `MONITOR`, `PRINTER`, `SCANNER`, `UPS`,
+  `NETWORK_DEVICE`, `SERVER`, `PROJECTOR`, `OTHER`. The list is the same for every institution.
+- **`status`** says what the asset is being used for: `IN_USE`, `IN_STORE` (the default) or
+  `UNDER_REPAIR`. **`condition`** says what state it is in: `GOOD` (the default), `FAIR`, `POOR`
+  or `NOT_WORKING`. The two are separate: a computer in store can be in poor condition.
+- **`locationId`** is where the asset is kept. The location must exist in the institution
+  (`404 location.not-found`) and still be in use (`409 location.inactive`).
+- **Purchase details are plain facts**, all optional. `purchaseCost` is in rupees, with at most
+  two decimals and not less than zero. `purchasedOn` cannot be in the future
+  (`400 asset.date-in-future`).
+- **`warrantyUntil`** is the last day of the warranty, and cannot be before `purchasedOn`
+  (`400 asset.warranty-before-purchase`). `warrantyState` is worked out each time the asset is
+  read: `UNDER_WARRANTY` up to and including that day, `EXPIRED` after it, `NOT_RECORDED` when
+  no day was given. `warranty=` in the list filters by it.
+
+**Corrections and mistakes**
+
+- `PUT /{id}` replaces what the entry says about the piece of equipment and its purchase; a
+  detail that is left out is cleared. It adds a `DETAILS_CHANGED` entry to the history whose
+  `note` lists each changed detail with its old and new value, for example
+  `Purchase cost: 185000.00 → 187500.50`. Sending the same details again changes nothing and
+  records nothing.
+- `PUT /{id}` does not change `status`, `condition` or the location. Those are things that
+  happen to an asset, not corrections of its description, and get their own requests in 7B.
+- **`WITHDRAWN`**: an entry made by mistake is withdrawn with a reason, not deleted. It stays in
+  the register with `withdrawnReason`, keeps its asset number, and nothing more can be done to
+  it (`409 asset.withdrawn`). It gives up its inventory number, so the right entry can carry it.
+- A status of `WITHDRAWN` cannot be chosen when entering an asset (`400 asset.status-invalid`).
+
+A history entry is `{ "id", "type", "actor": { "membershipId", "displayName" }, "occurredAt", "note" }`,
+with `type` one of `REGISTERED`, `DETAILS_CHANGED`, `WITHDRAWN`. Entries are only ever added.
+
+Error codes: `asset.not-found`, `asset.stale-version`, and those named above.
 
 ## Members
 

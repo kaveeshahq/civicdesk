@@ -7,8 +7,7 @@ import com.civicdesk.shared.security.Authorities;
 /**
  * The built-in roles a member can hold in an institution, and what each one permits.
  *
- * <p>A member may hold several roles; their permissions are added together. Permissions for
- * assets are added to these roles as that feature is built.
+ * <p>A member may hold several roles; their permissions are added together.
  */
 enum InstitutionRole {
 
@@ -19,18 +18,30 @@ enum InstitutionRole {
 					Authorities.INSTITUTION_CASE_REPORT, Authorities.INSTITUTION_CASE_VIEW_ALL,
 					Authorities.INSTITUTION_CASE_MANAGE, Authorities.INSTITUTION_CASE_APPROVE,
 					Authorities.INSTITUTION_CORRESPONDENCE_VIEW, Authorities.INSTITUTION_CORRESPONDENCE_MANAGE,
-					Authorities.INSTITUTION_TRANSFER_VIEW, Authorities.INSTITUTION_TRANSFER_MANAGE)),
+					Authorities.INSTITUTION_TRANSFER_VIEW, Authorities.INSTITUTION_TRANSFER_MANAGE,
+					Authorities.INSTITUTION_ASSET_VIEW, Authorities.INSTITUTION_ASSET_MANAGE)),
 
 	/**
 	 * IT operations staff: sees every case and works on them, keeps the correspondence register
-	 * and looks after equipment transfers.
+	 * and the asset register, and looks after equipment transfers.
 	 */
 	IT_OFFICER("IT Officer",
 			Set.of(Authorities.INSTITUTION_MEMBER_VIEW, Authorities.INSTITUTION_STRUCTURE_VIEW,
 					Authorities.INSTITUTION_CASE_REPORT, Authorities.INSTITUTION_CASE_VIEW_ALL,
 					Authorities.INSTITUTION_CASE_MANAGE, Authorities.INSTITUTION_CORRESPONDENCE_VIEW,
 					Authorities.INSTITUTION_CORRESPONDENCE_MANAGE, Authorities.INSTITUTION_TRANSFER_VIEW,
-					Authorities.INSTITUTION_TRANSFER_MANAGE)),
+					Authorities.INSTITUTION_TRANSFER_MANAGE, Authorities.INSTITUTION_ASSET_VIEW,
+					Authorities.INSTITUTION_ASSET_MANAGE)),
+
+	/**
+	 * Keeps the asset register without being IT staff, such as a store keeper. Sees who works
+	 * here and where, because equipment is held by people and kept at locations, and reports
+	 * cases like any member of staff.
+	 */
+	ASSET_MANAGER("Asset Manager",
+			Set.of(Authorities.INSTITUTION_MEMBER_VIEW, Authorities.INSTITUTION_STRUCTURE_VIEW,
+					Authorities.INSTITUTION_CASE_REPORT, Authorities.INSTITUTION_ASSET_VIEW,
+					Authorities.INSTITUTION_ASSET_MANAGE)),
 
 	/** Follows the cases of their own department and decides those waiting for approval. */
 	DEPARTMENT_MANAGER("Department Manager",

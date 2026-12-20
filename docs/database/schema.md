@@ -98,7 +98,7 @@ erDiagram
         uuid id PK
         uuid institution_id FK
         uuid membership_id FK "with institution_id, so it must be the same institution"
-        varchar role_code "INSTITUTION_ADMIN, IT_OFFICER, DEPARTMENT_MANAGER, STAFF"
+        varchar role_code "INSTITUTION_ADMIN, IT_OFFICER, ASSET_MANAGER, DEPARTMENT_MANAGER, STAFF"
         timestamptz revoked_at "null = currently held"
         uuid revoked_by FK
         bigint version
@@ -467,6 +467,85 @@ erDiagram
   and add to it.
 - `equipment_transfer_number` works like `service_case_number`, with one counter per
   institution and year.
+
+## Asset tables (institution-owned)
+
+Added in Phase 7 (`V0015`).
+
+```mermaid
+erDiagram
+    institution ||--o{ asset : "has"
+    location ||--o{ asset : "kept at"
+    institution_membership ||--o{ asset : "registered by"
+    asset ||--o{ asset_activity : "history"
+
+    asset {
+        uuid id PK
+        uuid institution_id FK
+        varchar asset_number "AST-0042, unique per institution"
+        varchar status "IN_USE, IN_STORE, UNDER_REPAIR, WITHDRAWN"
+        varchar category "DESKTOP, LAPTOP, MONITOR, PRINTER, SCANNER, UPS, NETWORK_DEVICE, SERVER, PROJECTOR, OTHER"
+        varchar description "make and model, in words"
+        varchar inventory_number "the institution's own, unique while not withdrawn"
+        varchar serial_number "the manufacturer's"
+        varchar physical_condition "GOOD, FAIR, POOR, NOT_WORKING"
+        uuid location_id FK "where it is kept"
+        date purchased_on
+        varchar supplier
+        numeric purchase_cost "rupees, two decimals"
+        varchar purchase_reference "order, invoice or goods received note"
+        date warranty_until "the last day of the warranty"
+        varchar notes
+        varchar withdrawn_reason "why the entry was made by mistake"
+        uuid registered_by FK "a membership"
+        bigint version
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    asset_activity {
+        uuid id PK
+        uuid institution_id FK
+        uuid asset_id FK
+        varchar activity_type "REGISTERED, DETAILS_CHANGED, WITHDRAWN"
+        uuid actor FK "the membership of whoever did it"
+        timestamptz occurred_at
+        varchar note
+    }
+
+    asset_number {
+        uuid institution_id PK
+        integer last_number
+    }
+```
+
+- A row of `asset` is one piece of equipment. Cases and transfers written before the register
+  existed describe their equipment in words and do not point here; linking them comes in 7C.
+- `location_id` is paired with `institution_id`, so an asset can only be kept at a location of
+  its own institution.
+- **One inventory number, one asset.** `uq_asset_inventory_number` is a unique index on the
+  number in lower case, so `BOR/INV/2021/0456` and `bor/inv/2021/0456` are the same number.
+  It leaves out rows without a number and withdrawn rows: an entry made by mistake gives its
+  number up.
+- Serial numbers are not unique. Two manufacturers can use the same one.
+- The database holds the rules of an entry itself:
+  - the status, category and condition are ones the application knows (`ck_asset_status`,
+    `ck_asset_category`, `ck_asset_condition`);
+  - the description and every optional text are trimmed and not empty (`ck_asset_description`,
+    `ck_asset_inventory_number`, `ck_asset_serial_number`, `ck_asset_supplier`,
+    `ck_asset_purchase_reference`, `ck_asset_notes`);
+  - a cost is not less than zero (`ck_asset_purchase_cost`);
+  - a warranty does not end before the day of purchase (`ck_asset_warranty`);
+  - exactly the withdrawn entries give a reason (`ck_asset_withdrawn_reason`).
+- That an asset was not bought in the future is a rule of the application: the database has no
+  fixed idea of "today" for an institution.
+- Whether an asset is under warranty is not stored. It is worked out from `warranty_until`
+  each time.
+- `asset_activity` is the entry's history. The application may only read it and add to it.
+- `asset_number` works like `service_case_number`, with one counter per institution and no
+  year: an asset keeps its number for as long as it is kept.
+- `V0015` also adds `ASSET_MANAGER` to the roles a membership can hold
+  (`ck_membership_role_code`).
 
 ## The pattern for institution-owned tables
 

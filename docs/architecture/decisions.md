@@ -379,3 +379,55 @@ Worked out while building 6C.
   entered as a new transfer and is not connected to the first. Nothing checks that a signed
   handover note was attached before a transfer is received. The limits of letter files apply
   to transfer files too.
+
+## 19. Phase 7 decisions: the asset register
+
+- **Its own module.** `asset` depends on organization, access control and shared. Cases and
+  transfers will point at an asset by id; the asset module knows nothing of them.
+- **Two numbers.** CivicDesk gives each asset a running number per institution (`AST-0042`)
+  that does not start again each year, because a piece of equipment is kept for many years.
+  The number from the institution's inventory book is typed in, is optional, and names one
+  piece of equipment only.
+- **A fixed list of categories**, the same for every institution. Letting an institution define
+  its own is left for later.
+- **Purchase and warranty are plain fields.** Whether an asset is under warranty is worked out
+  from the date. Linking an asset to its procurement waits for Phase 8.
+- **Status and condition are separate.** What an asset is used for (in use, in store, under
+  repair, disposed) and what state it is in (good, fair, poor, not working) change for
+  different reasons and are asked about separately.
+- **An asset is held by a person, a department, or both** (7B). The person is a member if they
+  have an account, otherwise a name in words.
+- **The asset follows its transfers** (7C). When a transfer that names the asset is received,
+  the asset's location becomes the destination. The transfers module reports; the asset
+  module decides.
+- **A new role, Asset Manager**, for someone who keeps the register without being IT staff,
+  such as a store keeper. Institution Administrators and IT Officers keep it too. Staff will
+  see the equipment assigned to them, and Department Managers their department's (7B).
+- **Cases and transfers can name an asset** in place of typing the equipment (7C). The
+  description is copied at that moment, so old records do not change when an asset is
+  corrected. Equipment that is not in the register can still be typed in words.
+- **Maintenance records** are simple entries on the asset, and the **service history** is a
+  read-only view of its cases, transfers, maintenance and assignments together (7C).
+- **Existing cases and transfers are left alone.** Nothing is matched to assets automatically.
+- **Known limits:** no barcode or QR labels, no depreciation or book value, no bulk import, no
+  software licences, and still one item per transfer.
+
+Worked out while building 7A:
+
+- **Inventory numbers are compared without regard to capitals**, and the database holds that
+  rule with a unique index, so two people entering the same number at the same moment cannot
+  both succeed. The number is kept as it was typed.
+- **A withdrawn entry gives its inventory number up.** The usual mistake is entering the same
+  computer twice; the right entry must be able to carry the number afterwards.
+- **Serial numbers are not unique.** Different manufacturers do reuse them, and refusing a
+  true serial number would be worse than allowing a repeated one.
+- **Where an asset is kept is asked when it is entered.** An asset with no location would be
+  the very thing the register exists to prevent.
+- **Correcting the description does not change status, condition or location.** Those are
+  things that happen to an asset and get their own requests, with their own history entries,
+  in 7B. Until then they are set when the asset is entered.
+- **The Asset Manager also sees members and the institution's structure**, because equipment is
+  held by people and kept at locations, and reports cases like any member of staff. Nothing
+  else of what IT staff may do comes with the role.
+- **Money is rupees with two decimals**, stored as an exact number, never as a floating-point
+  one.

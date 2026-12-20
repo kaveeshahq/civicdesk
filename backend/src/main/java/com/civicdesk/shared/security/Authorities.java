@@ -52,6 +52,12 @@ public final class Authorities {
 	/** Look after equipment transfers: ask for them and keep their records up to date. */
 	public static final String INSTITUTION_TRANSFER_MANAGE = "institution.transfer.manage";
 
+	/** See the asset register: the institution's IT equipment and what is known about each piece. */
+	public static final String INSTITUTION_ASSET_VIEW = "institution.asset.view";
+
+	/** Keep the asset register: enter equipment and keep its entries up to date. */
+	public static final String INSTITUTION_ASSET_MANAGE = "institution.asset.manage";
+
 	private Authorities() {
 	}
 
