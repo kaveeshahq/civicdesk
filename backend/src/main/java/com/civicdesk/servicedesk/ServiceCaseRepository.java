@@ -1,5 +1,6 @@
 package com.civicdesk.servicedesk;
 
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -13,5 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Transactional(readOnly = true)
 interface ServiceCaseRepository extends JpaRepository<ServiceCase, UUID>, JpaSpecificationExecutor<ServiceCase> {
+
+	/** The cases that name the given asset. */
+	List<ServiceCase> findByAssetId(UUID assetId);
 
 }

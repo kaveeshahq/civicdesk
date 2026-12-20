@@ -18,6 +18,9 @@ import org.springframework.transaction.annotation.Transactional;
 interface EquipmentTransferRepository
 		extends JpaRepository<EquipmentTransfer, UUID>, JpaSpecificationExecutor<EquipmentTransfer> {
 
+	/** The transfers that move the given asset. */
+	List<EquipmentTransfer> findByAssetId(UUID assetId);
+
 	/** The transfers that belong to a case, in the order they were asked for. */
 	List<EquipmentTransfer> findByCaseIdOrderByCreatedAtAscIdAsc(UUID caseId);
 

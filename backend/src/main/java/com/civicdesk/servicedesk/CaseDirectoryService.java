@@ -55,7 +55,7 @@ class CaseDirectoryService implements CaseDirectory, CaseTimeline {
 		return this.cases.findById(caseId)
 			.filter((serviceCase) -> serviceCase.getEquipmentDescription() != null)
 			.map((serviceCase) -> new CaseEquipment(serviceCase.getEquipmentDescription(),
-					serviceCase.getEquipmentIdentifier()));
+					serviceCase.getEquipmentIdentifier(), serviceCase.getAssetId()));
 	}
 
 	@Override

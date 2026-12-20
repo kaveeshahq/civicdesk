@@ -88,6 +88,16 @@ class Asset extends InstitutionScopedEntity {
 	@Column(name = "disposal_reference", length = 100)
 	private String disposalReference;
 
+	@Enumerated(EnumType.STRING)
+	@Column(name = "away_state", length = 20)
+	private AssetAway.State awayState;
+
+	@Column(name = "away_place", length = 200)
+	private String awayPlace;
+
+	@Column(name = "away_reference", length = 50)
+	private String awayReference;
+
 	@Column(name = "registered_by", updatable = false, nullable = false)
 	private UUID registeredBy;
 
@@ -160,6 +170,7 @@ class Asset extends InstitutionScopedEntity {
 			throw new IllegalArgumentException("Withdrawing an asset needs a reason.");
 		}
 		this.status = AssetStatus.WITHDRAWN;
+		clearAway();
 		this.withdrawnReason = tidied;
 	}
 
@@ -209,19 +220,99 @@ class Asset extends InstitutionScopedEntity {
 	}
 
 	/**
-	 * Says where the asset is kept now.
-	 * @return whether that is somewhere else than before
+	 * Says where the asset is kept now, by the word of whoever keeps the register. That word
+	 * is final: an asset that was shown as on its way or at an outside place no longer is.
+	 * @return whether this changed anything
 	 */
 	boolean moveTo(UUID locationId) {
 		requireOpen();
 		if (locationId == null) {
 			throw new IllegalArgumentException("A location is needed.");
 		}
-		if (locationId.equals(this.locationId)) {
+		if (locationId.equals(this.locationId) && this.awayState == null) {
 			return false;
 		}
 		this.locationId = locationId;
+		clearAway();
 		return true;
+	}
+
+	/**
+	 * The asset has left for somewhere. Until it is said to have arrived it is on its way.
+	 * @param place where it is going, in words
+	 * @param reference the record that says so
+	 * @return whether this was noted; a closed entry is left alone
+	 */
+	boolean leftFor(String place, String reference) {
+		if (!this.status.isOpen()) {
+			return false;
+		}
+		away(AssetAway.State.IN_TRANSIT, place, reference);
+		return true;
+	}
+
+	/**
+	 * The asset has arrived at one of the institution's locations, which is where it is kept
+	 * from now on.
+	 * @return whether this was noted; a closed entry is left alone
+	 */
+	boolean arrivedAt(UUID locationId) {
+		if (locationId == null) {
+			throw new IllegalArgumentException("A location is needed.");
+		}
+		if (!this.status.isOpen()) {
+			return false;
+		}
+		this.locationId = locationId;
+		clearAway();
+		return true;
+	}
+
+	/**
+	 * The asset has arrived at a place that is not the institution's. The location it is kept
+	 * at stays what it was: that is where it belongs when it comes back.
+	 * @param place the outside place, in words
+	 * @param reference the record that says so
+	 * @return whether this was noted; a closed entry is left alone
+	 */
+	boolean arrivedOutside(String place, String reference) {
+		if (!this.status.isOpen()) {
+			return false;
+		}
+		away(AssetAway.State.OUTSIDE, place, reference);
+		return true;
+	}
+
+	/**
+	 * A journey turned out to have been recorded by mistake. If it is the reason the asset is
+	 * shown as away, the asset is no longer shown so.
+	 * @return whether the entry is still open, so the mistake is worth noting on it
+	 */
+	boolean journeyWithdrawn(String reference) {
+		if (!this.status.isOpen()) {
+			return false;
+		}
+		if (reference.equals(this.awayReference)) {
+			clearAway();
+		}
+		return true;
+	}
+
+	private void away(AssetAway.State state, String place, String reference) {
+		String where = AssetDetails.tidy(place);
+		String says = AssetDetails.tidy(reference);
+		if (where == null || says == null) {
+			throw new IllegalArgumentException("Being away needs the place and the record that says so.");
+		}
+		this.awayState = state;
+		this.awayPlace = where;
+		this.awayReference = says;
+	}
+
+	private void clearAway() {
+		this.awayState = null;
+		this.awayPlace = null;
+		this.awayReference = null;
 	}
 
 	/** The asset was given to someone: one that was waiting in store is now in use. */
@@ -260,6 +351,7 @@ class Asset extends InstitutionScopedEntity {
 							+ disposal.disposedOn() + ", before that. Correct whichever is wrong.");
 		}
 		this.status = AssetStatus.DISPOSED;
+		clearAway();
 		this.disposedOn = disposal.disposedOn();
 		this.disposalMethod = disposal.method();
 		this.disposalReason = disposal.reason();
@@ -390,6 +482,11 @@ class Asset extends InstitutionScopedEntity {
 
 	String getWithdrawnReason() {
 		return this.withdrawnReason;
+	}
+
+	/** Where the asset is while it is not at its location; {@code null} when it is there. */
+	AssetAway getAway() {
+		return (this.awayState != null) ? new AssetAway(this.awayState, this.awayPlace, this.awayReference) : null;
 	}
 
 	/** How the asset left the institution; {@code null} while it has not. */

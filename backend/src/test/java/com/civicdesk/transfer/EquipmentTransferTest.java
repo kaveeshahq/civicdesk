@@ -47,6 +47,8 @@ class EquipmentTransferTest {
 		return details(TransferPlace.location(POLONNARUWA), TransferPlace.location(HEAD_OFFICE));
 	}
 
+	private static final Function<UUID, String> ASSET_NUMBERS = (assetId) -> "AST-0042";
+
 	private static EquipmentTransfer requested(TransferDetails details) {
 		return EquipmentTransfer.request("TR-2026-0001", details, REQUESTER);
 	}
@@ -132,7 +134,7 @@ class EquipmentTransferTest {
 		List<String> changes = transfer.changeDetails(
 				new TransferDetails("Desktop computer, Dell OptiPlex 3090", null, "Power cable", "Changed reason.",
 						TransferPlace.location(KANDY), TransferPlace.outside("ABC Computers, Colombo 03")),
-				PLACE_NAMES);
+				PLACE_NAMES, ASSET_NUMBERS);
 
 		assertThat(changes).containsExactly(
 				"Item: Desktop computer, Dell OptiPlex 3080 → Desktop computer, Dell OptiPlex 3090",
@@ -152,12 +154,12 @@ class EquipmentTransferTest {
 	void sendingTheSameDetailsAgainChangesNothing() {
 		EquipmentTransfer transfer = requested(toHeadOffice());
 
-		assertThat(transfer.changeDetails(toHeadOffice(), PLACE_NAMES)).isEmpty();
+		assertThat(transfer.changeDetails(toHeadOffice(), PLACE_NAMES, ASSET_NUMBERS)).isEmpty();
 		// Spaces around the text are not a change either.
 		assertThat(transfer.changeDetails(new TransferDetails("  Desktop computer, Dell OptiPlex 3080 ",
 				" BOR/INV/2021/0456", "Power cable and keyboard ",
 				"For inspection at Head Office, as asked in letter BOR/IT/2026/118.",
-				TransferPlace.location(POLONNARUWA), TransferPlace.location(HEAD_OFFICE)), PLACE_NAMES))
+				TransferPlace.location(POLONNARUWA), TransferPlace.location(HEAD_OFFICE)), PLACE_NAMES, ASSET_NUMBERS))
 			.isEmpty();
 	}
 
@@ -166,14 +168,14 @@ class EquipmentTransferTest {
 		EquipmentTransfer transfer = requested(toHeadOffice());
 
 		assertRefused(() -> transfer.changeDetails(
-				details(TransferPlace.location(HEAD_OFFICE), TransferPlace.location(HEAD_OFFICE)), PLACE_NAMES),
+				details(TransferPlace.location(HEAD_OFFICE), TransferPlace.location(HEAD_OFFICE)), PLACE_NAMES, ASSET_NUMBERS),
 				"transfer.same-place");
 		assertRefused(
 				() -> transfer.changeDetails(
-						details(TransferPlace.outside("Shop A"), TransferPlace.outside("Shop B")), PLACE_NAMES),
+						details(TransferPlace.outside("Shop A"), TransferPlace.outside("Shop B")), PLACE_NAMES, ASSET_NUMBERS),
 				"transfer.both-outside");
 		assertRefused(() -> transfer.changeDetails(
-				details(new TransferPlace(null, null), TransferPlace.location(HEAD_OFFICE)), PLACE_NAMES),
+				details(new TransferPlace(null, null), TransferPlace.location(HEAD_OFFICE)), PLACE_NAMES, ASSET_NUMBERS),
 				"transfer.place-invalid");
 
 		assertThat(transfer.getFrom()).isEqualTo(TransferPlace.location(POLONNARUWA));
@@ -304,16 +306,16 @@ class EquipmentTransferTest {
 		EquipmentTransfer transfer = dispatched();
 
 		assertRefused(() -> transfer.changeDetails(
-				details(TransferPlace.location(KANDY), TransferPlace.location(HEAD_OFFICE)), PLACE_NAMES),
+				details(TransferPlace.location(KANDY), TransferPlace.location(HEAD_OFFICE)), PLACE_NAMES, ASSET_NUMBERS),
 				"transfer.route-fixed");
 		assertRefused(() -> transfer.changeDetails(
-				details(TransferPlace.location(POLONNARUWA), TransferPlace.outside("ABC Computers")), PLACE_NAMES),
+				details(TransferPlace.location(POLONNARUWA), TransferPlace.outside("ABC Computers")), PLACE_NAMES, ASSET_NUMBERS),
 				"transfer.route-fixed");
 		assertThat(transfer.changeDetails(
 				new TransferDetails("Desktop computer, Dell OptiPlex 3090", "BOR/INV/2021/0456",
 						"Power cable and keyboard", "For inspection at Head Office, as asked in letter BOR/IT/2026/118.",
 						TransferPlace.location(POLONNARUWA), TransferPlace.location(HEAD_OFFICE)),
-				PLACE_NAMES))
+				PLACE_NAMES, ASSET_NUMBERS))
 			.containsExactly("Item: Desktop computer, Dell OptiPlex 3080 → Desktop computer, Dell OptiPlex 3090");
 		assertThat(transfer.getFrom()).isEqualTo(TransferPlace.location(POLONNARUWA));
 	}
@@ -364,7 +366,7 @@ class EquipmentTransferTest {
 	}
 
 	private static void assertLeftAlone(EquipmentTransfer transfer, String code) {
-		assertRefused(() -> transfer.changeDetails(toHeadOffice(), PLACE_NAMES), code);
+		assertRefused(() -> transfer.changeDetails(toHeadOffice(), PLACE_NAMES, ASSET_NUMBERS), code);
 		assertRefused(() -> transfer.dispatch(leftOn(TODAY), TODAY), code);
 		assertRefused(() -> transfer.correctDispatch(leftOn(TODAY), TODAY), code);
 		assertRefused(() -> transfer.receive(arrivedOn(TODAY), TODAY), code);
@@ -470,15 +472,15 @@ class EquipmentTransferTest {
 
 		// Even before it has left, its route is not open to change.
 		assertRefused(() -> back.changeDetails(
-				details(TransferPlace.location(HEAD_OFFICE), TransferPlace.location(KANDY)), PLACE_NAMES),
+				details(TransferPlace.location(HEAD_OFFICE), TransferPlace.location(KANDY)), PLACE_NAMES, ASSET_NUMBERS),
 				"transfer.route-fixed");
 		assertThatThrownBy(() -> back.changeDetails(
-				details(TransferPlace.location(HEAD_OFFICE), TransferPlace.location(KANDY)), PLACE_NAMES))
+				details(TransferPlace.location(HEAD_OFFICE), TransferPlace.location(KANDY)), PLACE_NAMES, ASSET_NUMBERS))
 			.hasMessageContaining("A return goes back the way the item came");
 		// The rest can still be put right.
 		assertThat(back.changeDetails(new TransferDetails("Desktop computer, Dell OptiPlex 3080", "BOR/INV/2021/0456",
 				"Power cable only", "Repaired; to go back to the centre.", TransferPlace.location(HEAD_OFFICE),
-				TransferPlace.location(POLONNARUWA)), PLACE_NAMES))
+				TransferPlace.location(POLONNARUWA)), PLACE_NAMES, ASSET_NUMBERS))
 			.containsExactly("Accessories: Power cable and keyboard → Power cable only");
 	}
 
@@ -507,6 +509,70 @@ class EquipmentTransferTest {
 				() -> arrived.correctReceipt(new TransferReceipt(TODAY, "N. Silva", "S. Fernando", null), TODAY),
 				"transfer.not-a-return");
 		assertThat(arrived.getReceipt().handedBackTo()).isNull();
+	}
+
+	// --- naming an asset ---------------------------------------------------------------------
+
+	private static final UUID ASSET = UUID.randomUUID();
+
+	private static TransferDetails moving(UUID assetId) {
+		return toHeadOffice().about("Desktop computer, Dell OptiPlex 3080", "BOR/INV/2021/0456", assetId);
+	}
+
+	@Test
+	void aTransferCanNameTheAssetItMovesOrOnlyDescribeTheItem() {
+		assertThat(requested(toHeadOffice()).getAssetId()).isNull();
+		assertThat(requested(moving(ASSET)).getAssetId()).isEqualTo(ASSET);
+	}
+
+	@Test
+	void whileTheItemHasNotLeftTheAssetCanBeNamedChangedOrTakenOff() {
+		EquipmentTransfer transfer = requested(toHeadOffice());
+
+		assertThat(transfer.changeDetails(moving(ASSET), PLACE_NAMES, ASSET_NUMBERS))
+			.containsExactly("Asset: (none) → AST-0042");
+		assertThat(transfer.getAssetId()).isEqualTo(ASSET);
+		assertThat(transfer.changeDetails(moving(ASSET), PLACE_NAMES, ASSET_NUMBERS)).isEmpty();
+		assertThat(transfer.changeDetails(toHeadOffice(), PLACE_NAMES, ASSET_NUMBERS))
+			.containsExactly("Asset: AST-0042 → (none)");
+		assertThat(transfer.getAssetId()).isNull();
+	}
+
+	@Test
+	void onceTheItemHasLeftTheAssetItNamesIsFixed() {
+		EquipmentTransfer named = requested(moving(ASSET));
+		named.dispatch(leftOn(TODAY.minusDays(3)), TODAY);
+		EquipmentTransfer unnamed = dispatched();
+
+		assertRefused(() -> named.changeDetails(toHeadOffice(), PLACE_NAMES, ASSET_NUMBERS), "transfer.asset-fixed");
+		assertRefused(() -> named.changeDetails(moving(UUID.randomUUID()), PLACE_NAMES, ASSET_NUMBERS),
+				"transfer.asset-fixed");
+		assertRefused(() -> unnamed.changeDetails(moving(ASSET), PLACE_NAMES, ASSET_NUMBERS), "transfer.asset-fixed");
+		assertThat(named.getAssetId()).isEqualTo(ASSET);
+		assertThat(unnamed.getAssetId()).isNull();
+		// Everything else can still be corrected while it names the same asset.
+		assertThat(named.changeDetails(
+				new TransferDetails("Desktop computer, Dell OptiPlex 3080", "BOR/INV/2021/0456", "Power cable only",
+						"For inspection at Head Office, as asked in letter BOR/IT/2026/118.",
+						TransferPlace.location(POLONNARUWA), TransferPlace.location(HEAD_OFFICE), ASSET),
+				PLACE_NAMES, ASSET_NUMBERS))
+			.containsExactly("Accessories: Power cable and keyboard → Power cable only");
+	}
+
+	@Test
+	void aReturnCarriesTheSameAssetBackAndCannotNameAnother() {
+		EquipmentTransfer original = requested(moving(ASSET));
+		original.dispatch(leftOn(TODAY.minusDays(3)), TODAY);
+		original.receive(arrivedOn(TODAY.minusDays(1)), TODAY);
+		ReflectionTestUtils.setField(original, "id", UUID.randomUUID());
+
+		EquipmentTransfer back = returnOf(original);
+
+		assertThat(back.getAssetId()).isEqualTo(ASSET);
+		assertRefused(() -> back.changeDetails(new TransferDetails(back.getItemDescription(), back.getItemIdentifier(),
+				back.getAccessories(), back.getReason(), back.getFrom(), back.getTo(), null), PLACE_NAMES, ASSET_NUMBERS),
+				"transfer.asset-fixed");
+		assertThat(back.getAssetId()).isEqualTo(ASSET);
 	}
 
 }

@@ -21,8 +21,9 @@ import jakarta.persistence.Table;
  * One piece of equipment moving from one place to another. All rules about what a transfer
  * must say, and when it may change, live in this class.
  *
- * <p>The equipment is described in words. Places, the member who asked and the case it belongs
- * to are referred to by id, so a transfer can only point at things of its own institution.
+ * <p>The equipment is described in words, and may also name its entry in the asset register.
+ * Places, the member who asked and the case it belongs to are referred to by id, so a transfer
+ * can only point at things of its own institution.
  * The people who hand the item over, carry it and take it in are named in words.
  */
 @Entity
@@ -90,6 +91,9 @@ class EquipmentTransfer extends InstitutionScopedEntity {
 	@Column(name = "case_id")
 	private UUID caseId;
 
+	@Column(name = "asset_id")
+	private UUID assetId;
+
 	@Column(name = "return_of", updatable = false)
 	private UUID returnOf;
 
@@ -137,7 +141,7 @@ class EquipmentTransfer extends InstitutionScopedEntity {
 		EquipmentTransfer transfer = request(transferNumber,
 				new TransferDetails(original.itemDescription, original.itemIdentifier,
 						(travelsBack != null) ? travelsBack : original.accessories, reason, original.getTo(),
-						original.getFrom()),
+						original.getFrom(), original.assetId),
 				requestedBy);
 		transfer.returnOf = original.getId();
 		transfer.caseId = original.caseId;
@@ -148,10 +152,12 @@ class EquipmentTransfer extends InstitutionScopedEntity {
 	 * Corrects what the transfer says. Once the item has left, where it came from and where it
 	 * is going are facts and can no longer be changed; everything else still can.
 	 * @param placeNames gives a place its name, for describing a change of route
+	 * @param assetNumbers gives an asset its number, for describing a change of asset
 	 * @return what changed, one line per detail, in words fit for the transfer's history;
 	 * empty if the new details are the same as the old
 	 */
-	List<String> changeDetails(TransferDetails details, Function<TransferPlace, String> placeNames) {
+	List<String> changeDetails(TransferDetails details, Function<TransferPlace, String> placeNames,
+			Function<UUID, String> assetNumbers) {
 		requireOpen();
 		check(details);
 		boolean routeChanged = !getFrom().equals(details.from()) || !getTo().equals(details.to());
@@ -166,7 +172,19 @@ class EquipmentTransfer extends InstitutionScopedEntity {
 					"The item has already left, so where it came from and where it is going can no longer be"
 							+ " changed. If the transfer was entered wrongly, withdraw it and enter it again.");
 		}
+		boolean assetChanged = !Objects.equals(this.assetId, details.assetId());
+		if (assetChanged && (isReturn() || this.status.hasLeft())) {
+			throw new ConflictException("transfer.asset-fixed", isReturn()
+					? "A return carries the same item back, so the asset it names cannot be changed."
+					: "The item has already left, and the asset it names has been following it, so the asset can"
+							+ " no longer be changed. If the transfer was entered wrongly, withdraw it and enter it"
+							+ " again.");
+		}
 		List<String> changes = new ArrayList<>();
+		if (assetChanged) {
+			changes.add("Asset: " + ((this.assetId != null) ? assetNumbers.apply(this.assetId) : "(none)") + " → "
+					+ ((details.assetId() != null) ? assetNumbers.apply(details.assetId()) : "(none)"));
+		}
 		describe(changes, "Item", this.itemDescription, details.itemDescription());
 		describe(changes, "Serial or inventory number", this.itemIdentifier, details.itemIdentifier());
 		describe(changes, "Accessories", this.accessories, details.accessories());
@@ -406,6 +424,7 @@ class EquipmentTransfer extends InstitutionScopedEntity {
 		this.fromPlace = details.from().outsidePlace();
 		this.toLocationId = details.to().locationId();
 		this.toPlace = details.to().outsidePlace();
+		this.assetId = details.assetId();
 	}
 
 	private void apply(TransferDispatch dispatch) {
@@ -491,6 +510,11 @@ class EquipmentTransfer extends InstitutionScopedEntity {
 	/** Why the transfer was cancelled or withdrawn. */
 	String getClosedReason() {
 		return this.closedReason;
+	}
+
+	/** The asset in the register that is being moved, or {@code null}. */
+	UUID getAssetId() {
+		return this.assetId;
 	}
 
 	/** The case the transfer belongs to, or {@code null}. */

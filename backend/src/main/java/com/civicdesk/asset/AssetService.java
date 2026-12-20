@@ -236,12 +236,20 @@ class AssetService {
 		Asset asset = load(id);
 		asset.requireOpen();
 		UUID from = asset.getLocationId();
+		AssetAway away = asset.getAway();
+		// The word of whoever keeps the register is final: it also ends being shown as away.
+		String wasAway = (away != null) ? " (was shown as " + away.inWords() + ")" : "";
 		if (!locationId.equals(from)) {
 			UnitRef to = this.organization.requireUsableLocation(locationId);
 			String fromName = this.organization.findLocation(from).map(UnitRef::name).orElse("(unknown)");
 			asset.moveTo(locationId);
 			save(asset);
-			record(asset, AssetActivityType.MOVED, access, fromName + " → " + to.name() + sentence(note));
+			record(asset, AssetActivityType.MOVED, access, fromName + " → " + to.name() + wasAway + sentence(note));
+		}
+		else if (asset.moveTo(locationId)) {
+			String name = this.organization.findLocation(from).map(UnitRef::name).orElse("(unknown)");
+			save(asset);
+			record(asset, AssetActivityType.MOVED, access, "Back at " + name + wasAway + sentence(note));
 		}
 		return describe(asset);
 	}
@@ -452,7 +460,8 @@ class AssetService {
 			AssetAssignment held = holders.get(asset.getId());
 			return new AssetView(asset.getId(), asset.getAssetNumber(), asset.getStatus(), asset.getCategory(),
 					asset.getDescription(), asset.getInventoryNumber(), asset.getSerialNumber(), asset.getCondition(),
-					names.location(asset.getLocationId()), (held != null) ? AssignmentView.of(held, names) : null,
+					names.location(asset.getLocationId()), asset.getAway(),
+					(held != null) ? AssignmentView.of(held, names) : null,
 					asset.getPurchasedOn(), asset.getSupplier(), asset.getPurchaseCost(),
 					asset.getPurchaseReference(), asset.getWarrantyUntil(), asset.warrantyState(today),
 					asset.getNotes(), names.person(asset.getRegisteredBy()), asset.getWithdrawnReason(),
@@ -471,7 +480,7 @@ class AssetService {
 			Asset asset = found.get(assignment.getAssetId());
 			return new HeldAsset(asset.getId(), asset.getAssetNumber(), asset.getStatus(), asset.getCategory(),
 					asset.getDescription(), asset.getInventoryNumber(), asset.getSerialNumber(), asset.getCondition(),
-					names.location(asset.getLocationId()), names.holder(assignment),
+					names.location(asset.getLocationId()), asset.getAway(), names.holder(assignment),
 					names.department(assignment.getDepartmentId()), assignment.getAssignedOn());
 		}).toList();
 	}
@@ -673,6 +682,8 @@ class AssetService {
 	 * @param assetNumber what CivicDesk calls it, such as {@code AST-0042}
 	 * @param inventoryNumber the number in the institution's own inventory book
 	 * @param location where it is kept
+	 * @param away where it is while it is not there: on its way, or at an outside place; absent
+	 * when it is at its location
 	 * @param assignment who holds it now; absent when nobody does
 	 * @param purchaseCost what it cost, in rupees
 	 * @param warrantyUntil the last day of its warranty
@@ -681,7 +692,7 @@ class AssetService {
 	 * @param disposal how it left the institution; absent while it has not
 	 */
 	record AssetView(UUID id, String assetNumber, AssetStatus status, AssetCategory category, String description,
-			String inventoryNumber, String serialNumber, AssetCondition condition, LocationView location,
+			String inventoryNumber, String serialNumber, AssetCondition condition, LocationView location, AssetAway away,
 			AssignmentView assignment, LocalDate purchasedOn, String supplier, BigDecimal purchaseCost,
 			String purchaseReference, LocalDate warrantyUntil, WarrantyState warrantyState, String notes,
 			Person registeredBy, String withdrawnReason, AssetDisposal disposal, long version, Instant createdAt,
@@ -692,12 +703,13 @@ class AssetService {
 	 * What someone is shown of a piece of equipment that they, or their department, hold: what
 	 * it is and where, and nothing about what it cost or where it was bought.
 	 *
+	 * @param away where it is while it is not at its location; absent when it is there
 	 * @param holder the person who holds it; absent when only the department does
 	 * @param department the department that has it, if one does
 	 * @param assignedOn the day it was given out
 	 */
 	record HeldAsset(UUID id, String assetNumber, AssetStatus status, AssetCategory category, String description,
-			String inventoryNumber, String serialNumber, AssetCondition condition, LocationView location,
+			String inventoryNumber, String serialNumber, AssetCondition condition, LocationView location, AssetAway away,
 			Holder holder, DepartmentView department, LocalDate assignedOn) {
 	}
 

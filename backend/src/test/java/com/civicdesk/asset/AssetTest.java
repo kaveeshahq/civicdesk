@@ -375,6 +375,106 @@ class AssetTest {
 		}
 	}
 
+	// --- following a journey -----------------------------------------------------------------
+
+	private static final UUID POLONNARUWA = UUID.randomUUID();
+
+	@Test
+	void anAssetThatLeftIsOnItsWayUntilItArrives() {
+		Asset asset = registered(details());
+		assertThat(asset.getAway()).isNull();
+
+		assertThat(asset.leftFor("  Polonnaruwa Rehabilitation Centre ", " TR-2026-0015 ")).isTrue();
+
+		assertThat(asset.getAway()).isEqualTo(
+				new AssetAway(AssetAway.State.IN_TRANSIT, "Polonnaruwa Rehabilitation Centre", "TR-2026-0015"));
+		assertThat(asset.getAway().inWords())
+			.isEqualTo("on its way to Polonnaruwa Rehabilitation Centre with TR-2026-0015");
+		// Where it is kept does not change until it is there.
+		assertThat(asset.getLocationId()).isEqualTo(HEAD_OFFICE);
+
+		assertThat(asset.arrivedAt(POLONNARUWA)).isTrue();
+
+		assertThat(asset.getAway()).isNull();
+		assertThat(asset.getLocationId()).isEqualTo(POLONNARUWA);
+	}
+
+	@Test
+	void anAssetAtAnOutsidePlaceKeepsTheLocationItBelongsTo() {
+		Asset asset = registered(details());
+		asset.leftFor("ABC Computers, Colombo 03", "TR-2026-0015");
+
+		assertThat(asset.arrivedOutside("ABC Computers, Colombo 03", "TR-2026-0015")).isTrue();
+
+		assertThat(asset.getAway())
+			.isEqualTo(new AssetAway(AssetAway.State.OUTSIDE, "ABC Computers, Colombo 03", "TR-2026-0015"));
+		assertThat(asset.getAway().inWords()).isEqualTo("at ABC Computers, Colombo 03 with TR-2026-0015");
+		assertThat(asset.getLocationId()).isEqualTo(HEAD_OFFICE);
+
+		// The way back is another journey, and ends where the asset is kept.
+		asset.leftFor("Head Office", "TR-2026-0016");
+		assertThat(asset.getAway().reference()).isEqualTo("TR-2026-0016");
+		asset.arrivedAt(HEAD_OFFICE);
+		assertThat(asset.getAway()).isNull();
+	}
+
+	@Test
+	void aJourneyNeedsItsPlaceAndTheRecordThatSaysSo() {
+		Asset asset = registered(details());
+
+		assertThatThrownBy(() -> asset.leftFor(" ", "TR-2026-0015")).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> asset.arrivedOutside("ABC Computers", null))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> asset.arrivedAt(null)).isInstanceOf(IllegalArgumentException.class);
+		assertThat(asset.getAway()).isNull();
+	}
+
+	@Test
+	void aJourneyEnteredByMistakeNoLongerKeepsTheAssetAway() {
+		Asset asset = registered(details());
+		asset.leftFor("Polonnaruwa Rehabilitation Centre", "TR-2026-0015");
+
+		// Another journey being a mistake says nothing about this one.
+		assertThat(asset.journeyWithdrawn("TR-2026-0099")).isTrue();
+		assertThat(asset.getAway()).isNotNull();
+
+		assertThat(asset.journeyWithdrawn("TR-2026-0015")).isTrue();
+		assertThat(asset.getAway()).isNull();
+		assertThat(asset.getLocationId()).isEqualTo(HEAD_OFFICE);
+	}
+
+	@Test
+	void theWordOfWhoeverKeepsTheRegisterEndsBeingAway() {
+		Asset asset = registered(details());
+		asset.arrivedOutside("ABC Computers", "TR-2026-0015");
+
+		// Even when it is said to be exactly where it is kept: it is back.
+		assertThat(asset.moveTo(HEAD_OFFICE)).isTrue();
+
+		assertThat(asset.getAway()).isNull();
+		assertThat(asset.moveTo(HEAD_OFFICE)).isFalse();
+	}
+
+	@Test
+	void anAssetThatHasLeftForGoodOrWasAMistakeIsNotAwayAndFollowsNothing() {
+		Asset disposed = registered(details());
+		disposed.leftFor("ABC Computers", "TR-2026-0015");
+		disposed.dispose(condemned(TODAY), TODAY);
+		Asset mistake = registered(details());
+		mistake.arrivedOutside("ABC Computers", "TR-2026-0015");
+		mistake.withdraw("Entered twice");
+
+		for (Asset closed : List.of(disposed, mistake)) {
+			assertThat(closed.getAway()).isNull();
+			assertThat(closed.leftFor("Polonnaruwa", "TR-2026-0020")).isFalse();
+			assertThat(closed.arrivedAt(POLONNARUWA)).isFalse();
+			assertThat(closed.arrivedOutside("ABC Computers", "TR-2026-0020")).isFalse();
+			assertThat(closed.journeyWithdrawn("TR-2026-0015")).isFalse();
+			assertThat(closed.getAway()).isNull();
+			assertThat(closed.getLocationId()).isEqualTo(HEAD_OFFICE);
+		}
+	}
+
 	// --- numbers -----------------------------------------------------------------------------
 
 	@Test

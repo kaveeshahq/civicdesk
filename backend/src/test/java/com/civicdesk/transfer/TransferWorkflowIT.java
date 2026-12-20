@@ -333,7 +333,7 @@ class TransferWorkflowIT {
 		// They are shown the basic facts and nothing else: not the reason, the notes or who asked.
 		Map<String, Object> shown = JsonPath.read(seenByStaff, "$[0]");
 		assertThat(shown.keySet()).containsExactlyInAnyOrder("id", "transferNumber", "status", "itemDescription",
-				"itemIdentifier", "from", "to", "dispatchedOn", "receivedOn", "returnOf", "whereabouts");
+				"itemIdentifier", "asset", "from", "to", "dispatchedOn", "receivedOn", "returnOf", "whereabouts");
 		// The transfers themselves stay closed to them.
 		as(this.staff.session(), get(transfers() + "/" + transferId)).andExpect(status().isForbidden());
 

@@ -71,11 +71,12 @@ class CaseController {
 			@RequestParam(required = false) CasePriority priority, @RequestParam(required = false) UUID departmentId,
 			@RequestParam(required = false) UUID locationId, @RequestParam(required = false) UUID assignedTo,
 			@RequestParam(defaultValue = "false") boolean unassigned,
-			@RequestParam(defaultValue = "false") boolean mine, @RequestParam(required = false) String q,
+			@RequestParam(defaultValue = "false") boolean mine, @RequestParam(required = false) UUID assetId,
+			@RequestParam(required = false) String q,
 			@PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable,
 			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
 		CaseFilter filter = new CaseFilter(status, type, category, priority, departmentId, locationId, assignedTo,
-				unassigned, mine, q);
+				unassigned, mine, assetId, q);
 		return new PagedModel<>(this.cases.search(filter, access, pageable));
 	}
 
@@ -152,16 +153,18 @@ class CaseController {
 	 * @param priority {@code NORMAL} if left out
 	 * @param departmentId the reporter's own department if left out
 	 * @param locationId the reporter's own location if left out
+	 * @param assetId the asset in the register the case is about; its description and number are
+	 * then copied from the register, whatever was typed
 	 */
 	record ReportCaseRequest(@NotNull CaseType type, @NotNull CaseCategory category, CasePriority priority,
 			@NotBlank @Size(max = 200) String title, @NotBlank @Size(max = 4000) String description,
 			@Size(max = 300) String equipmentDescription, @Size(max = 100) String equipmentIdentifier,
-			UUID departmentId, UUID locationId) {
+			UUID departmentId, UUID locationId, UUID assetId) {
 
 		CaseDetails details() {
 			return new CaseDetails(this.category, (this.priority != null) ? this.priority : CasePriority.NORMAL,
 					this.title, this.description, this.equipmentDescription, this.equipmentIdentifier,
-					this.departmentId, this.locationId);
+					this.departmentId, this.locationId, this.assetId);
 		}
 
 	}
@@ -170,11 +173,12 @@ class CaseController {
 	record ChangeCaseRequest(@NotNull CaseCategory category, @NotNull CasePriority priority,
 			@NotBlank @Size(max = 200) String title, @NotBlank @Size(max = 4000) String description,
 			@Size(max = 300) String equipmentDescription, @Size(max = 100) String equipmentIdentifier,
-			UUID departmentId, UUID locationId, @NotNull Long version) {
+			UUID departmentId, UUID locationId, UUID assetId, @NotNull Long version) {
 
 		CaseDetails details() {
 			return new CaseDetails(this.category, this.priority, this.title, this.description,
-					this.equipmentDescription, this.equipmentIdentifier, this.departmentId, this.locationId);
+					this.equipmentDescription, this.equipmentIdentifier, this.departmentId, this.locationId,
+					this.assetId);
 		}
 
 	}

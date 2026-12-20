@@ -28,6 +28,21 @@ enum AssetActivityType {
 	CONDITION_CHANGED,
 
 	/** The asset left the institution for good. The note says how and why. */
-	DISPOSED
+	DISPOSED,
+
+	/** The asset left with a transfer. The note says from where, for where, and with which. */
+	DISPATCHED,
+
+	/** The asset arrived with a transfer. The note says where, from where, and with which. */
+	RECEIVED,
+
+	/** A transfer the asset had left with turned out to have been entered by mistake. */
+	TRANSFER_WITHDRAWN,
+
+	/** Work done on the asset was written down. The note says what kind, when and by whom. */
+	MAINTENANCE_RECORDED,
+
+	/** A record of work turned out to have been entered by mistake. The note gives the reason. */
+	MAINTENANCE_WITHDRAWN
 
 }

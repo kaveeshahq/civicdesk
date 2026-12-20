@@ -53,6 +53,9 @@ class ServiceCase extends InstitutionScopedEntity {
 	@Column(name = "equipment_identifier", length = 100)
 	private String equipmentIdentifier;
 
+	@Column(name = "asset_id")
+	private UUID assetId;
+
 	@Column(name = "reported_by", updatable = false, nullable = false)
 	private UUID reportedBy;
 
@@ -169,6 +172,7 @@ class ServiceCase extends InstitutionScopedEntity {
 		this.description = details.description();
 		this.equipmentDescription = details.equipmentDescription();
 		this.equipmentIdentifier = details.equipmentIdentifier();
+		this.assetId = details.assetId();
 		this.departmentId = details.departmentId();
 		this.locationId = details.locationId();
 	}
@@ -207,6 +211,11 @@ class ServiceCase extends InstitutionScopedEntity {
 
 	String getEquipmentIdentifier() {
 		return this.equipmentIdentifier;
+	}
+
+	/** The asset in the register the case is about, or {@code null}. */
+	UUID getAssetId() {
+		return this.assetId;
 	}
 
 	UUID getReportedBy() {

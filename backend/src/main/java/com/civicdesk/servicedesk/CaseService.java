@@ -14,6 +14,8 @@ import java.util.stream.Stream;
 
 import com.civicdesk.accesscontrol.MemberDirectory;
 import com.civicdesk.accesscontrol.MemberRef;
+import com.civicdesk.asset.AssetDirectory;
+import com.civicdesk.asset.AssetRef;
 import com.civicdesk.organization.OrganizationDirectory;
 import com.civicdesk.organization.UnitRef;
 import com.civicdesk.shared.error.ConflictException;
@@ -61,23 +63,26 @@ class CaseService {
 
 	private final OrganizationDirectory organization;
 
+	private final AssetDirectory assets;
+
 	CaseService(ServiceCaseRepository cases, CaseActivityRepository activities, CaseNumbers caseNumbers,
-			MemberDirectory members, OrganizationDirectory organization) {
+			MemberDirectory members, OrganizationDirectory organization, AssetDirectory assets) {
 		this.cases = cases;
 		this.activities = activities;
 		this.caseNumbers = caseNumbers;
 		this.members = members;
 		this.organization = organization;
+		this.assets = assets;
 	}
 
 	/**
 	 * Reports a new case on behalf of the caller. If no department or location is given, the
-	 * case is filed under the caller's own, since that is usually where the problem is.
+	 * case is filed under the caller's own, since that is usually where the problem is. A case
+	 * that names an asset describes it as the register does at this moment.
 	 */
 	@Transactional
 	CaseView report(CaseType type, CaseDetails details, InstitutionAccess access) {
-		CaseDetails filed = new CaseDetails(details.category(), details.priority(), details.title(),
-				details.description(), details.equipmentDescription(), details.equipmentIdentifier(),
+		CaseDetails filed = aboutItsAsset(details, null, access).filedUnder(
 				(details.departmentId() != null) ? details.departmentId() : access.departmentId(),
 				(details.locationId() != null) ? details.locationId() : access.locationId());
 		// Only a department or location the reporter actually chose has to be in use. Their
@@ -136,7 +141,7 @@ class CaseService {
 		if (details.locationId() != null && !details.locationId().equals(serviceCase.getLocationId())) {
 			this.organization.requireUsableLocation(details.locationId());
 		}
-		serviceCase.changeDetails(details);
+		serviceCase.changeDetails(aboutItsAsset(details, serviceCase, access));
 		this.cases.saveAndFlush(serviceCase);
 		this.activities.save(CaseActivity.detailsChanged(serviceCase.getId(), access.membershipId()));
 		return describe(serviceCase);
@@ -344,6 +349,28 @@ class CaseService {
 				recorded));
 	}
 
+	/**
+	 * What a case says about its equipment when it names an asset: the register's own
+	 * description and number, copied as they stand now, whatever was typed. The copy is not
+	 * kept up to date: a case goes on saying what was true when the asset was named.
+	 *
+	 * <p>The asset must be one the caller may name and that is still in the register's care.
+	 * An asset the case already names is left as it is, so correcting a case never fails
+	 * because its asset has since been disposed of.
+	 * @param current the case being corrected, or {@code null} for a new one
+	 */
+	private CaseDetails aboutItsAsset(CaseDetails details, ServiceCase current, InstitutionAccess access) {
+		if (details.assetId() == null) {
+			return details;
+		}
+		if (current != null && details.assetId().equals(current.getAssetId())) {
+			return details.about(current.getEquipmentDescription(), current.getEquipmentIdentifier(),
+					current.getAssetId());
+		}
+		AssetRef asset = this.assets.requireUsable(details.assetId(), access);
+		return details.about(asset.description(), asset.identifier(), asset.id());
+	}
+
 	/** Whether the equipment has been sent away at any point in the life of the case. */
 	private boolean wasDispatched(ServiceCase serviceCase) {
 		return this.activities.existsByCaseIdAndToStatus(serviceCase.getId(), CaseStatus.DISPATCHED);
@@ -380,6 +407,8 @@ class CaseService {
 			.findDepartments(found.stream().map(ServiceCase::getDepartmentId).filter(Objects::nonNull).toList());
 		Map<UUID, UnitRef> locations = this.organization
 			.findLocations(found.stream().map(ServiceCase::getLocationId).filter(Objects::nonNull).toList());
+		Map<UUID, AssetRef> named = this.assets
+			.findByIds(found.stream().map(ServiceCase::getAssetId).filter(Objects::nonNull).distinct().toList());
 		Set<UUID> dispatched = new HashSet<>(
 				this.activities.findCaseIdsEverMovedTo(caseIds, CaseStatus.DISPATCHED));
 
@@ -393,7 +422,9 @@ class CaseService {
 			views.add(new CaseView(serviceCase.getId(), serviceCase.getCaseNumber(), serviceCase.getType(),
 					serviceCase.getCategory(), serviceCase.getPriority(), serviceCase.getStatus(), nextStatuses,
 					serviceCase.getTitle(), serviceCase.getDescription(), serviceCase.getEquipmentDescription(),
-					serviceCase.getEquipmentIdentifier(), Person.of(people.get(serviceCase.getReportedBy())),
+					serviceCase.getEquipmentIdentifier(), AssetLink.of(
+							(serviceCase.getAssetId() != null) ? named.get(serviceCase.getAssetId()) : null),
+					Person.of(people.get(serviceCase.getReportedBy())),
 					Person.of(people.get(serviceCase.getAssignedTo())), departments.get(serviceCase.getDepartmentId()),
 					locations.get(serviceCase.getLocationId()), serviceCase.getNextAction(),
 					serviceCase.getResolution(), serviceCase.getClosedAt(), serviceCase.getVersion(),
@@ -429,6 +460,9 @@ class CaseService {
 			if (filter.unassigned()) {
 				predicates.add(builder.isNull(root.get("assignedTo")));
 			}
+			if (filter.assetId() != null) {
+				predicates.add(builder.equal(root.get("assetId"), filter.assetId()));
+			}
 			if (filter.mine()) {
 				predicates.add(builder.equal(root.get("reportedBy"), access.membershipId()));
 			}
@@ -452,10 +486,25 @@ class CaseService {
 	 * @param assignedTo only cases given to this member
 	 * @param unassigned only cases nobody has been given yet
 	 * @param mine only cases the caller reported
+	 * @param assetId only cases that name this asset
 	 * @param search text to find in the title or the case number
 	 */
 	record CaseFilter(CaseStatus status, CaseType type, CaseCategory category, CasePriority priority,
-			UUID departmentId, UUID locationId, UUID assignedTo, boolean unassigned, boolean mine, String search) {
+			UUID departmentId, UUID locationId, UUID assignedTo, boolean unassigned, boolean mine, UUID assetId,
+			String search) {
+	}
+
+	/**
+	 * The asset a case is about, named briefly.
+	 *
+	 * @param assetNumber what the register calls it, such as {@code AST-0042}
+	 */
+	record AssetLink(UUID id, String assetNumber) {
+
+		static AssetLink of(AssetRef asset) {
+			return (asset != null) ? new AssetLink(asset.id(), asset.assetNumber()) : null;
+		}
+
 	}
 
 	/** A person on a case, by their membership of the institution. */
@@ -485,11 +534,15 @@ class CaseService {
 	 * A case as shown to someone who may see it.
 	 *
 	 * @param nextStatuses the stages the case could move to from here; empty once it is finished
+	 * @param equipmentDescription the equipment concerned, in words; for a case that names an
+	 * asset, what the register said of it when it was named
+	 * @param asset the asset in the register the case is about, if it names one
 	 * @param assignedTo the IT officer working on it, or {@code null} if nobody has taken it yet
 	 */
 	record CaseView(UUID id, String caseNumber, CaseType type, CaseCategory category, CasePriority priority,
 			CaseStatus status, List<CaseStatus> nextStatuses, String title, String description,
-			String equipmentDescription, String equipmentIdentifier, Person reportedBy, Person assignedTo,
+			String equipmentDescription, String equipmentIdentifier, AssetLink asset, Person reportedBy,
+			Person assignedTo,
 			UnitRef department, UnitRef location, String nextAction, String resolution, Instant closedAt,
 			long version, Instant createdAt, Instant updatedAt) {
 	}

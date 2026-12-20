@@ -79,9 +79,11 @@ class TransferController {
 			+ " inventory number, or an outside place.")
 	public PagedModel<TransferView> list(@RequestParam(required = false) TransferStatus status,
 			@RequestParam(required = false) UUID locationId, @RequestParam(required = false) UUID caseId,
+			@RequestParam(required = false) UUID assetId,
 			@RequestParam(required = false) String q,
 			@PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
-		return new PagedModel<>(this.transfers.search(new TransferFilter(status, locationId, caseId, q), pageable));
+		return new PagedModel<>(
+				this.transfers.search(new TransferFilter(status, locationId, caseId, assetId, q), pageable));
 	}
 
 	@GetMapping("/{id}")
@@ -206,27 +208,33 @@ class TransferController {
 	 * @param from where it is now
 	 * @param to where it is to go
 	 * @param caseId the case the transfer belongs to, if any
+	 * @param assetId the asset in the register that is being moved; its description and number
+	 * are then copied from the register, whatever was typed
 	 */
 	record RequestTransferRequest(@Size(max = 300) String itemDescription, @Size(max = 100) String itemIdentifier,
 			@Size(max = 500) String accessories, @NotBlank @Size(max = 1000) String reason,
-			@NotNull @Valid PlaceRequest from, @NotNull @Valid PlaceRequest to, UUID caseId) {
+			@NotNull @Valid PlaceRequest from, @NotNull @Valid PlaceRequest to, UUID caseId, UUID assetId) {
 
 		TransferDetails details() {
 			return new TransferDetails(this.itemDescription, this.itemIdentifier, this.accessories, this.reason,
-					this.from.toPlace(), this.to.toPlace());
+					this.from.toPlace(), this.to.toPlace(), this.assetId);
 		}
 
 	}
 
-	/** @param version the version the client last read */
+	/**
+	 * @param assetId the asset in the register that is being moved, or nothing for an item that
+	 * is only described in words
+	 * @param version the version the client last read
+	 */
 	record ChangeTransferRequest(@NotBlank @Size(max = 300) String itemDescription,
 			@Size(max = 100) String itemIdentifier, @Size(max = 500) String accessories,
 			@NotBlank @Size(max = 1000) String reason, @NotNull @Valid PlaceRequest from,
-			@NotNull @Valid PlaceRequest to, @NotNull Long version) {
+			@NotNull @Valid PlaceRequest to, UUID assetId, @NotNull Long version) {
 
 		TransferDetails details() {
 			return new TransferDetails(this.itemDescription, this.itemIdentifier, this.accessories, this.reason,
-					this.from.toPlace(), this.to.toPlace());
+					this.from.toPlace(), this.to.toPlace(), this.assetId);
 		}
 
 	}

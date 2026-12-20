@@ -10,6 +10,11 @@
  * transfer, and the case follows its equipment when it leaves and arrives. Cases know nothing
  * of transfers; this module tells them.
  *
+ * <p>A transfer can name the asset it carries. The asset register is then told when the item
+ * leaves and arrives, and decides for itself where that leaves the asset. The register knows
+ * nothing of transfers; this module tells it, and answers when it asks which transfers moved
+ * an asset.
+ *
  * <p>Everything here is owned by one institution.
  */
 package com.civicdesk.transfer;

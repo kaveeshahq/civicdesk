@@ -196,8 +196,8 @@ A case a person may not see answers `404 case.not-found`, exactly as if it did n
 
 | Method and path | Purpose |
 |---|---|
-| `POST /` | Report a case. Body: `type` (`SERVICE_REQUEST` or `EQUIPMENT_REPAIR`), `category`, `title`, `description`; optional `priority` (default `NORMAL`), `equipmentDescription`, `equipmentIdentifier`, `departmentId`, `locationId`. If no department or location is given, the reporter's own is used. |
-| `GET /?status=&type=&category=&priority=&departmentId=&locationId=&mine=&q=&page=&size=&sort=` | List the cases the caller may see, newest first. `mine=true` narrows to cases the caller reported; `q` matches text in the title or case number. Sortable by `createdAt`, `updatedAt`, `caseNumber`, `status`. |
+| `POST /` | Report a case. Body: `type` (`SERVICE_REQUEST` or `EQUIPMENT_REPAIR`), `category`, `title`, `description`; optional `priority` (default `NORMAL`), `equipmentDescription`, `equipmentIdentifier`, `assetId`, `departmentId`, `locationId`. If no department or location is given, the reporter's own is used. |
+| `GET /?status=&type=&category=&priority=&departmentId=&locationId=&assetId=&mine=&q=&page=&size=&sort=` | List the cases the caller may see, newest first. `mine=true` narrows to cases the caller reported; `q` matches text in the title or case number. Sortable by `createdAt`, `updatedAt`, `caseNumber`, `status`. |
 | `GET /{id}` | Get one case. |
 | `PUT /{id}` | Correct the details. Needs `version`. |
 
@@ -209,6 +209,32 @@ A case a person may not see answers `404 case.not-found`, exactly as if it did n
   cancelled; the person who reported it until IT staff have started on it
   (`case.change-not-allowed` after that).
 - Everything that happens to a case is written to an add-only history.
+
+**Naming the asset a case is about**
+
+A case can name an entry of the asset register instead of describing the equipment in words:
+send `assetId` when reporting or correcting it.
+
+- The case then copies the asset's description into `equipmentDescription` and its inventory
+  number (or, without one, its serial number) into `equipmentIdentifier`. Whatever was typed in
+  those two fields is ignored. The response adds `asset`: `{"id", "assetNumber"}`, or `null`
+  for a case that names none.
+- The copy is what the register said **at that moment**. Correcting the asset later does not
+  rewrite the case; a case is a record of what was reported.
+- **Who may name which asset:** those who see the register (`institution.asset.view`) any
+  asset; everyone else the equipment they hold; a Department Manager also what was given to
+  their department. Any other asset answers `404 asset.not-found`, exactly as if it did not
+  exist.
+- An asset that was disposed of or withdrawn cannot be named (`409 asset.disposed`,
+  `asset.withdrawn`). A case that already names it keeps naming it. Disposal also ends whoever
+  held the asset, so to someone who only could name it because they held it, it is now
+  `404 asset.not-found`.
+- Correcting a case with the same `assetId` keeps the copy as it is. Another `assetId` is
+  checked and copied like on a new case. Leaving `assetId` out takes the asset off the case,
+  which goes back to the words typed in `equipmentDescription` and `equipmentIdentifier`.
+- Equipment that is not in the register is still described in words, as before.
+- The list accepts `assetId=<id>`: the cases, among those the caller may see, that name that
+  asset.
 
 **Stages**
 
@@ -461,10 +487,10 @@ view described under "Transfers of a case" below.
 
 | Method and path | Needs | Purpose |
 |---|---|---|
-| `POST /` | manage | Ask for a transfer. Body: `reason`, `from`, `to`; `itemDescription` unless the case supplies it; optional `itemIdentifier`, `accessories`, `caseId`. |
-| `GET /?status=&locationId=&caseId=&q=&page=&size=&sort=` | view | List transfers, most recently requested first. `locationId` matches a location at either end; `caseId` gives the transfers of one case; `q` matches text in the transfer number, the item, its serial or inventory number, or an outside place. Sortable by `createdAt`, `transferNumber`. |
+| `POST /` | manage | Ask for a transfer. Body: `reason`, `from`, `to`; `itemDescription` unless an asset or the case supplies it; optional `itemIdentifier`, `accessories`, `caseId`, `assetId`. |
+| `GET /?status=&locationId=&caseId=&assetId=&q=&page=&size=&sort=` | view | List transfers, most recently requested first. `locationId` matches a location at either end; `caseId` gives the transfers of one case; `assetId` those that name one asset; `q` matches text in the transfer number, the item, its serial or inventory number, or an outside place. Sortable by `createdAt`, `transferNumber`. |
 | `GET /{id}` | view | Get one transfer, with where the item is now. |
-| `PUT /{id}` | manage | Correct a transfer. Body: `itemDescription`, `reason`, `from`, `to`, `version`; optional `itemIdentifier`, `accessories`. |
+| `PUT /{id}` | manage | Correct a transfer. Body: `itemDescription`, `reason`, `from`, `to`, `version`; optional `itemIdentifier`, `accessories`, `assetId`. |
 | `PUT /{id}/dispatch` | manage | Record that the item has left. Body: `dispatchedOn`, `handedOverBy`; optional `carriedBy`, `note`. Sent again later, it corrects what was recorded. |
 | `PUT /{id}/receipt` | manage | Record that the item has arrived. Body: `receivedOn`, `receivedBy`; optional `note`; for a return, optional `handedBackTo`. Sent again later, it corrects what was recorded. |
 | `POST /{id}/return` | manage | Ask for the item to be sent back. Body: `reason`; optional `accessories`. Answers `201` with the new transfer, the return. |
@@ -481,6 +507,7 @@ view described under "Transfers of a case" below.
   "status": "RECEIVED",
   "itemDescription": "Desktop computer, Dell OptiPlex 3080",
   "itemIdentifier": "BOR/INV/2021/0456",
+  "asset": { "id": "…", "assetNumber": "AST-0042" },
   "accessories": "Power cable and keyboard",
   "reason": "For inspection at Head Office, as asked in letter BOR/IT/2026/118.",
   "from": { "locationId": "…", "code": "POL", "name": "Polonnaruwa Rehabilitation Centre", "outside": false },
@@ -509,7 +536,8 @@ view described under "Transfers of a case" below.
 **What a transfer says**
 
 - **The item is described in words**: `itemDescription`, its serial or inventory number in
-  `itemIdentifier`, and what travels with it in `accessories`. One item per transfer.
+  `itemIdentifier`, and what travels with it in `accessories`. One item per transfer. A
+  transfer can also name the asset it carries; see "Transfers and assets" below.
 - **Each end of the journey is named exactly one way** in the request: `{"locationId": "…"}`
   for one of the institution's locations, or `{"place": "ABC Computers, Colombo 03"}` for an
   outside place in words. Both or neither is `400 transfer.place-invalid`.
@@ -552,7 +580,8 @@ REQUESTED ─► DISPATCHED ─► RECEIVED
   again changes nothing and records nothing.
 - **Once the item has left, its route is a fact.** `from` and `to` can no longer be changed
   (`409 transfer.route-fixed`); the item, its number, the accessories and the reason still can.
-  A transfer with the wrong route is withdrawn and entered again.
+  A transfer with the wrong route is withdrawn and entered again. The asset it names is fixed
+  from then on too (`409 transfer.asset-fixed`).
 - Sending `dispatch` or `receipt` again corrects what was recorded. The history gets a
   `DETAILS_CHANGED` entry such as `Dispatch corrected. Dispatched on: 2026-12-17 → 2026-12-18`.
   A correction cannot make the item arrive before it left.
@@ -611,7 +640,10 @@ sent somewhere else by an unrelated transfer is described by that other transfer
   without a case is `404 transfer.case-not-linked`.
 - **The item can come from the case.** With `caseId` and no `itemDescription`, the case's own
   equipment description is used, and its serial or inventory number too unless the request
-  gives one. Without either there is nothing to go by: `400 transfer.item-required`.
+  gives one. Without either there is nothing to go by: `400 transfer.item-required`. If the
+  case names an asset, the transfer names that asset too and describes it as the register
+  does now; if that asset has since been disposed of or withdrawn, the transfer takes only the
+  case's words.
 - **The case's timeline is told** what happens to the transfer: `TRANSFER_LINKED`,
   `TRANSFER_UNLINKED`, `TRANSFER_DISPATCHED`, `TRANSFER_RECEIVED`, `TRANSFER_CORRECTED`,
   `TRANSFER_CANCELLED`, `TRANSFER_WITHDRAWN`. The entry describes the transfer in words.
@@ -633,6 +665,30 @@ sent somewhere else by an unrelated transfer is described by that other transfer
 - Linking alone never moves a case, and neither does a correction. Cancelling or withdrawing
   a transfer does not move the case back; IT staff put the case right by hand.
 
+**Transfers and assets**
+
+- **A transfer can name the asset it carries** with `assetId`, when asking for it or with
+  `PUT /{id}` afterwards. It then copies the asset's description into `itemDescription` and
+  its inventory number (or, without one, its serial number) into `itemIdentifier`, whatever
+  was typed there, and the response carries `asset`: `{"id", "assetNumber"}`. The copy is what
+  the register said at that moment and is not rewritten later. An item that is not in the
+  register is described in words, as before, and `asset` is `null`.
+- The asset must be one the caller may name (`404 asset.not-found` otherwise) and must not
+  have been disposed of or withdrawn (`409 asset.disposed`, `asset.withdrawn`); the rules are
+  those of cases, under "Naming the asset a case is about".
+- **Until the item leaves, the asset can be changed or taken off** with `PUT /{id}`: another
+  `assetId`, or none to go back to words. The history notes it, for example
+  `Asset: AST-0042 → (none)`. **Once the item has left, the asset is a fact**
+  (`409 transfer.asset-fixed`), because the register has been following it. A return always
+  carries the asset of the transfer it undoes.
+- **The asset follows its transfer.** The first `PUT /{id}/dispatch` tells the register the
+  asset has left; the first `PUT /{id}/receipt` that it has arrived. What the register makes
+  of that is described under "Where an asset is while it travels" in the Assets section.
+  Corrections of a dispatch or receipt are not passed on.
+- Withdrawing a transfer whose item had left tells the register too. Cancelling one does not
+  need to: its item never left.
+- The list accepts `assetId=<id>`: every transfer that names that asset.
+
 **Transfers of a case**
 
 `GET /api/v1/institutions/{institutionId}/cases/{caseId}/transfers` is open to anyone who can
@@ -643,6 +699,7 @@ order the transfers were asked for, with only the basic facts of each:
 [{
   "id": "…", "transferNumber": "TR-2026-0015", "status": "DISPATCHED",
   "itemDescription": "Desktop computer, Dell OptiPlex 3080", "itemIdentifier": "BOR/INV/2021/0456",
+  "asset": { "id": "…", "assetNumber": "AST-0042" },
   "from": { "…": "…" }, "to": { "…": "…" },
   "dispatchedOn": "2026-12-18", "receivedOn": null,
   "returnOf": null,
@@ -721,6 +778,10 @@ on the register, but every member sees the equipment they hold themselves
 | `PUT /{id}/condition` | manage | Say what state it was found in. Body: `condition`; optional `note`. |
 | `POST /{id}/dispose` | manage | Record that the asset has left the institution for good. Body: `disposedOn`, `method`, `reason`; optional `reference`. |
 | `POST /{id}/withdraw` | manage | Mark the entry as made by mistake. Body: `{"reason"}`. |
+| `POST /{id}/maintenance` | manage | Write down work done on the asset. Body: `performedOn`, `kind`, `description`, `performedBy`; optional `cost`, `caseId`. Answers `201`. |
+| `GET /{id}/maintenance?page=&size=` | view | The work written down for the asset, the latest first. Withdrawn records are included and marked. |
+| `POST /{id}/maintenance/{recordId}/withdraw` | manage | Mark a maintenance record as entered by mistake. Body: `{"reason"}`. |
+| `GET /{id}/service-history` | view | Everything that was done with the asset, the latest first. A plain list. |
 | `GET /{id}/history?page=&size=&sort=` | view | Everything that happened to the entry, oldest first (`sort=occurredAt,desc` for newest first). Default `size` is 50. |
 
 ```json
@@ -734,6 +795,7 @@ on the register, but every member sees the equipment they hold themselves
   "serialNumber": "7XK2M93",
   "condition": "FAIR",
   "location": { "id": "…", "code": "POL", "name": "Polonnaruwa Rehabilitation Centre" },
+  "away": null,
   "assignment": {
     "id": "…",
     "holder": { "membershipId": "…", "name": "Sunil Fernando" },
@@ -762,6 +824,8 @@ on the register, but every member sees the equipment they hold themselves
 
 `assignment` is who holds the asset now, and `null` when nobody does. `disposal` is `null`
 until the asset has left; then it is `{ "disposedOn", "method", "reason", "reference" }`.
+`away` is `null` unless a transfer has the asset somewhere other than where it is kept; see
+"Where an asset is while it travels".
 
 **What an entry says**
 
@@ -826,6 +890,111 @@ until the asset has left; then it is `{ "disposedOn", "method", "reason", "refer
   example `In store → Under repair. Power supply failed`), and changes and records nothing when
   the asset already is what it is said to be.
 
+**Where an asset is while it travels**
+
+A transfer that names an asset tells the register when the item leaves and arrives. The
+register keeps two things apart: `location`, where the asset is **kept**, and `away`, where it
+is **right now** when that is somewhere else.
+
+| What the transfer reports | `away` | `location` |
+|---|---|---|
+| The item has left | `{"state": "IN_TRANSIT", "place": <where it is going>, "reference": <transfer number>}` | unchanged |
+| It arrived at one of the institution's locations | `null` | that location |
+| It arrived at an outside place, such as a repair shop | `{"state": "OUTSIDE", "place": <the place in words>, "reference": <transfer number>}` | unchanged |
+| A transfer whose item had left was withdrawn as a mistake | `null`, if it was this transfer that had the asset away | unchanged |
+
+- `away` is `null` for an asset that is where it is kept.
+- An asset sent to a repair shop still belongs where it was: its `location`, its holder and its
+  `status` stay as they are. When the return arrives, `away` is cleared and `location` is the
+  place it came back to.
+- The history gets `DISPATCHED` (`Left Head Office for Polonnaruwa Rehabilitation Centre with
+  TR-2026-0015`), `RECEIVED` (`Arrived at … from … with …`) and `TRANSFER_WITHDRAWN`.
+- **The register believes what it is told last.** It does not check that a transfer starts
+  where the asset is kept; a register that is out of date should not stop equipment moving.
+- **A withdrawn transfer does not move the asset back.** If the item had already arrived, the
+  register cannot know where it really is: `location` stays, and the `TRANSFER_WITHDRAWN`
+  entry asks whoever keeps the register to check it.
+- **Whoever keeps the register has the last word.** `PUT /{id}/location` says where the asset
+  is and clears `away`, even for the location it already has (`Back at Head Office (was shown
+  as at ABC Computers, Colombo 03 with TR-2026-0015)`).
+- An asset that was disposed of or withdrawn is never `away`, and what happens to its
+  transfers afterwards is recorded on them only.
+
+**Work done on an asset**
+
+```json
+{
+  "id": "…",
+  "performedOn": "2026-12-18",
+  "kind": "REPAIR",
+  "description": "Replaced the power supply.",
+  "performedBy": "ABC Computers, Colombo 03",
+  "cost": 12500.00,
+  "linkedCase": { "id": "…", "caseNumber": "IT-2026-0042", "title": "Desktop computer will not start" },
+  "recordedBy": { "membershipId": "…", "displayName": "Nimal Silva" },
+  "withdrawn": false,
+  "withdrawnReason": null,
+  "withdrawnBy": null,
+  "recordedAt": "2026-12-20T04:30:00Z"
+}
+```
+
+- **`kind`** is `REPAIR`, `SERVICE`, `UPGRADE` or `INSPECTION`. `description` says what was
+  done (up to 2000 characters). `performedBy` says who did it, in words: a person, a unit or a
+  company, because they are often not users of CivicDesk.
+- `performedOn` cannot be in the future (`400 asset.date-in-future`) or before the asset was
+  bought (`409 asset.maintained-before-purchase`). `cost` is in rupees, optional, with at most
+  two decimals and not less than zero.
+- **`caseId`** says which case the work was done under. It must be a case the writer may see
+  (`404 case.not-found`). Once written down, the case's number and title are shown with the
+  record to everyone who may see the register; the case itself is not.
+- **A record is written once.** It cannot be edited. One entered by mistake is withdrawn with
+  a reason and stays listed with `withdrawn`, `withdrawnReason` and `withdrawnBy`; the right
+  one is entered again. Withdrawing twice is `409 asset.maintenance-withdrawn`; a record asked
+  for under another asset is `404 asset.maintenance-not-found`.
+- Work can be written down, or withdrawn, only while the asset is in the register's care
+  (`409 asset.disposed`, `asset.withdrawn`). What was written before stays readable.
+- The asset's history gets `MAINTENANCE_RECORDED` (`Repair on 2026-12-18 by ABC Computers,
+  Colombo 03, under IT-2026-0042`) and `MAINTENANCE_WITHDRAWN`.
+- Writing work down does not change the asset's `status` or `condition`. Those stay decisions
+  of whoever keeps the register.
+
+**Service history**
+
+`GET /{id}/service-history` gathers everything that was done with one asset, the latest first:
+
+```json
+[
+  { "kind": "MAINTENANCE", "date": "2026-12-18", "id": "…", "reference": "IT-2026-0042",
+    "summary": "Repair by ABC Computers, Colombo 03: Replaced the power supply.", "status": null },
+  { "kind": "TRANSFER", "date": "2026-12-17", "id": "…", "reference": "TR-2026-0015",
+    "summary": "From Head Office to ABC Computers, Colombo 03. Left on 2026-12-17, arrived on 2026-12-17.", "status": "RECEIVED" },
+  { "kind": "CASE", "date": "2026-12-16", "id": "…", "reference": "IT-2026-0042",
+    "summary": "Desktop computer will not start", "status": "UNDER_INSPECTION" },
+  { "kind": "ASSIGNMENT", "date": "2026-11-02", "id": "…", "reference": null,
+    "summary": "Held by Sunil Fernando (Finance Division)", "status": "CURRENT" }
+]
+```
+
+| `kind` | `date` | `reference` | `status` |
+|---|---|---|---|
+| `ASSIGNMENT` | the day the asset was given out | - | `CURRENT` or `ENDED` |
+| `MAINTENANCE` | the day the work was done | the case it was done under, if any | - |
+| `CASE` | the day the case was reported | the case number | the stage the case is at |
+| `TRANSFER` | the day the transfer was asked for | the transfer number | the stage the transfer is at |
+
+- `id` is the record itself: an assignment, a maintenance record, a case or a transfer.
+- **Nothing is stored for it.** It is read from the records each time, so it always says what
+  they say now: a case that moved on shows its new stage.
+- Withdrawn maintenance records are left out. Cancelled and withdrawn cases and transfers
+  are listed with that stage, because they did name the asset.
+- A long account of the work is cut to 200 characters here; the record has all of it.
+- Within one day, what was written down last comes first, so a busy day still reads in order.
+- **Who sees it:** everyone who may see the register. It shows a case's number, title and
+  stage, and a transfer's number, route, stage and days, also to someone who could not open
+  that case or transfer: where an asset has been is part of its story. The case and the
+  transfer themselves keep their own rules.
+
 **Disposal**
 
 - `POST /{id}/dispose` records that the asset has left for good. `method` is one of
@@ -843,8 +1012,8 @@ until the asset has left; then it is `{ "disposedOn", "method", "reason", "refer
 
 - `GET /mine` and `GET /department` return a shorter view: `id`, `assetNumber`, `status`,
   `category`, `description`, `inventoryNumber`, `serialNumber`, `condition`, `location`,
-  `holder`, `department`, `assignedOn`. They say nothing about what a piece cost or where it
-  was bought.
+  `away`, `holder`, `department`, `assignedOn`. They say nothing about what a piece cost or
+  where it was bought, but they do say when a piece has been sent away and where to.
 - `GET /mine` lists what was given to the caller as a member. Equipment given to their
   department without their name is not theirs.
 - `GET /department` lists what was given out naming the caller's own department, whether or
@@ -871,7 +1040,9 @@ until the asset has left; then it is `{ "disposedOn", "method", "reason", "refer
 
 A history entry is `{ "id", "type", "actor": { "membershipId", "displayName" }, "occurredAt", "note" }`,
 with `type` one of `REGISTERED`, `DETAILS_CHANGED`, `ASSIGNED`, `UNASSIGNED`, `MOVED`,
-`STATUS_CHANGED`, `CONDITION_CHANGED`, `DISPOSED`, `WITHDRAWN`. Entries are only ever added.
+`STATUS_CHANGED`, `CONDITION_CHANGED`, `DISPOSED`, `WITHDRAWN`, `DISPATCHED`, `RECEIVED`,
+`TRANSFER_WITHDRAWN`, `MAINTENANCE_RECORDED`, `MAINTENANCE_WITHDRAWN`. Entries are only ever
+added.
 
 Error codes: `asset.not-found`, `asset.stale-version`, and those named above.
 

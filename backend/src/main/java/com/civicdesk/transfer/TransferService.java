@@ -17,6 +17,10 @@ import java.util.stream.Stream;
 
 import com.civicdesk.accesscontrol.MemberDirectory;
 import com.civicdesk.accesscontrol.MemberRef;
+import com.civicdesk.asset.AssetDirectory;
+import com.civicdesk.asset.AssetJourney;
+import com.civicdesk.asset.AssetJourneys;
+import com.civicdesk.asset.AssetRef;
 import com.civicdesk.organization.OrganizationDirectory;
 import com.civicdesk.organization.UnitRef;
 import com.civicdesk.servicedesk.CaseDirectory;
@@ -73,12 +77,17 @@ class TransferService {
 
 	private final CaseTimeline caseTimeline;
 
+	private final AssetDirectory assets;
+
+	private final AssetJourneys assetJourneys;
+
 	private final ZoneId timeZone;
 
 	/** @param timeZone decides what "today" is when a date is checked against it */
 	TransferService(EquipmentTransferRepository transfers, TransferActivityRepository activities,
 			TransferFileRepository files, TransferNumbers numbers, MemberDirectory members,
 			OrganizationDirectory organization, CaseDirectory cases, CaseTimeline caseTimeline,
+			AssetDirectory assets, AssetJourneys assetJourneys,
 			@Value("${civicdesk.time-zone:Asia/Colombo}") String timeZone) {
 		this.transfers = transfers;
 		this.activities = activities;
@@ -88,6 +97,8 @@ class TransferService {
 		this.organization = organization;
 		this.cases = cases;
 		this.caseTimeline = caseTimeline;
+		this.assets = assets;
+		this.assetJourneys = assetJourneys;
 		this.timeZone = ZoneId.of(timeZone);
 	}
 
@@ -99,7 +110,7 @@ class TransferService {
 	@Transactional
 	TransferView request(TransferDetails details, UUID caseId, InstitutionAccess access) {
 		CaseRef linked = (caseId != null) ? requireVisibleCase(caseId, access) : null;
-		TransferDetails filed = withItem(details, caseId);
+		TransferDetails filed = withItem(details, caseId, access);
 		requireUsable(filed.from());
 		requireUsable(filed.to());
 		EquipmentTransfer transfer = EquipmentTransfer.request(this.numbers.next(), filed, access.membershipId());
@@ -157,7 +168,9 @@ class TransferService {
 		}
 		Map<UUID, UnitRef> locations = locationsOf(
 				Stream.of(transfer.getFrom(), transfer.getTo(), details.from(), details.to()));
-		List<String> changes = transfer.changeDetails(details, (place) -> nameOf(place, locations));
+		TransferDetails corrected = aboutItsAsset(details, transfer, access);
+		List<String> changes = transfer.changeDetails(corrected, (place) -> nameOf(place, locations),
+				this::assetNumber);
 		if (!changes.isEmpty()) {
 			this.transfers.saveAndFlush(transfer);
 			record(transfer, TransferActivityType.DETAILS_CHANGED, access, String.join("; ", changes));
@@ -218,6 +231,9 @@ class TransferService {
 		String who = ", handed over by " + dispatch.handedOverBy()
 				+ ((dispatch.carriedBy() != null) ? ", carried by " + dispatch.carriedBy() : "");
 		record(transfer, TransferActivityType.DISPATCHED, access, "Dispatched on " + dispatch.dispatchedOn() + who);
+		if (transfer.getAssetId() != null) {
+			this.assetJourneys.dispatched(transfer.getAssetId(), journeyOf(transfer), access);
+		}
 		if (transfer.isReturn()) {
 			// The case does not move yet: it waits until the item is back.
 			tellCase(transfer, CaseTransferEvent.RETURN_DISPATCHED, access,
@@ -254,6 +270,9 @@ class TransferService {
 		String who = " by " + receipt.receivedBy()
 				+ ((receipt.handedBackTo() != null) ? ", handed back to " + receipt.handedBackTo() : "");
 		record(transfer, TransferActivityType.RECEIVED, access, "Received on " + receipt.receivedOn() + who);
+		if (transfer.getAssetId() != null) {
+			this.assetJourneys.received(transfer.getAssetId(), journeyOf(transfer), access);
+		}
 		String where = " at " + nameOf(transfer.getTo(), locationsOf(Stream.of(transfer.getTo())));
 		if (transfer.isReturn()) {
 			tellCase(transfer, CaseTransferEvent.RETURNED, access,
@@ -293,6 +312,10 @@ class TransferService {
 		transfer.withdraw(reason);
 		this.transfers.saveAndFlush(transfer);
 		record(transfer, TransferActivityType.WITHDRAWN, access, transfer.getClosedReason());
+		if (transfer.getAssetId() != null && transfer.getDispatch() != null) {
+			// The asset was told it had left. It is told that this was a mistake.
+			this.assetJourneys.withdrawn(transfer.getAssetId(), transfer.getTransferNumber(), access);
+		}
 		tellCase(transfer, CaseTransferEvent.WITHDRAWN, access,
 				"Entered by mistake: " + transfer.getClosedReason());
 		return describe(transfer);
@@ -338,11 +361,13 @@ class TransferService {
 		List<EquipmentTransfer> found = this.transfers.findByCaseIdOrderByCreatedAtAscIdAsc(caseId);
 		Map<UUID, UnitRef> locations = locationsOf(
 				found.stream().flatMap((transfer) -> Stream.of(transfer.getFrom(), transfer.getTo())));
+		Map<UUID, AssetRef> named = this.assets.findByIds(
+				found.stream().map(EquipmentTransfer::getAssetId).filter(Objects::nonNull).distinct().toList());
 		Map<UUID, EquipmentTransfer> returns = openReturnsOf(found);
 		Map<UUID, EquipmentTransfer> originals = originalsOf(found);
 		return found.stream()
 			.map((transfer) -> new CaseTransfer(transfer.getId(), transfer.getTransferNumber(), transfer.getStatus(),
-					transfer.getItemDescription(), transfer.getItemIdentifier(),
+					transfer.getItemDescription(), transfer.getItemIdentifier(), AssetLink.of(named, transfer),
 					PlaceView.of(transfer.getFrom(), locations), PlaceView.of(transfer.getTo(), locations),
 					(transfer.getDispatch() != null) ? transfer.getDispatch().dispatchedOn() : null,
 					(transfer.getReceipt() != null) ? transfer.getReceipt().receivedOn() : null,
@@ -376,7 +401,10 @@ class TransferService {
 	 * Fills in the item from the case the transfer belongs to, when the caller left it out. An
 	 * item the caller did describe is taken as written.
 	 */
-	private TransferDetails withItem(TransferDetails details, UUID caseId) {
+	private TransferDetails withItem(TransferDetails details, UUID caseId, InstitutionAccess access) {
+		if (details.assetId() != null) {
+			return aboutItsAsset(details, null, access);
+		}
 		if (details.itemDescription() != null) {
 			return details;
 		}
@@ -384,9 +412,53 @@ class TransferService {
 			throw itemRequired();
 		}
 		CaseEquipment equipment = this.cases.findEquipment(caseId).orElseThrow(TransferService::itemRequired);
-		return new TransferDetails(equipment.description(),
-				(details.itemIdentifier() != null) ? details.itemIdentifier() : equipment.identifier(),
-				details.accessories(), details.reason(), details.from(), details.to());
+		if (equipment.assetId() != null) {
+			// The case names an asset, so its transfer moves that asset, unless the asset has
+			// since left the register's care; then the case's own words are all there is.
+			AssetRef asset = this.assets.findByIds(List.of(equipment.assetId())).get(equipment.assetId());
+			if (asset != null && asset.open()) {
+				return details.about(asset.description(), asset.identifier(), asset.id());
+			}
+		}
+		return details.about(equipment.description(),
+				(details.itemIdentifier() != null) ? details.itemIdentifier() : equipment.identifier(), null);
+	}
+
+	/**
+	 * What a transfer says about its item when it names an asset: the register's own
+	 * description and number, copied as they stand now, whatever was typed. The copy is not
+	 * kept up to date afterwards.
+	 *
+	 * <p>The asset must be one the caller may name and that is still in the register's care.
+	 * An asset the transfer already names is left as it is. Whether the asset may still be
+	 * changed at this point is for the transfer itself to say.
+	 * @param current the transfer being corrected, or {@code null} for a new one
+	 */
+	private TransferDetails aboutItsAsset(TransferDetails details, EquipmentTransfer current,
+			InstitutionAccess access) {
+		if (details.assetId() == null) {
+			return details;
+		}
+		if (current != null && details.assetId().equals(current.getAssetId())) {
+			return details.about(current.getItemDescription(), current.getItemIdentifier(), current.getAssetId());
+		}
+		if (current != null && (current.isReturn() || current.getStatus().hasLeft())) {
+			return details;
+		}
+		AssetRef asset = this.assets.requireUsable(details.assetId(), access);
+		return details.about(asset.description(), asset.identifier(), asset.id());
+	}
+
+	private String assetNumber(UUID assetId) {
+		AssetRef asset = this.assets.findByIds(List.of(assetId)).get(assetId);
+		return (asset != null) ? asset.assetNumber() : "(unknown asset)";
+	}
+
+	/** The journey as the asset register is told of it. */
+	private AssetJourney journeyOf(EquipmentTransfer transfer) {
+		Map<UUID, UnitRef> locations = locationsOf(Stream.of(transfer.getFrom(), transfer.getTo()));
+		return new AssetJourney(transfer.getTransferNumber(), nameOf(transfer.getFrom(), locations),
+				transfer.getTo().locationId(), nameOf(transfer.getTo(), locations));
 	}
 
 	private static InvalidRequestException itemRequired() {
@@ -528,6 +600,8 @@ class TransferService {
 		// Whoever may see transfers also sees every case, so the cases can be named to them.
 		Map<UUID, CaseRef> linked = this.cases.findByIds(
 				found.stream().map(EquipmentTransfer::getCaseId).filter(Objects::nonNull).distinct().toList());
+		Map<UUID, AssetRef> named = this.assets.findByIds(
+				found.stream().map(EquipmentTransfer::getAssetId).filter(Objects::nonNull).distinct().toList());
 		Map<UUID, EquipmentTransfer> returns = openReturnsOf(found);
 		Map<UUID, EquipmentTransfer> originals = originalsOf(found);
 		Map<UUID, Long> fileCounts = found.isEmpty() ? Map.of()
@@ -536,7 +610,8 @@ class TransferService {
 					.collect(Collectors.toMap(FileCount::getTransferId, FileCount::getFiles));
 		return found.stream()
 			.map((transfer) -> new TransferView(transfer.getId(), transfer.getTransferNumber(), transfer.getStatus(),
-					transfer.getItemDescription(), transfer.getItemIdentifier(), transfer.getAccessories(),
+					transfer.getItemDescription(), transfer.getItemIdentifier(), AssetLink.of(named, transfer),
+					transfer.getAccessories(),
 					transfer.getReason(), PlaceView.of(transfer.getFrom(), locations),
 					PlaceView.of(transfer.getTo(), locations), Person.of(people.get(transfer.getRequestedBy())),
 					transfer.getDispatch(), transfer.getReceipt(), transfer.getClosedReason(),
@@ -558,6 +633,9 @@ class TransferService {
 			if (filter.locationId() != null) {
 				predicates.add(builder.or(builder.equal(root.get("fromLocationId"), filter.locationId()),
 						builder.equal(root.get("toLocationId"), filter.locationId())));
+			}
+			if (filter.assetId() != null) {
+				predicates.add(builder.equal(root.get("assetId"), filter.assetId()));
 			}
 			if (filter.caseId() != null) {
 				predicates.add(builder.equal(root.get("caseId"), filter.caseId()));
@@ -584,10 +662,11 @@ class TransferService {
 	 *
 	 * @param locationId only transfers coming from or going to this location
 	 * @param caseId only transfers that belong to this case
+	 * @param assetId only transfers that move this asset
 	 * @param search text to find in the transfer number, the item, its serial or inventory
 	 * number, or an outside place
 	 */
-	record TransferFilter(TransferStatus status, UUID locationId, UUID caseId, String search) {
+	record TransferFilter(TransferStatus status, UUID locationId, UUID caseId, UUID assetId, String search) {
 	}
 
 	/** A person, by their membership of the institution. */
@@ -692,6 +771,20 @@ class TransferService {
 
 	}
 
+	/**
+	 * The asset a transfer moves, named briefly.
+	 *
+	 * @param assetNumber what the register calls it, such as {@code AST-0042}
+	 */
+	record AssetLink(UUID id, String assetNumber) {
+
+		static AssetLink of(Map<UUID, AssetRef> named, EquipmentTransfer transfer) {
+			AssetRef asset = (transfer.getAssetId() != null) ? named.get(transfer.getAssetId()) : null;
+			return (asset != null) ? new AssetLink(asset.id(), asset.assetNumber()) : null;
+		}
+
+	}
+
 	/** Another transfer, named briefly: the one this is the return of, or the one taking the item back. */
 	record TransferRef(UUID id, String transferNumber, TransferStatus status) {
 
@@ -707,6 +800,7 @@ class TransferService {
 	 *
 	 * @param transferNumber what people quote, such as {@code TR-2026-0015}
 	 * @param itemIdentifier the item's serial or inventory number
+	 * @param asset the asset in the register that is being moved, if the transfer names one
 	 * @param accessories what travels with the item
 	 * @param dispatch what was recorded when the item left; absent until it has
 	 * @param receipt what was recorded when the item arrived; absent until it has
@@ -719,7 +813,7 @@ class TransferService {
 	 * @param fileCount how many files the transfer has, not counting withdrawn ones
 	 */
 	record TransferView(UUID id, String transferNumber, TransferStatus status, String itemDescription,
-			String itemIdentifier, String accessories, String reason, PlaceView from, PlaceView to,
+			String itemIdentifier, AssetLink asset, String accessories, String reason, PlaceView from, PlaceView to,
 			Person requestedBy, TransferDispatch dispatch, TransferReceipt receipt, String closedReason,
 			CaseRef linkedCase, TransferRef returnOf, TransferRef returnTransfer, Whereabouts whereabouts,
 			long fileCount, long version, Instant createdAt, Instant updatedAt) {
@@ -732,8 +826,8 @@ class TransferService {
 	 * @param whereabouts where the item is; absent for a withdrawn transfer
 	 */
 	record CaseTransfer(UUID id, String transferNumber, TransferStatus status, String itemDescription,
-			String itemIdentifier, PlaceView from, PlaceView to, LocalDate dispatchedOn, LocalDate receivedOn,
-			TransferRef returnOf, Whereabouts whereabouts) {
+			String itemIdentifier, AssetLink asset, PlaceView from, PlaceView to, LocalDate dispatchedOn,
+			LocalDate receivedOn, TransferRef returnOf, Whereabouts whereabouts) {
 	}
 
 	/**

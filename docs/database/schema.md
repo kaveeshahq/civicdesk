@@ -226,8 +226,9 @@ erDiagram
         varchar status
         varchar title
         varchar description
-        varchar equipment_description "in words, until the asset register exists"
+        varchar equipment_description "in words; copied from the asset when one is named"
         varchar equipment_identifier "serial or inventory number"
+        uuid asset_id FK "the asset it is about, optional (V0017)"
         uuid reported_by FK "a membership"
         uuid assigned_to FK "a membership, optional"
         uuid department_id FK
@@ -383,6 +384,7 @@ erDiagram
         varchar status "REQUESTED, DISPATCHED, RECEIVED, CANCELLED, WITHDRAWN"
         varchar item_description
         varchar item_identifier "serial or inventory number"
+        uuid asset_id FK "the asset it carries, optional (V0017)"
         varchar accessories
         varchar reason
         uuid from_location_id FK "or from_place"
@@ -423,7 +425,8 @@ erDiagram
     }
 ```
 
-- The equipment is described in words on the transfer until the asset register exists.
+- The equipment is described in words on the transfer. A transfer can also name the asset it
+  carries (`asset_id`, `V0017`); the words are then copied from the register at that moment.
 - Each end of the journey is either a location of the institution or an outside place in
   words, never both and never neither (`ck_equipment_transfer_from`, `ck_equipment_transfer_to`).
 - At least one end is the institution's own (`ck_equipment_transfer_own_end`), and the two
@@ -470,7 +473,7 @@ erDiagram
 
 ## Asset tables (institution-owned)
 
-Added in Phase 7 (`V0015`, `V0016`).
+Added in Phase 7 (`V0015`, `V0016`, `V0017`).
 
 ```mermaid
 erDiagram
@@ -479,6 +482,10 @@ erDiagram
     institution_membership ||--o{ asset : "registered by"
     asset ||--o{ asset_activity : "history"
     asset ||--o{ asset_assignment : "held by"
+    asset ||--o{ asset_maintenance : "worked on"
+    service_case ||--o{ asset_maintenance : "done under"
+    asset ||--o{ service_case : "named by"
+    asset ||--o{ equipment_transfer : "carried by"
     institution_membership ||--o{ asset_assignment : "holds"
     department ||--o{ asset_assignment : "has"
 
@@ -493,6 +500,9 @@ erDiagram
         varchar serial_number "the manufacturer's"
         varchar physical_condition "GOOD, FAIR, POOR, NOT_WORKING"
         uuid location_id FK "where it is kept"
+        varchar away_state "IN_TRANSIT or OUTSIDE, when it is somewhere else"
+        varchar away_place "where that is, in words"
+        varchar away_reference "the transfer that says so"
         date purchased_on
         varchar supplier
         numeric purchase_cost "rupees, two decimals"
@@ -514,7 +524,7 @@ erDiagram
         uuid id PK
         uuid institution_id FK
         uuid asset_id FK
-        varchar activity_type "REGISTERED, DETAILS_CHANGED, ASSIGNED, UNASSIGNED, MOVED, STATUS_CHANGED, CONDITION_CHANGED, DISPOSED, WITHDRAWN"
+        varchar activity_type "REGISTERED, DETAILS_CHANGED, ASSIGNED, UNASSIGNED, MOVED, STATUS_CHANGED, CONDITION_CHANGED, DISPOSED, WITHDRAWN, DISPATCHED, RECEIVED, TRANSFER_WITHDRAWN, MAINTENANCE_RECORDED, MAINTENANCE_WITHDRAWN"
         uuid actor FK "the membership of whoever did it"
         timestamptz occurred_at
         varchar note
@@ -537,14 +547,31 @@ erDiagram
         timestamptz updated_at
     }
 
+    asset_maintenance {
+        uuid id PK
+        uuid institution_id FK
+        uuid asset_id FK
+        date performed_on "the day the work was done"
+        varchar kind "REPAIR, SERVICE, UPGRADE, INSPECTION"
+        varchar description "what was done"
+        varchar performed_by "who did it, in words"
+        numeric cost "rupees, two decimals"
+        uuid case_id FK "the case it was done under, if any"
+        uuid recorded_by FK "the membership of whoever wrote it down"
+        varchar withdrawn_reason "why the record was entered by mistake"
+        uuid withdrawn_by FK "the membership of whoever withdrew it"
+        bigint version
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
     asset_number {
         uuid institution_id PK
         integer last_number
     }
 ```
 
-- A row of `asset` is one piece of equipment. Cases and transfers written before the register
-  existed describe their equipment in words and do not point here; linking them comes in 7C.
+- A row of `asset` is one piece of equipment.
 - `location_id` is paired with `institution_id`, so an asset can only be kept at a location of
   its own institution.
 - **One inventory number, one asset.** `uq_asset_inventory_number` is a unique index on the
@@ -590,6 +617,40 @@ erDiagram
   year: an asset keeps its number for as long as it is kept.
 - `V0015` also adds `ASSET_MANAGER` to the roles a membership can hold
   (`ck_membership_role_code`).
+- **Cases and transfers can name an asset** (`V0017`): `service_case.asset_id` and
+  `equipment_transfer.asset_id`, both optional and paired with `institution_id`
+  (`fk_service_case_asset`, `fk_equipment_transfer_asset`), so neither can name an asset of
+  another institution. The description and number they show stay in their own columns, copied
+  when the asset was named; nothing is joined at read time, and the copy is not rewritten when
+  the asset is corrected. A case that names an asset also describes it
+  (`ck_service_case_asset_described`). Rows written before `V0017` name no asset and are left
+  as they are.
+- **Where an asset is right now, when that is not where it is kept:** `away_state`,
+  `away_place` and `away_reference` on `asset`. They are all empty, or all filled: the state
+  (`IN_TRANSIT` or `OUTSIDE`), the place in words, and the number of the transfer that says so.
+  Only an asset still in the register's care can be away (`ck_asset_away`). `location_id` goes
+  on saying where the asset is kept and changes only when it arrives at a location. The
+  reference is a number in words and not a foreign key: the `asset` module does not know the
+  transfer tables.
+- **`asset_maintenance` is one piece of work done on an asset.**
+  - The kind is one the application knows (`ck_asset_maintenance_kind`); what was done and by
+    whom are trimmed and not empty (`ck_asset_maintenance_description`,
+    `ck_asset_maintenance_performed_by`); a cost is not less than zero
+    (`ck_asset_maintenance_cost`).
+  - Exactly the withdrawn records say why and by whom (`ck_asset_maintenance_withdrawn`).
+  - The asset, the case, and whoever wrote it down or withdrew it are paired with
+    `institution_id`, so none of them can belong to another institution. `case_id` is the one
+    place where the asset tables point at a case table; in the code the `asset` module still
+    knows cases only through a question it asks.
+  - The application may read rows, add them and withdraw them. What a record says cannot be
+    rewritten by the application (the columns are not updatable in the entity), and no row can
+    be deleted.
+- **The service history is not a table.** It is read each time from `asset_assignment`,
+  `asset_maintenance`, and the cases and transfers whose `asset_id` is the asset
+  (`ix_service_case_asset`, `ix_equipment_transfer_asset`).
+- `V0017` also adds `DISPATCHED`, `RECEIVED`, `TRANSFER_WITHDRAWN`, `MAINTENANCE_RECORDED` and
+  `MAINTENANCE_WITHDRAWN` to the kinds of entry an asset's history can hold
+  (`ck_asset_activity_type`).
 
 ## The pattern for institution-owned tables
 

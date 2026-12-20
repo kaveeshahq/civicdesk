@@ -475,3 +475,69 @@ Worked out while building 7B:
 - **Known limits:** the department's list holds what was given out naming the department;
   equipment given to a person alone is not added to their department's list. One asset has one
   holder, so equipment shared by two named people is given to their department.
+
+## 21. Assets on cases and transfers, the work done on them, and their story
+
+Worked out while building 7C:
+
+- **Cases and transfers point at assets; the register does not point back.** `servicedesk` and
+  `transfer` depend on `asset`. What the register needs to know of them (which cases name an
+  asset, which transfers moved it, whether a case may be seen) it asks through interfaces it
+  defines itself and they implement. The module check holds this in place.
+- **Naming an asset copies its description.** A case or transfer that names an asset takes the
+  register's description and its inventory number (or serial number) at that moment and
+  ignores what was typed. Lists and searches keep working on plain columns, and a record goes
+  on saying what was true when it was made, even after the asset is corrected.
+- **The copy is not kept up to date, and a named asset is not checked again.** Correcting a
+  case that still names the same asset keeps its copy; only a newly named asset is looked up.
+- **Typing in words still works**, for equipment that is not in the register, and for every
+  case and transfer written before it existed. Those are left exactly as they are.
+- **Who may name an asset** follows who may know of it: those who see the register any asset,
+  everyone else what they hold, a Department Manager also what their department was given.
+  Anything else is "not found", so asset ids cannot be used to find out what exists.
+- **A closed asset cannot be newly named.** A record that already names it keeps naming it.
+- **A transfer for a case moves the case's asset**, unless the item was described by hand or
+  the asset has since been closed; then only the case's words are taken.
+- **The asset is fixed once the item has left**, and always on a return. Until then it can be
+  changed or taken off. After that the register has been told, and changing it would leave
+  the wrong asset shown as away.
+- **The transfer reports; the register decides.** The transfer module says "left", "arrived"
+  or "withdrawn" with the transfer number and the places in words. The asset module turns
+  that into where the asset is. Both happen in the one transaction of the request, so a
+  transfer cannot say an item left while its asset says nothing.
+- **Kept at, and away.** `location` is where the asset belongs; `away` says it is on its way
+  or at an outside place, with the transfer number. Location changes only when the asset
+  arrives at one of the institution's locations. A computer at a repair shop still belongs to
+  its office, is still held by its user, and comes back.
+- **No dates are stored for being away.** They are on the transfer, which is the record.
+- **The register believes what it is told last** and does not check that a transfer starts
+  where the asset is kept. The register is the thing most likely to be out of date; refusing
+  a real move because of it would push people to work around the system.
+- **A withdrawn transfer does not move the asset back.** It stops showing the asset as away
+  and leaves a note asking for the location to be checked. Guessing would be worse than
+  asking.
+- **Whoever keeps the register has the last word.** Saying where an asset is clears "away".
+- **Closed assets are left alone.** Reports about a disposed or withdrawn asset are recorded
+  on the transfer and change nothing in the register.
+- **Corrections of a dispatch or receipt are not passed on.** They change days and names,
+  which the register does not hold.
+- **Maintenance records are written once.** A wrong one is withdrawn with a reason and stays
+  listed; the right one is entered again. Costs and dates end up in audits, and an edit would
+  leave no trace of what was claimed before.
+- **Who did the work is in words**, like who carried a transfer: repair shops and visiting
+  technicians are not users.
+- **Work does not change status or condition.** A repair that was written down does not prove
+  the computer works; whoever keeps the register says so separately.
+- **A case named on a maintenance record must be one the writer may see.** An Asset Manager,
+  who follows only their own cases, cannot attach work to a case they cannot open.
+- **The service history is read, not stored.** It gathers assignments, work, cases and
+  transfers from their own records each time, so there is nothing to keep in step and nothing
+  to go stale. It is a plain list: one asset's story is short.
+- **It shows a little of cases and transfers to those who see the register.** The number,
+  the title or route, and the stage, also to an Asset Manager who could not open the case or
+  transfer itself. Where an asset has been is part of what the register is for; the
+  description, comments, reasons, files and history stay behind their own permissions.
+- **Known limits:** one item per transfer, so a transfer names one asset. An asset is shown
+  away by the latest transfer that reported; two transfers open for the same asset at once
+  are not refused. No barcode or QR labels, no depreciation, no bulk import, no software
+  licences.
