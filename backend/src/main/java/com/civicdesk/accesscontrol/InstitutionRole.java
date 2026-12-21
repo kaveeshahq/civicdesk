@@ -21,7 +21,8 @@ enum InstitutionRole {
 					Authorities.INSTITUTION_TRANSFER_VIEW, Authorities.INSTITUTION_TRANSFER_MANAGE,
 					Authorities.INSTITUTION_ASSET_VIEW, Authorities.INSTITUTION_ASSET_MANAGE,
 					Authorities.INSTITUTION_ASSET_VIEW_OWN, Authorities.INSTITUTION_INCIDENT_VIEW,
-					Authorities.INSTITUTION_INCIDENT_MANAGE, Authorities.INSTITUTION_INCIDENT_VIEW_CURRENT)),
+					Authorities.INSTITUTION_INCIDENT_MANAGE, Authorities.INSTITUTION_INCIDENT_VIEW_CURRENT,
+					Authorities.INSTITUTION_PROBLEM_VIEW, Authorities.INSTITUTION_PROBLEM_MANAGE)),
 
 	/**
 	 * IT operations staff: sees every case and works on them, keeps the correspondence register
@@ -36,7 +37,8 @@ enum InstitutionRole {
 					Authorities.INSTITUTION_TRANSFER_MANAGE, Authorities.INSTITUTION_ASSET_VIEW,
 					Authorities.INSTITUTION_ASSET_MANAGE, Authorities.INSTITUTION_ASSET_VIEW_OWN,
 					Authorities.INSTITUTION_INCIDENT_VIEW, Authorities.INSTITUTION_INCIDENT_MANAGE,
-					Authorities.INSTITUTION_INCIDENT_VIEW_CURRENT)),
+					Authorities.INSTITUTION_INCIDENT_VIEW_CURRENT, Authorities.INSTITUTION_PROBLEM_VIEW,
+					Authorities.INSTITUTION_PROBLEM_MANAGE)),
 
 	/**
 	 * Keeps the asset register without being IT staff, such as a store keeper. Sees who works

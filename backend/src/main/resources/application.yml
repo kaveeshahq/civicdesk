@@ -78,6 +78,11 @@ civicdesk:
     secret-key: ${CIVICDESK_STORAGE_SECRET_KEY}
   # Decides what "today" and "this year" mean for dates and numbering.
   time-zone: ${CIVICDESK_TIME_ZONE:Asia/Colombo}
+  # When trouble counts as repeating: how many cases about one asset, or incidents of one kind
+  # at one location, within how many months. See ProblemCandidates.
+  problem:
+    repeat-threshold: ${CIVICDESK_PROBLEM_REPEAT_THRESHOLD:3}
+    repeat-months: ${CIVICDESK_PROBLEM_REPEAT_MONTHS:6}
 
 management:
   endpoints:

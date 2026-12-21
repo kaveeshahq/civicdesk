@@ -157,6 +157,19 @@ class InstitutionMembershipTest {
 	}
 
 	@Test
+	void onlyItStaffAndTheAdministratorSeeProblemsAndWorkOnThem() {
+		for (InstitutionRole role : InstitutionRole.values()) {
+			boolean handles = role == InstitutionRole.IT_OFFICER || role == InstitutionRole.INSTITUTION_ADMIN;
+
+			assertThat(role.permissions().contains(Authorities.INSTITUTION_PROBLEM_VIEW)).as("%s sees problems", role)
+				.isEqualTo(handles);
+			assertThat(role.permissions().contains(Authorities.INSTITUTION_PROBLEM_MANAGE))
+				.as("%s works on problems", role)
+				.isEqualTo(handles);
+		}
+	}
+
+	@Test
 	void noInstitutionRoleCarriesAPlatformPermission() {
 		for (InstitutionRole role : InstitutionRole.values()) {
 			assertThat(role.permissions()).as("%s", role)

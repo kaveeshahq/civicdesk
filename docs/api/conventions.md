@@ -172,7 +172,7 @@ Roles and what they permit so far:
 | Role | Permissions |
 |---|---|
 | `INSTITUTION_ADMIN` | Everything the IT Officer has, plus `institution.member.manage`, `institution.structure.manage` and `institution.case.approve` |
-| `IT_OFFICER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-all`, `institution.case.manage`, `institution.correspondence.view`, `institution.correspondence.manage`, `institution.transfer.view`, `institution.transfer.manage`, `institution.asset.view`, `institution.asset.manage`, `institution.asset.view-own`, `institution.incident.view`, `institution.incident.manage`, `institution.incident.view-current` |
+| `IT_OFFICER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-all`, `institution.case.manage`, `institution.correspondence.view`, `institution.correspondence.manage`, `institution.transfer.view`, `institution.transfer.manage`, `institution.asset.view`, `institution.asset.manage`, `institution.asset.view-own`, `institution.incident.view`, `institution.incident.manage`, `institution.incident.view-current`, `institution.problem.view`, `institution.problem.manage` |
 | `ASSET_MANAGER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.asset.view`, `institution.asset.manage`, `institution.asset.view-own`, `institution.incident.view-current` |
 | `DEPARTMENT_MANAGER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-department`, `institution.case.approve`, `institution.asset.view-own`, `institution.asset.view-department`, `institution.incident.view-current` |
 | `STAFF` | `institution.structure.view`, `institution.case.report`, `institution.asset.view-own`, `institution.incident.view-current` |
@@ -985,20 +985,20 @@ is **right now** when that is somewhere else.
 | `CASE` | the day the case was reported | the case number | the stage the case is at |
 | `TRANSFER` | the day the transfer was asked for | the transfer number | the stage the transfer is at |
 | `INCIDENT` | the day the disruption began | the incident number | the stage the incident is at |
+| `PROBLEM` | the day the problem was written down | the problem number | the stage the problem is at |
 
-- `id` is the record itself: an assignment, a maintenance record, a case, a transfer or an
-  incident.
+- `id` is the record itself: an assignment, a maintenance record, a case, a transfer, an
+  incident or a problem.
 - **Nothing is stored for it.** It is read from the records each time, so it always says what
   they say now: a case that moved on shows its new stage.
 - Withdrawn maintenance records are left out. Cancelled and withdrawn cases, transfers and
-  incidents are listed with that stage, because they did name the asset.
+  incidents are listed with that stage, because they did name the asset, and so are problems.
 - A long account of the work is cut to 200 characters here; the record has all of it.
 - Within one day, what was written down last comes first, so a busy day still reads in order.
 - **Who sees it:** everyone who may see the register. It shows a case's number, title and
-  stage, a transfer's number, route, stage and days, and an incident's number, title and stage,
-  also to someone who could not open that case, transfer or incident: where an asset has been
-  is part of its story. The case, the transfer and the incident themselves keep their own
-  rules.
+  stage, a transfer's number, route, stage and days, and an incident's or problem's number,
+  title and stage, also to someone who could not open that case, transfer, incident or
+  problem: where an asset has been is part of its story. Each of them keeps its own rules.
 
 **Disposal**
 
@@ -1241,6 +1241,254 @@ or `MITIGATED`: major ones first, then the most severe, then the most recent.
   something does not work at a centre.
 
 Error codes: `incident.not-found`, `incident.stale-version`, and those named above.
+
+## Problems
+
+Under `/api/v1/institutions/{institutionId}/problems`. A problem is the cause behind trouble
+that keeps coming back: a switch that fails every few weeks, a printer that case after case is
+reported about. An incident is over when things work again; a problem is over when the trouble
+will not come back. A problem gathers the incidents and cases it is behind, says what to do
+meanwhile, and carries the corrective actions: what is to be done, by whom and by when.
+
+IT Officers and Institution Administrators see problems (`institution.problem.view`) and work
+on them (`institution.problem.manage`). Every other member gets `403` on everything here.
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `POST /` | manage | Write down a problem. Body: `title`, `description`, `category`; optional `assetId`, `workaround`, `knownIssue`, `incidentIds`, `caseIds`. Answers `201`. |
+| `GET /?status=&open=&category=&knownIssue=&assetId=&assignedTo=&incidentId=&caseId=&q=&page=&size=&sort=` | view | List problems, most recently written down first. `open=true` narrows to those still being worked on. `incidentId` and `caseId` find the problems behind an incident or a case. `q` matches text in the problem number or the title. Sortable by `createdAt`, `problemNumber`. |
+| `GET /known-issues` | view | The known issues, each with what to do meanwhile. A plain list. |
+| `GET /candidates` | view | Where trouble repeats. Worked out each time. |
+| `GET /open-actions` | view | Every corrective action still to be done, across all problems. A plain list. |
+| `GET /{id}` | view | Get one problem. |
+| `PUT /{id}` | manage | Correct what the problem says. Body: `title`, `description`, `category`, `knownIssue`, `version`; optional `assetId`, `rootCause`, `workaround`. |
+| `POST /{id}/status` | manage | Move it to another stage. Body: `status`; optional `note`, `rootCause`, `resolution`. |
+| `PUT /{id}/assignee` | manage | Make someone responsible. Body: `{"membershipId"}`. |
+| `POST /{id}/updates` | manage | Add a note on how the work is going. Body: `{"text"}` (up to 4000 characters). Answers `201` with the timeline entry. |
+| `POST /{id}/withdraw` | manage | Mark the problem as entered by mistake. Body: `{"reason"}`. |
+| `GET /{id}/timeline?page=&size=&sort=` | view | Everything that has happened to the problem, oldest first (`sort=occurredAt,desc` for newest first). Default `size` is 50. |
+| `GET /{id}/incidents` | view | The incidents the problem is behind, in the order they were linked. A plain list. |
+| `PUT /{id}/incidents/{incidentId}`, `DELETE /{id}/incidents/{incidentId}` | manage | Link an incident, or take it off again. No body. |
+| `GET /{id}/cases` | view | The cases the problem is behind, in the order they were linked. A plain list. |
+| `PUT /{id}/cases/{caseId}`, `DELETE /{id}/cases/{caseId}` | manage | Link a case, or take it off again. No body. |
+| `GET /{id}/actions` | view | The corrective actions of the problem, open or not: those due soonest first. A plain list. |
+| `POST /{id}/actions` | manage | Ask for something to be done. Body: `description`, `assignedTo`, `dueOn`. Answers `201`. |
+| `PUT /{id}/actions/{actionId}` | manage | Change an open action. Body: `description`, `assignedTo`, `dueOn`, `version`. |
+| `POST /{id}/actions/{actionId}/complete` | manage | Say the action was done. Body: optional `note` (send `{}` for none). |
+| `POST /{id}/actions/{actionId}/drop` | manage | Give the action up. Body: `{"reason"}`. |
+
+```json
+{
+  "id": "…",
+  "problemNumber": "PRB-2026-0002",
+  "status": "IDENTIFIED",
+  "category": "HARDWARE",
+  "title": "Core switch at Polonnaruwa keeps failing",
+  "description": "The network at the centre has gone down three times since October.",
+  "rootCause": "The power supply overheats: the rack has no ventilation.",
+  "workaround": "Switch the rack off for ten minutes, then on again.",
+  "knownIssue": true,
+  "asset": { "id": "…", "assetNumber": "AST-0042", "description": "Cisco Catalyst 2960 switch" },
+  "assignedTo": { "membershipId": "…", "displayName": "Nimal Jayasuriya" },
+  "recordedBy": { "membershipId": "…", "displayName": "Nimal Jayasuriya" },
+  "resolution": null,
+  "withdrawnReason": null,
+  "incidentCount": 3,
+  "caseCount": 1,
+  "openActionCount": 2,
+  "nextStatuses": [ "INVESTIGATING", "RESOLVED" ],
+  "version": 4,
+  "createdAt": "…",
+  "updatedAt": "…"
+}
+```
+
+**What a problem says**
+
+- **Problem numbers** look like `PRB-2026-0002`: per institution, in order, starting again each
+  year.
+- **Categories:** `HARDWARE`, `NETWORK`, `INTERNET`, `EMAIL`, `SERVER`, `SOFTWARE`, `SECURITY`,
+  `POWER`, `OTHER`.
+- `assetId` names the asset the trouble keeps happening to, if the problem is about one
+  (`404 asset.not-found`, `409 asset.disposed`, `asset.withdrawn`). `asset` is shown as the
+  register describes it now, and the problem appears in that asset's service history.
+- `workaround` says what to do meanwhile, if anything is known to help.
+- `incidentIds` and `caseIds` (up to 50 each) link what made someone notice the problem straight
+  away, exactly as the link requests below would.
+- Whoever writes a problem down is responsible for it (`assignedTo`) until it is given to
+  someone else. Only an active member who may work on problems can be made responsible
+  (`409 problem.assignee-not-eligible`; an unknown member is `404 membership.not-found`).
+
+**Stages**
+
+| Stage | Meaning | Can become |
+|---|---|---|
+| `OPEN` | Written down, nobody has started on it | `INVESTIGATING`, `IDENTIFIED` |
+| `INVESTIGATING` | The cause is being looked for | `IDENTIFIED` |
+| `IDENTIFIED` | The root cause is known; something is being done about it | `INVESTIGATING` (it was not the cause), `RESOLVED` |
+| `RESOLVED` | Something was done about the cause | `IDENTIFIED` (the trouble came back), `CLOSED` |
+| `CLOSED` | Finished. Final | - |
+| `WITHDRAWN` | Entered by mistake. Final. Reached with `POST /{id}/withdraw`, not here | - |
+
+- `nextStatuses` lists where the problem can go from where it is. Any other move answers
+  `409 problem.invalid-status-transition`.
+- **`IDENTIFIED` needs `rootCause`** (`400 problem.root-cause-required`).
+- **`RESOLVED` needs `resolution`**: what was done so that it will not happen again
+  (`400 problem.resolution-required`). **It also needs every action to have ended**
+  (`409 problem.actions-open`): a problem is not over while something is still to be done.
+- **Going back needs `note`** saying why (`400 problem.note-required`). Back to
+  `INVESTIGATING` takes the root cause back: the problem stops claiming to know it. Back to
+  `IDENTIFIED` takes the resolution back and keeps the root cause, unless a new `rootCause` is
+  sent with the move.
+- **A problem does not claim to know its cause before it is identified, and always says it
+  afterwards.** `rootCause` is `null` while the problem is `OPEN` or `INVESTIGATING`, and
+  sending one with `PUT /{id}` then answers `409 problem.root-cause-too-early`. From
+  `IDENTIFIED` on, `PUT /{id}` can reword it but not leave it out
+  (`409 problem.root-cause-required`).
+- Nothing more can be done to a closed or withdrawn problem (`409 problem.closed`,
+  `problem.withdrawn`).
+
+**Known issues**
+
+- `knownIssue` marks a problem that IT staff should recognise when a new case or incident
+  comes in. **A known issue tells people what to do meanwhile**: marking one without a
+  `workaround`, or taking the workaround off one, answers `400 problem.workaround-required`.
+- `GET /known-issues` lists the marked problems that are still being worked on (`OPEN`,
+  `INVESTIGATING`, `IDENTIFIED`), in the order they were written down:
+  `{ "id", "problemNumber", "status", "category", "title", "workaround", "rootCause", "asset" }`.
+  Once a problem is resolved the cause is gone and there is nothing left to recognise, so it
+  drops off the list without anyone taking the mark off.
+- A withdrawn problem loses its mark.
+
+**The incidents and cases a problem is behind**
+
+- `PUT /{id}/incidents/{incidentId}` and `PUT /{id}/cases/{caseId}` link them; `DELETE` takes
+  them off. All answer with the problem. Linking what is already linked changes nothing.
+  Linking and taking off do not change the problem's `version`.
+- **An incident or a case may have several problems behind it.** This is unlike a case in an
+  incident: one outage can have more than one cause.
+- `GET /{id}/incidents` lists `{ "id", "incidentNumber", "title", "status", "startedAt", "linkedAt" }`;
+  `GET /{id}/cases` lists `{ "id", "caseNumber", "title", "status", "linkedAt" }`.
+- An unknown incident or case, or one of another institution, answers `404 incident.not-found`
+  or `404 case.not-found`. A withdrawn incident cannot be linked (`409 incident.withdrawn`).
+  Taking off what is not linked answers `404 problem.incident-not-linked` or
+  `problem.case-not-linked`.
+- **Incidents and cases are not told.** Nothing is written to their timelines, and they are
+  never moved. To see the problems behind an incident or a case, ask
+  `GET /?incidentId=` or `GET /?caseId=`.
+
+**Corrective actions**
+
+```json
+{
+  "id": "…",
+  "description": "Fit a fan in the rack.",
+  "assignedTo": { "membershipId": "…", "displayName": "Sunil Fernando" },
+  "dueOn": "2027-01-15",
+  "status": "OPEN",
+  "overdue": false,
+  "addedBy": { "membershipId": "…", "displayName": "Nimal Jayasuriya" },
+  "closedAt": null,
+  "closedBy": null,
+  "closedNote": null,
+  "version": 0,
+  "createdAt": "…"
+}
+```
+
+- An action says **what** (`description`, up to 1000 characters), **who** (`assignedTo`, a
+  membership id) and **by when** (`dueOn`).
+- **Whoever is to do it can be any active member**, not only IT staff: buying a part or
+  approving a change is often for someone else (`409 problem.action-assignee-not-active`,
+  `404 membership.not-found`). Only those who work on problems see actions and say what came
+  of them.
+- `dueOn` cannot be a day that has already passed (`400 problem.action-due-in-past`). When an
+  action is changed, a day that stays as it was is not checked again, so a late action can
+  still be reworded or given to someone else.
+- `overdue` is `true` for an open action whose `dueOn` has passed. It is worked out, not
+  stored.
+- An action ends in one of two ways: **done** (`POST …/complete`, with a `note` on what came
+  of it if there is anything to say) or **dropped** (`POST …/drop`, with the `reason`). After
+  that it is a record and cannot be changed (`409 problem.action-closed`). There is no
+  reopening; ask for a new one.
+- `PUT …/actions/{actionId}` needs the action's `version` (`409 problem.action-stale-version`).
+  Sending the same again changes nothing.
+- An action asked for under another problem answers `404 problem.action-not-found`.
+- **Actions are asked for while the problem is being worked on.** A resolved problem has
+  nothing left to do (`409 problem.resolved`); move it back to `IDENTIFIED` first.
+- Asking for an action, or ending one, does not change the problem's `version`.
+- `GET /open-actions` lists every open action across problems, those due soonest first, so the
+  late ones lead: `{ "problem": { "id", "problemNumber", "title", "status" }, "action": { … } }`.
+
+**Where trouble repeats**
+
+`GET /candidates` points out what might deserve a problem:
+
+```json
+{
+  "since": "2026-06-21",
+  "threshold": 3,
+  "assets": [
+    { "asset": { "id": "…", "assetNumber": "AST-0017", "description": "HP LaserJet Pro M404dn" },
+      "caseCount": 3,
+      "cases": [ { "id": "…", "caseNumber": "IT-2026-0031", "title": "Paper jam", "status": "CLOSED" } ],
+      "problems": [] }
+  ],
+  "incidents": [
+    { "category": "NETWORK",
+      "location": { "id": "…", "code": "POL", "name": "Polonnaruwa Rehabilitation Centre" },
+      "incidentCount": 3,
+      "incidents": [ { "id": "…", "incidentNumber": "INC-2026-0003", "title": "Network down", "status": "CLOSED", "startedAt": "…" } ],
+      "problems": [ { "id": "…", "problemNumber": "PRB-2026-0002", "title": "Core switch keeps failing", "status": "IDENTIFIED" } ] }
+  ]
+}
+```
+
+- `assets`: assets named by at least `threshold` cases reported since `since`. Cancelled
+  cases do not count.
+- `incidents`: a kind of incident (its `category`) that began at one location at least
+  `threshold` times since `since`. Withdrawn incidents do not count, and neither do incidents
+  tied to no location. An incident that affects several locations counts at each.
+- `problems` names the problems that already look at it: those linked to one of the listed
+  cases or incidents and, for an asset, those about the asset. Withdrawn problems are left
+  out. An empty list means nobody has asked why yet.
+- The busiest lead. **Nothing is stored**: the list is worked out from the cases and incidents
+  each time, and nothing is created from it by itself. To act on a line, write a problem down
+  with its `assetId`, `incidentIds` or `caseIds`.
+- By default trouble repeats at 3 times within 6 months
+  (`civicdesk.problem.repeat-threshold`, `civicdesk.problem.repeat-months`).
+
+**Corrections, mistakes and the timeline**
+
+- `PUT /{id}` replaces what the problem says; an `assetId` or `workaround` that is left out is
+  taken off. It adds a `DETAILS_CHANGED` entry whose `note` lists what changed, for example
+  `Category: Network → Hardware; Workaround added; Known issue: no → yes`. Long texts are not
+  quoted: the entry says `Description changed` or `Root cause reworded`. Sending the same again
+  changes nothing. It needs the `version` last read (`409 problem.stale-version`).
+- **`WITHDRAWN`**: a problem entered by mistake is withdrawn with a reason, not deleted. It
+  stays on record with `withdrawnReason` and keeps its number and its links. Actions that
+  were still open are dropped, with the note `The problem was withdrawn.` A closed problem
+  cannot be withdrawn.
+
+A timeline entry is
+`{ "id", "type", "actor": { "membershipId", "displayName" }, "occurredAt", "fromStatus", "toStatus", "note" }`.
+
+| `type` | What is filled in besides `actor` and `occurredAt` |
+|---|---|
+| `RECORDED` | `toStatus` (`OPEN`) |
+| `DETAILS_CHANGED` | `note` lists what changed |
+| `STATUS_CHANGED` | `fromStatus`, `toStatus`; `note` holds the root cause when it was identified, the resolution when it was resolved, and otherwise what was written about the move |
+| `ASSIGNED` | `note` names who was responsible and who is now |
+| `UPDATE` | `note` holds the update |
+| `INCIDENT_LINKED`, `INCIDENT_UNLINKED`, `CASE_LINKED`, `CASE_UNLINKED` | `note` names the incident or case, for example `INC-2026-0003: Network down at Polonnaruwa` |
+| `ACTION_ADDED` | `note` says what, who and by when, for example `Fit a fan in the rack (Sunil Fernando, by 2027-01-15)` |
+| `ACTION_CHANGED` | `note` names the action and what changed |
+| `ACTION_DONE`, `ACTION_DROPPED` | `note` names the action and what came of it or why it was dropped |
+| `WITHDRAWN` | `note` holds the reason |
+
+Entries are only ever added. An update does not change the problem, not even its `version`.
+
+Error codes: `problem.not-found`, `problem.stale-version`, and those named above.
 
 ## Members
 

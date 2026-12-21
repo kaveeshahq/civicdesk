@@ -758,6 +758,134 @@ security, and foreign keys paired with `institution_id`.
   `INCIDENT_RESOLVED`, `INCIDENT_REOPENED` and `INCIDENT_WITHDRAWN` to the kinds of entry a
   case's timeline can hold (`ck_case_activity_type`).
 
+## Problem tables (institution-owned)
+
+Added in Phase 8 (`V0019`).
+
+```mermaid
+erDiagram
+    institution ||--o{ problem : "has"
+    institution_membership ||--o{ problem : "responsible for"
+    asset ||--o{ problem : "keeps happening to"
+    problem ||--o{ problem_incident : "is behind"
+    incident ||--o{ problem_incident : "caused by"
+    problem ||--o{ problem_case : "is behind"
+    service_case ||--o{ problem_case : "caused by"
+    problem ||--o{ problem_action : "to be done"
+    institution_membership ||--o{ problem_action : "is to do"
+    problem ||--o{ problem_activity : "timeline"
+
+    problem {
+        uuid id PK
+        uuid institution_id FK
+        varchar problem_number "PRB-2026-0002, unique per institution"
+        varchar status "OPEN, INVESTIGATING, IDENTIFIED, RESOLVED, CLOSED, WITHDRAWN"
+        varchar category "HARDWARE, NETWORK, INTERNET, EMAIL, SERVER, SOFTWARE, SECURITY, POWER, OTHER"
+        varchar title
+        varchar description
+        varchar root_cause "from IDENTIFIED on"
+        varchar workaround "what to do meanwhile, optional"
+        boolean known_issue "needs a workaround"
+        uuid asset_id FK "the asset it keeps happening to, optional"
+        uuid assigned_to FK "membership of whoever is responsible"
+        uuid recorded_by FK "membership of whoever wrote it down"
+        varchar resolution "what was done about the cause"
+        varchar withdrawn_reason
+        bigint version
+    }
+    problem_incident {
+        uuid id PK
+        uuid institution_id FK
+        uuid problem_id FK
+        uuid incident_id FK
+        uuid linked_by FK
+        uuid removed_by FK
+        timestamptz removed_at "empty while the incident is linked"
+    }
+    problem_case {
+        uuid id PK
+        uuid institution_id FK
+        uuid problem_id FK
+        uuid case_id FK
+        uuid linked_by FK
+        uuid removed_by FK
+        timestamptz removed_at "empty while the case is linked"
+    }
+    problem_action {
+        uuid id PK
+        uuid institution_id FK
+        uuid problem_id FK
+        varchar description "what is to be done"
+        uuid assigned_to FK "membership of whoever is to do it"
+        date due_on "by when"
+        varchar status "OPEN, DONE, DROPPED"
+        uuid added_by FK
+        timestamptz closed_at
+        uuid closed_by FK
+        varchar closed_note "what came of it, or why it was dropped"
+        bigint version
+    }
+    problem_activity {
+        uuid id PK
+        uuid institution_id FK
+        uuid problem_id FK
+        varchar activity_type "RECORDED, DETAILS_CHANGED, STATUS_CHANGED, ASSIGNED, UPDATE, INCIDENT_LINKED, …, ACTION_ADDED, …, WITHDRAWN"
+        uuid actor FK "membership"
+        timestamptz occurred_at
+        varchar from_status
+        varchar to_status
+        varchar note
+    }
+    problem_number {
+        uuid institution_id PK
+        int year PK
+        int last_number
+    }
+```
+
+All six follow the pattern for institution-owned tables below: `institution_id`, row-level
+security, and foreign keys paired with `institution_id`.
+
+- **The stage and what it needs are held together.** A problem that is `IDENTIFIED`,
+  `RESOLVED` or `CLOSED` says its root cause, and one that is `OPEN` or `INVESTIGATING` says
+  none (`ck_problem_root_cause`). One that is `RESOLVED` or `CLOSED` says what was done about
+  it, and one at an earlier stage does not (`ck_problem_resolved`). A withdrawn problem keeps
+  whatever it said.
+- **A known issue says what to do meanwhile** (`ck_problem_known_issue`): `known_issue` needs
+  a `workaround`, and a workaround is never blank.
+- Exactly the withdrawn problems say why (`ck_problem_withdrawn_reason`).
+- The status and category are ones the application knows (`ck_problem_status`,
+  `ck_problem_category`); the title is trimmed and not empty, the description not empty
+  (`ck_problem_title`, `ck_problem_description`).
+- Somebody is always responsible: `assigned_to` is never empty. The asset, whoever is
+  responsible and whoever wrote the problem down are paired with `institution_id`, so none
+  of them can belong to another institution.
+- **`problem_incident` and `problem_case` are never deleted from.** An incident or case that
+  was taken off keeps its row with `removed_at` and `removed_by`, both filled or both empty
+  (`ck_problem_incident_removed`, `ck_problem_case_removed`).
+  - An incident or a case is on one problem once at a time (`uq_problem_incident_current`,
+    `uq_problem_case_current`: unique indexes on problem and incident, or problem and case,
+    for rows whose `removed_at` is empty).
+  - **It can be on several problems.** This is unlike `incident_case`, where the unique index
+    is on the case alone.
+  - These two tables are where the problem tables point at incident and case tables. Neither
+    points back: an incident or a case does not know a problem is behind it.
+- **A corrective action says what, who and by when**: `description`, `assigned_to` and
+  `due_on` are never empty, and the description is not blank
+  (`ck_problem_action_description`). An open action says nothing
+  about how it ended; a done or dropped one says when and by whom, and a dropped one says why
+  (`ck_problem_action_closed`). Whether an action is late is not stored; it is worked out
+  from `due_on`.
+- **That a problem cannot be resolved while actions are open is held by the application**,
+  not by a constraint: it spans two tables.
+- `problem_activity` is the problem's timeline, updates and what happened to its actions
+  included. The application may only read it and add to it.
+- `problem_number` works like `service_case_number`: one counter per institution and year.
+- **A problem shows in the service history of the asset it is about** without a table of its
+  own: it is read from `problem.asset_id` (`ix_problem_asset`).
+- **Where trouble repeats is not stored at all.** It is counted from `service_case` and
+  `incident` each time it is asked for.
+
 ## The pattern for institution-owned tables
 
 Memberships, departments and locations already follow it. Cases, assets and letters will too.

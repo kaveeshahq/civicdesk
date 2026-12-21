@@ -1,6 +1,8 @@
 package com.civicdesk.servicedesk;
 
+import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -30,5 +32,12 @@ public interface CaseDirectory {
 	 * already established the reader may see the case.
 	 */
 	Optional<CaseEquipment> findEquipment(UUID caseId);
+
+	/**
+	 * The cases reported at or after the given moment that name an asset, by that asset, oldest
+	 * first. Cancelled cases are left out. For callers that have already established the
+	 * reader may know of every case.
+	 */
+	Map<UUID, List<CaseRef>> findNamingAssetsSince(Instant since);
 
 }

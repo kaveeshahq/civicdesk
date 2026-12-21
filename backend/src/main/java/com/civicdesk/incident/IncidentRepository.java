@@ -1,5 +1,6 @@
 package com.civicdesk.incident;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
@@ -17,6 +18,10 @@ import org.springframework.transaction.annotation.Transactional;
 interface IncidentRepository extends JpaRepository<Incident, UUID>, JpaSpecificationExecutor<Incident> {
 
 	List<Incident> findByStatusIn(Collection<IncidentStatus> statuses);
+
+	/** The incidents that began at or after the given moment and are not at the given stage. */
+	List<Incident> findByStartedAtGreaterThanEqualAndStatusNotOrderByStartedAtAscIdAsc(Instant since,
+			IncidentStatus status);
 
 	/** The incidents the given asset was at fault in. */
 	List<Incident> findByAssetId(UUID assetId);

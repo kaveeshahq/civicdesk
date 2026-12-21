@@ -1,6 +1,9 @@
 package com.civicdesk.servicedesk;
 
+import java.time.Instant;
 import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -56,6 +59,17 @@ class CaseDirectoryService implements CaseDirectory, CaseTimeline {
 			.filter((serviceCase) -> serviceCase.getEquipmentDescription() != null)
 			.map((serviceCase) -> new CaseEquipment(serviceCase.getEquipmentDescription(),
 					serviceCase.getEquipmentIdentifier(), serviceCase.getAssetId()));
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public Map<UUID, List<CaseRef>> findNamingAssetsSince(Instant since) {
+		return this.cases
+			.findByAssetIdIsNotNullAndCreatedAtGreaterThanEqualAndStatusNotOrderByCreatedAtAscIdAsc(since,
+					CaseStatus.CANCELLED)
+			.stream()
+			.collect(Collectors.groupingBy(ServiceCase::getAssetId, LinkedHashMap::new,
+					Collectors.mapping(CaseDirectoryService::toRef, Collectors.toList())));
 	}
 
 	@Override

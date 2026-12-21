@@ -609,3 +609,75 @@ Worked out while building 8A:
   anyway. The incident appears in that asset's service history.
 - **Known limits:** nobody is notified yet (8E); an incident affects locations, not
   departments or named systems; no planned maintenance windows; no link between incidents.
+
+## 23. Problems, known issues and corrective actions
+
+Approved before building 8B:
+
+- **A problem is the cause behind trouble that keeps coming back.** It has its own number
+  (`PRB-2026-0001`), links to the incidents and cases it is behind, a root cause, a
+  workaround, and a "known issue" mark. IT staff get a list of the known issues.
+- **Corrective actions** say what is to be done, by whom and by when, and end as done or as
+  dropped with a reason. A problem cannot close while actions are open.
+- **Where trouble repeats is worked out live:** assets named by three or more cases in six
+  months, and the same kind of incident at the same location three or more times.
+- **Left out:** response-time clocks, automatic escalation, a public status page. Emails and
+  reminders come in 8E.
+
+Worked out while building 8B:
+
+- **A new module, `problem`.** It depends on incidents, cases, assets, locations and members.
+  None of them knows about problems; the module check holds this in place. The incident and
+  case modules each gained a small read-only door for it (`IncidentDirectory`, and one more
+  question on `CaseDirectory`).
+- **Stages:** Open, Investigating, Identified, Resolved, Closed, and Withdrawn for mistakes.
+  Identified means the root cause is known. Resolved means something was done about it.
+  Closed means it stayed away.
+- **A problem does not claim to know its cause before it is identified, and always says it
+  afterwards.** The root cause is given with the move to Identified and can be reworded
+  later, but not removed. Going back to Investigating ("it was not the cause") takes it back
+  and needs a reason. This keeps the known-issues list honest.
+- **Resolving needs what was done, written down.** If the trouble comes back, the problem
+  goes back to Identified with a reason; the resolution is taken back, the cause stays unless
+  a new one is given.
+- **Stricter than approved: open actions block Resolved, not only Closed.** A problem whose
+  fix is still on someone's list is not resolved. For the same reason actions cannot be asked
+  for on a resolved problem; move it back first.
+- **A known issue needs a workaround.** The point of the mark is that IT staff can tell the
+  next person who reports it what to do meanwhile. Marking a problem without one is refused.
+- **The known-issues list is the marked problems still being worked on.** Once a problem is
+  resolved there is nothing left to recognise, so it leaves the list by itself.
+- **Categories are the incident categories plus Hardware.** A problem is often about one
+  device, which no incident category says.
+- **An incident or a case may have several problems behind it.** A case belongs to one
+  incident at a time because an incident is an event. A cause is not: one outage can come
+  from a weak power supply and from a missing spare.
+- **Incidents and cases are not told.** Linking is written on the problem's timeline only.
+  Incident timelines are read by people managing a disruption and case timelines by the staff
+  who reported them; neither needs the investigation's bookkeeping. The problems behind an
+  incident or case are found by asking the problem list.
+- **A withdrawn incident cannot be linked**; it did not happen. Cancelled cases can: they
+  were still reported.
+- **A problem can name the asset it keeps happening to**, shown from the register, and it
+  appears in that asset's service history.
+- **A problem can be written down with its incidents and cases in one request**, so a line
+  from the repeat-trouble list becomes a problem in one step.
+- **Whoever is to do an action can be any active member.** Buying a part is for the
+  procurement officer, approving a change for the director. Only IT staff and the Institution
+  Administrator see actions and say what came of them; telling the person is 8E's job.
+- **An action always has a due day**, not in the past when it is set. "Late" is worked out
+  from it. A late action can still be reworded or given to someone else without changing the
+  day.
+- **An ended action is a record.** It cannot be changed or reopened; a new one is asked for.
+- **Withdrawing a problem drops its open actions and keeps its links.** Nobody should be
+  chased for work on a mistake. The links stay because, unlike a case in an incident, they
+  hold nothing back: the incident or case is free to be on another problem anyway.
+- **Closed is final and cannot be withdrawn**, as with incidents.
+- **Repeat trouble is a suggestion, never a record.** Nothing is stored and nothing is created
+  from it. Cancelled cases and withdrawn incidents do not count; incidents tied to no
+  location do not count, because "the same place" is the point. Each line names the problems
+  already looking at it, so the list also shows what nobody has asked about yet. The numbers
+  (3 times, 6 months) are settings.
+- **Known limits:** nobody is notified yet, so whoever is to do an action learns of it from
+  IT staff (8E); repeat trouble looks only at assets and at kind-and-place, not at wording;
+  one person is to do each action; no link between problems.

@@ -73,6 +73,12 @@ public final class Authorities {
 	/** See, in short, what is disrupted right now. Every member has this. */
 	public static final String INSTITUTION_INCIDENT_VIEW_CURRENT = "institution.incident.view-current";
 
+	/** See problems: the causes behind repeated trouble, known issues and what is being done. */
+	public static final String INSTITUTION_PROBLEM_VIEW = "institution.problem.view";
+
+	/** Record problems, work on them, link incidents and cases to them and keep their actions. */
+	public static final String INSTITUTION_PROBLEM_MANAGE = "institution.problem.manage";
+
 	private Authorities() {
 	}
 

@@ -1,5 +1,6 @@
 package com.civicdesk.servicedesk;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -17,5 +18,9 @@ interface ServiceCaseRepository extends JpaRepository<ServiceCase, UUID>, JpaSpe
 
 	/** The cases that name the given asset. */
 	List<ServiceCase> findByAssetId(UUID assetId);
+
+	/** The cases reported at or after the given moment that name an asset and are not at the given stage. */
+	List<ServiceCase> findByAssetIdIsNotNullAndCreatedAtGreaterThanEqualAndStatusNotOrderByCreatedAtAscIdAsc(
+			Instant since, CaseStatus status);
 
 }
