@@ -95,6 +95,12 @@ class CaseDirectoryService implements CaseDirectory, CaseTimeline {
 		this.activities.save(CaseActivity.incident(caseId, event.activityType(), actor, description));
 	}
 
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void recordProcurement(UUID caseId, CaseProcurementEvent event, UUID actor, String description) {
+		this.activities.save(CaseActivity.procurement(caseId, event.activityType(), actor, description));
+	}
+
 	private static CaseRef toRef(ServiceCase serviceCase) {
 		return new CaseRef(serviceCase.getId(), serviceCase.getCaseNumber(), serviceCase.getTitle(),
 				serviceCase.getStatus().name());

@@ -172,9 +172,9 @@ Roles and what they permit so far:
 | Role | Permissions |
 |---|---|
 | `INSTITUTION_ADMIN` | Everything the IT Officer has, plus `institution.member.manage`, `institution.structure.manage` and `institution.case.approve` |
-| `IT_OFFICER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-all`, `institution.case.manage`, `institution.correspondence.view`, `institution.correspondence.manage`, `institution.transfer.view`, `institution.transfer.manage`, `institution.asset.view`, `institution.asset.manage`, `institution.asset.view-own`, `institution.incident.view`, `institution.incident.manage`, `institution.incident.view-current`, `institution.problem.view`, `institution.problem.manage` |
-| `ASSET_MANAGER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.asset.view`, `institution.asset.manage`, `institution.asset.view-own`, `institution.incident.view-current` |
-| `DEPARTMENT_MANAGER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-department`, `institution.case.approve`, `institution.asset.view-own`, `institution.asset.view-department`, `institution.incident.view-current` |
+| `IT_OFFICER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-all`, `institution.case.manage`, `institution.correspondence.view`, `institution.correspondence.manage`, `institution.transfer.view`, `institution.transfer.manage`, `institution.asset.view`, `institution.asset.manage`, `institution.asset.view-own`, `institution.incident.view`, `institution.incident.manage`, `institution.incident.view-current`, `institution.problem.view`, `institution.problem.manage`, `institution.procurement.request`, `institution.procurement.manage` |
+| `ASSET_MANAGER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.asset.view`, `institution.asset.manage`, `institution.asset.view-own`, `institution.incident.view-current`, `institution.procurement.request`, `institution.procurement.manage` |
+| `DEPARTMENT_MANAGER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-department`, `institution.case.approve`, `institution.asset.view-own`, `institution.asset.view-department`, `institution.incident.view-current`, `institution.procurement.request`, `institution.procurement.view-department` |
 | `STAFF` | `institution.structure.view`, `institution.case.report`, `institution.asset.view-own`, `institution.incident.view-current` |
 
 A member may hold several roles; their permissions are added together.
@@ -323,6 +323,7 @@ A timeline entry:
 | `LETTER_LINKED`, `LETTER_UNLINKED`, `LETTER_SENT`, `LETTER_WITHDRAWN` | `note` describes the letter and what happened to it, for example `OUT-2026-0012 (BOR/IT/2026/118): Send the computer to Head Office for inspection. Sent on 2026-11-19 (POST).` Written by the correspondence register. |
 | `TRANSFER_LINKED`, `TRANSFER_UNLINKED`, `TRANSFER_DISPATCHED`, `TRANSFER_RECEIVED`, `TRANSFER_CORRECTED`, `TRANSFER_CANCELLED`, `TRANSFER_WITHDRAWN` | `note` describes the equipment transfer and what happened to it, for example `TR-2026-0015: Desktop computer, Dell OptiPlex 3080 (BOR/INV/2021/0456). Dispatched on 2026-12-18 from Polonnaruwa Rehabilitation Centre to Head Office, handed over by K. Perera, carried by S. Bandara (driver).` Written by the transfers module. A return is told with the same types, in its own words (`Sent back on …`, `Arrived back on …`). A dispatch or receipt that moves the case is followed by a `STATUS_CHANGED` entry whose note begins `Followed the transfer.` |
 | `INCIDENT_LINKED`, `INCIDENT_UNLINKED`, `INCIDENT_MITIGATED`, `INCIDENT_RESOLVED`, `INCIDENT_REOPENED`, `INCIDENT_WITHDRAWN` | `note` names the incident the case is part of and what happened to it, for example `INC-2026-0003: Network down at Polonnaruwa. Things work again for now. Use the spare switch in room 4.` Written by the incidents module. The workaround or the resolution is quoted, up to 1000 characters. None of these moves the case. |
+| `PROCUREMENT_SUBMITTED`, `PROCUREMENT_RETURNED`, `PROCUREMENT_CANCELLED` | `note` names the procurement request that came from the case and what happened to it, for example `PR-2026-0003: Replacement power supply (estimated Rs 12,500.00)`. Written by the procurement module, from the moment the request is handed in. None of these moves the case. |
 
 - Whoever can see a case sees its whole timeline; there are no private comments.
 - A comment changes nothing about the case itself, not even its `version`.
@@ -986,19 +987,23 @@ is **right now** when that is somewhere else.
 | `TRANSFER` | the day the transfer was asked for | the transfer number | the stage the transfer is at |
 | `INCIDENT` | the day the disruption began | the incident number | the stage the incident is at |
 | `PROBLEM` | the day the problem was written down | the problem number | the stage the problem is at |
+| `PROCUREMENT` | the day the request was handed in | the request number | the stage the request is at |
 
 - `id` is the record itself: an assignment, a maintenance record, a case, a transfer, an
-  incident or a problem.
+  incident, a problem or a procurement request.
 - **Nothing is stored for it.** It is read from the records each time, so it always says what
   they say now: a case that moved on shows its new stage.
 - Withdrawn maintenance records are left out. Cancelled and withdrawn cases, transfers and
   incidents are listed with that stage, because they did name the asset, and so are problems.
+  A procurement request is listed from the moment it is handed in, and stays if it is
+  cancelled afterwards.
 - A long account of the work is cut to 200 characters here; the record has all of it.
 - Within one day, what was written down last comes first, so a busy day still reads in order.
 - **Who sees it:** everyone who may see the register. It shows a case's number, title and
-  stage, a transfer's number, route, stage and days, and an incident's or problem's number,
-  title and stage, also to someone who could not open that case, transfer, incident or
-  problem: where an asset has been is part of its story. Each of them keeps its own rules.
+  stage, a transfer's number, route, stage and days, and the number, title and stage of an
+  incident, a problem or a procurement request, also to someone who could not open that
+  record itself: where an asset has been is part of its story. Each of them keeps its own
+  rules.
 
 **Disposal**
 
@@ -1489,6 +1494,254 @@ A timeline entry is
 Entries are only ever added. An update does not change the problem, not even its `version`.
 
 Error codes: `problem.not-found`, `problem.stale-version`, and those named above.
+
+## Procurement requests
+
+Under `/api/v1/institutions/{institutionId}/procurement-requests`. A procurement request asks
+for something to be bought: equipment, software or a licence, a repair by someone outside. It
+says what is wanted, item by item, why, and for which department, and it gathers the
+quotations suppliers gave. **CivicDesk follows the request; it does not replace procurement
+regulations or the accounts.** Approval, ordering and receiving come with the next part.
+
+**Who has to do with requests**
+
+| Permission | Held by | Lets them |
+|---|---|---|
+| `institution.procurement.request` | Institution Administrator, IT Officer, Asset Manager, Department Manager | Write requests, and see and work on their own |
+| `institution.procurement.view-department` | Department Manager | See the requests made for the department they are placed in |
+| `institution.procurement.manage` | Institution Administrator, IT Officer, Asset Manager | See every request and work on any of them |
+
+- Ordinary staff get `403 auth.forbidden` on everything here. They report a case, and IT staff
+  write the request when something has to be bought.
+- **A request the member may not see answers `404 procurement.not-found`**, exactly like one
+  that does not exist. This holds for everything under it: its timeline, quotations and files.
+- **Seeing is not changing.** A Department Manager reads the requests of their department, but
+  changes only those they wrote: anything else answers `403 procurement.change-not-allowed`.
+  "Working on" a request below means: whoever wrote it, and those who look after procurement.
+- Drafts are seen by the same people as any other request.
+
+| Method and path | Purpose |
+|---|---|
+| `POST /` | Start a request, as a draft. Body: `kind`, `title`, `justification`; optional `departmentId`, `neededBy`, `caseId`, `assetId`, `items`. Answers `201`. |
+| `GET /?status=&kind=&departmentId=&requestedBy=&mine=&caseId=&assetId=&q=&page=&size=&sort=` | List the requests the member may see, most recently written first. `mine=true` narrows to their own. `q` matches text in the request number or the title. Sortable by `createdAt`, `requestNumber`, `neededBy`. |
+| `GET /{id}` | Get one request, with its items. |
+| `PUT /{id}` | Change a draft. Body as for `POST`, plus `version`. |
+| `POST /{id}/status` | Hand it in, send it back or cancel it. Body: `status`; optional `note`. |
+| `GET /{id}/timeline?page=&size=&sort=` | Everything that has happened to the request, oldest first (`sort=occurredAt,desc` for newest first). Default `size` is 50. |
+| `GET /{id}/quotations` | The quotations of the request, in the order they were added, withdrawn ones included. A plain list. |
+| `POST /{id}/quotations` | Add what a supplier offered. Body: `supplier`, `quotedOn`, `amount`; optional `supplierReference`, `validUntil`, `note`. Answers `201`. |
+| `PUT /{id}/quotations/{quotationId}` | Correct a quotation. Body as for `POST`, plus `version`. |
+| `POST /{id}/quotations/{quotationId}/withdraw` | Mark a quotation as added by mistake. Body: `{"reason"}`. |
+| `PUT /{id}/quotations/{quotationId}/recommendation` | Mark it as the one to go with. Body: optional `reason` (send `{}` for none). |
+| `DELETE /{id}/quotations/{quotationId}/recommendation` | Take the mark back. |
+| `POST /{id}/quotations/{quotationId}/files` | Attach a scanned copy, as the form part `file`. Answers `201`. |
+| `GET /{id}/quotations/{quotationId}/files` | The files of a quotation, withdrawn ones included. A plain list. |
+| `GET /{id}/quotations/{quotationId}/files/{fileId}/content` | Download a file. |
+| `POST /{id}/quotations/{quotationId}/files/{fileId}/withdraw` | Mark a file as attached by mistake. Body: `{"reason"}`. |
+
+Reading needs any of the three permissions; writing needs `request` or `manage`.
+
+```json
+{
+  "id": "…",
+  "requestNumber": "PR-2026-0003",
+  "status": "SUBMITTED",
+  "kind": "EQUIPMENT",
+  "title": "Replacement power supply",
+  "justification": "The power supply of the core switch failed and cannot be repaired.",
+  "department": { "id": "…", "code": "IT", "name": "IT Division" },
+  "neededBy": "2027-01-23",
+  "linkedCase": { "id": "…", "caseNumber": "IT-2026-0042", "title": "Core switch is dead", "status": "IN_PROGRESS" },
+  "asset": { "id": "…", "assetNumber": "AST-0042", "description": "Cisco Catalyst 2960 switch" },
+  "requestedBy": { "membershipId": "…", "displayName": "Nimal Silva" },
+  "items": [
+    { "lineNumber": 1, "description": "Power supply PWR-C2-640WAC", "quantity": 2, "estimatedUnitPrice": 6250.50, "estimatedTotal": 12501.00 },
+    { "lineNumber": 2, "description": "Rack fan", "quantity": 3, "estimatedUnitPrice": 1500.00, "estimatedTotal": 4500.00 }
+  ],
+  "estimatedTotal": 17001.00,
+  "quotationCount": 2,
+  "recommendation": { "quotationId": "…", "supplier": "Lanka Computers", "amount": 12500.00, "reason": "They hold the part in stock.", "cheapest": false },
+  "submittedAt": "…",
+  "cancelledReason": null,
+  "nextStatuses": [ "DRAFT", "CANCELLED" ],
+  "version": 2,
+  "createdAt": "…",
+  "updatedAt": "…"
+}
+```
+
+**What a request says**
+
+- **Request numbers** look like `PR-2026-0003`: per institution, in order, starting again each
+  year. A draft has its number from the start.
+- **Kinds:** `EQUIPMENT`, `SOFTWARE` (software, or a licence or subscription), `REPAIR_SERVICE`
+  (paying someone outside to repair or service something), `OTHER`.
+- `justification` says why it is needed, and is required.
+- `departmentId` is the department it is for. Left out, it is the one the writer is placed in;
+  a writer placed in none must say (`400 procurement.department-required`). **Only those who
+  look after procurement may ask for a department other than their own**
+  (`403 procurement.department-not-allowed`). An unknown one is `404 department.not-found`,
+  one no longer in use `409 department.inactive`.
+- `neededBy` cannot be a day that has already passed (`400 procurement.needed-by-in-past`).
+  A day that stays as it was is not checked again when a draft is changed.
+- `caseId` names the case the request came from, such as a repair that needs a part. It must
+  be a case the writer may see (`404 case.not-found`). `assetId` names the asset being repaired
+  or replaced (`404 asset.not-found`, `409 asset.disposed`, `asset.withdrawn`). Both are shown
+  as they are now, also to a reader of the request who could not open the case itself.
+- `items` say what is asked for, line by line: `description` (up to 500 characters),
+  `quantity` (at least 1) and `estimatedUnitPrice` (0 or more, at most two decimals). Up to 50.
+  `estimatedTotal` is worked out, per line and for the whole request; it is never sent.
+- **All amounts are in rupees.**
+
+**Stages**
+
+| Stage | Meaning | Can become |
+|---|---|---|
+| `DRAFT` | Being written. Nobody has been asked for anything yet | `SUBMITTED`, `CANCELLED` |
+| `SUBMITTED` | Handed in. What it asks for is fixed | `DRAFT` (sent back to be changed), `CANCELLED` |
+| `CANCELLED` | Given up. Final | - |
+
+- `nextStatuses` lists where the request can go from where it is. Any other move answers
+  `409 procurement.invalid-status-transition`.
+- **Handing in needs at least one item** (`409 procurement.items-required`).
+- **Sending back and cancelling need `note`** saying why (`400 procurement.note-required`).
+  The note of a cancellation becomes `cancelledReason`.
+- **A submitted request is fixed**: `PUT /{id}` answers `409 procurement.not-draft`. To change
+  it, send it back to `DRAFT`. Quotations are another matter: they can be added, corrected,
+  withdrawn and recommended while the request is a draft and after it is handed in.
+- `submittedAt` says when it was handed in. Sending it back clears it. A cancelled request
+  keeps it, so it shows whether it was ever handed in.
+- Nothing more can be done to a cancelled request (`409 procurement.cancelled`). It can still
+  be read, files and all. A request entered by mistake is cancelled with that reason; nothing
+  is deleted.
+- **There is no fixed number of quotations.** How many are needed depends on the value and on
+  the regulations. The request shows how many it has (`quotationCount`).
+
+**Changing a draft**
+
+- `PUT /{id}` replaces what the draft says: a `neededBy`, `caseId` or `assetId` that is left
+  out is taken off, and the items become exactly those sent, in that order. Only
+  `departmentId` stays when left out.
+- It needs the `version` last read (`409 procurement.stale-version`). The version also moves
+  on when only the items changed.
+- It adds a `DETAILS_CHANGED` entry whose `note` lists what changed, for example
+  `Kind: Equipment → Repair service; Needed by: (none) → 2027-01-23; Items changed: estimated total Rs 12,500.00 → Rs 26,500.00`.
+  Sending the same again changes nothing.
+- A department, case or asset the draft already points at may stay even if it could not be
+  chosen now; only a newly chosen one is checked.
+
+**Quotations**
+
+```json
+{
+  "id": "…",
+  "supplier": "Lanka Computers",
+  "supplierReference": "Q-118",
+  "quotedOn": "2026-12-22",
+  "amount": 12500.00,
+  "validUntil": "2027-01-21",
+  "expired": false,
+  "note": "Includes delivery.",
+  "cheapest": false,
+  "recommended": true,
+  "recommendationReason": "They hold the part in stock.",
+  "fileCount": 1,
+  "addedBy": { "membershipId": "…", "displayName": "Nimal Silva" },
+  "withdrawn": false,
+  "withdrawnReason": null,
+  "withdrawnBy": null,
+  "withdrawnAt": null,
+  "version": 1,
+  "createdAt": "…"
+}
+```
+
+- `supplier` is free text, as on an asset; there is no register of suppliers.
+  `supplierReference` is the number the supplier put on the quotation.
+- `amount` is the whole offer and must be more than 0. `quotedOn` cannot be in the future
+  (`400 procurement.quotation-date-in-future`), and `validUntil` cannot be before `quotedOn`
+  (`400 procurement.quotation-validity-before-date`).
+- `expired` is `true` once `validUntil` has passed. An expired quotation still counts; the
+  flag is there for whoever decides. It is worked out, not stored.
+- **`cheapest`** is `true` for every quotation that no other quotation of the request
+  undercuts, so equal offers are all the cheapest. Withdrawn quotations are not compared.
+- `PUT …/{quotationId}` needs the quotation's `version`
+  (`409 procurement.quotation-stale-version`) and adds a `QUOTATION_CHANGED` entry listing
+  what changed. Sending the same again changes nothing.
+- **A quotation added by mistake is withdrawn with a reason, not deleted.** It stays listed,
+  no longer counts, and cannot be touched again (`409 procurement.quotation-withdrawn`).
+- A request can have 20 quotations at a time (`409 procurement.too-many-quotations`).
+- A quotation is reached through its own request only (`404 procurement.quotation-not-found`).
+- **Quotations do not change the request's `version`.**
+
+**The recommended quotation**
+
+- `PUT …/{quotationId}/recommendation` marks a quotation as the one to go with, in place of
+  whichever was: a request recommends one at a time.
+- **One that is not the cheapest needs `reason`**
+  (`400 procurement.recommendation-reason-required`). The cheapest may give one too.
+- `DELETE …/recommendation` takes the mark back
+  (`404 procurement.quotation-not-recommended` if it was not the recommended one).
+  Withdrawing the recommended quotation leaves the request recommending none.
+- The request shows it as `recommendation`, with `cheapest` saying whether it is the cheapest
+  **now**. A cheaper quotation may arrive after the recommendation was made: then `cheapest`
+  turns `false`, and if no reason was given the request cannot be handed in until someone
+  recommends again with a reason or recommends another
+  (`409 procurement.recommendation-unexplained`).
+- A request need not recommend anything to be handed in.
+
+**Scanned copies of quotations**
+
+They follow the rules of the scans of letters (see Scanned copies under Letters):
+
+- One PDF, JPEG or PNG of up to 10 MB at a time, sent as the form part `file`. What the
+  file is, is decided from its content (`400 file.type-not-allowed`, `file.empty`,
+  `413 file.too-large`).
+- A quotation holds up to 5 files at a time (`409 procurement.too-many-files`), and the same
+  scan once at a time (`409 procurement.file-already-attached`).
+- Whoever may see the request may download; whoever may work on it may attach and withdraw.
+  Files are always sent as a download.
+- A file attached by mistake is withdrawn with a reason. It stays listed and can no longer be
+  downloaded (`409 procurement.file-withdrawn`); the same scan can then be attached again.
+- Nothing can be attached to a withdrawn quotation, and nothing attached or withdrawn on a
+  cancelled request. Files of a cancelled request can still be downloaded.
+- An unknown file answers `404 procurement.file-not-found`.
+
+A file is
+`{ "id", "fileName", "contentType", "sizeBytes", "sha256", "uploadedBy", "uploadedAt", "withdrawn", "withdrawnReason", "withdrawnBy", "withdrawnAt" }`.
+
+**What the case and the asset are told**
+
+- **The case a request came from is told from the moment the request is handed in** (see
+  Cases): `PROCUREMENT_SUBMITTED`, `PROCUREMENT_RETURNED` and `PROCUREMENT_CANCELLED`, with
+  the request number, its title and what was said. Whoever follows the case reads there that
+  something is being bought for it, without being let into the request. A draft tells the
+  case nothing, and neither does cancelling a draft. The case is never moved.
+- `GET /?caseId=` lists the requests that came from a case, for those who may see them.
+- **A request that names an asset appears in that asset's service history** (kind
+  `PROCUREMENT`) once it is handed in, and stays there if it is cancelled afterwards. A draft
+  does not appear.
+
+**The timeline**
+
+A timeline entry is
+`{ "id", "type", "actor": { "membershipId", "displayName" }, "occurredAt", "fromStatus", "toStatus", "note" }`.
+
+| `type` | What is filled in besides `actor` and `occurredAt` |
+|---|---|
+| `RECORDED` | `toStatus` (`DRAFT`) |
+| `DETAILS_CHANGED` | `note` lists what changed |
+| `STATUS_CHANGED` | `fromStatus`, `toStatus`; `note` holds what was said about the move |
+| `QUOTATION_ADDED` | `note` describes the quotation, for example `Lanka Computers, Rs 12,500.00 (ref Q-118)` |
+| `QUOTATION_CHANGED` | `note` names the supplier and what changed |
+| `QUOTATION_WITHDRAWN` | `note` describes the quotation and gives the reason |
+| `QUOTATION_RECOMMENDED` | `note` describes the quotation, says if it is the cheapest, and gives the reason if there is one |
+| `RECOMMENDATION_REMOVED` | `note` describes the quotation that is no longer recommended |
+| `FILE_ADDED`, `FILE_WITHDRAWN` | `note` names the supplier and the file, and the reason for a withdrawal |
+
+Entries are only ever added.
+
+Error codes: `procurement.not-found`, `procurement.change-not-allowed`, and those named above.
 
 ## Members
 

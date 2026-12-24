@@ -886,6 +886,147 @@ security, and foreign keys paired with `institution_id`.
 - **Where trouble repeats is not stored at all.** It is counted from `service_case` and
   `incident` each time it is asked for.
 
+## Procurement tables (institution-owned)
+
+Added in Phase 8 (`V0020`).
+
+```mermaid
+erDiagram
+    institution ||--o{ procurement_request : "has"
+    department ||--o{ procurement_request : "is for"
+    institution_membership ||--o{ procurement_request : "asked by"
+    service_case ||--o{ procurement_request : "came from"
+    asset ||--o{ procurement_request : "repairs or replaces"
+    procurement_request ||--o{ procurement_item : "asks for"
+    procurement_request ||--o{ procurement_quotation : "was offered"
+    procurement_quotation ||--o{ procurement_quotation_file : "scanned as"
+    procurement_request ||--o{ procurement_activity : "timeline"
+
+    procurement_request {
+        uuid id PK
+        uuid institution_id FK
+        varchar request_number "PR-2026-0003, unique per institution"
+        varchar status "DRAFT, SUBMITTED, CANCELLED"
+        varchar kind "EQUIPMENT, SOFTWARE, REPAIR_SERVICE, OTHER"
+        varchar title
+        varchar justification "why it is needed"
+        uuid department_id FK "the department it is for"
+        date needed_by
+        uuid case_id FK "the case it came from, optional"
+        uuid asset_id FK "the asset being repaired or replaced, optional"
+        uuid requested_by FK "membership of whoever asks"
+        timestamptz submitted_at "empty while it is a draft"
+        varchar cancelled_reason
+        bigint version
+    }
+    procurement_item {
+        uuid id PK
+        uuid institution_id FK
+        uuid request_id FK
+        int line_number "1 for the first line"
+        varchar description
+        int quantity
+        numeric estimated_unit_price "in rupees"
+        uuid removed_by FK
+        timestamptz removed_at "empty while the line is on the request"
+    }
+    procurement_quotation {
+        uuid id PK
+        uuid institution_id FK
+        uuid request_id FK
+        varchar supplier
+        varchar supplier_reference
+        date quoted_on
+        numeric amount "the whole offer, in rupees"
+        date valid_until
+        varchar note
+        uuid added_by FK
+        boolean recommended "the one to go with"
+        varchar recommended_reason
+        uuid withdrawn_by FK
+        timestamptz withdrawn_at
+        varchar withdrawn_reason
+        bigint version
+    }
+    procurement_quotation_file {
+        uuid id PK
+        uuid institution_id FK
+        uuid quotation_id FK
+        varchar file_name
+        varchar content_type "PDF, JPEG or PNG"
+        bigint size_bytes
+        varchar sha256
+        varchar storage_key "where the content is kept"
+        uuid uploaded_by FK
+        uuid withdrawn_by FK
+        timestamptz withdrawn_at
+        varchar withdrawn_reason
+    }
+    procurement_activity {
+        uuid id PK
+        uuid institution_id FK
+        uuid request_id FK
+        varchar activity_type "RECORDED, DETAILS_CHANGED, STATUS_CHANGED, QUOTATION_ADDED, …, FILE_WITHDRAWN"
+        uuid actor FK "membership"
+        timestamptz occurred_at
+        varchar from_status
+        varchar to_status
+        varchar note
+    }
+    procurement_request_number {
+        uuid institution_id PK
+        int year PK
+        int last_number
+    }
+```
+
+All six follow the pattern for institution-owned tables below: `institution_id`, row-level
+security, and foreign keys paired with `institution_id`.
+
+- **The stage and what it needs are held together.** A draft has not been handed in and a
+  submitted request says when it was (`ck_procurement_request_submitted`); a cancelled one
+  keeps whatever it said, so it shows whether it was ever handed in. Exactly the cancelled
+  requests say why (`ck_procurement_request_cancelled_reason`).
+- The status and kind are ones the application knows (`ck_procurement_request_status`,
+  `ck_procurement_request_kind`); the title is trimmed and not empty, the justification not
+  empty (`ck_procurement_request_title`, `ck_procurement_request_justification`).
+- A request is always for a department and asked by someone: neither is ever empty. The
+  department, the case, the asset and whoever asks are paired with `institution_id`, so none
+  of them can belong to another institution.
+- **`procurement_item` is never deleted from.** A line taken off a draft keeps its row with
+  `removed_at` and `removed_by`, both filled or both empty (`ck_procurement_item_removed`). A
+  request has one line with each number at a time (`uq_procurement_item_current`, a unique
+  index on the rows whose `removed_at` is empty). A line asks for at least one, at a price
+  that is not negative (`ck_procurement_item_quantity`, `ck_procurement_item_price`).
+- **Totals are not stored.** What a line and a request are thought to cost is worked out from
+  quantity and price each time.
+- **Money is `numeric(14, 2)`**, in rupees: exact, never a floating-point number.
+- **A quotation added by mistake is withdrawn, not deleted**: who, when and why are recorded
+  together or not at all (`ck_procurement_quotation_withdrawn`). An offer is for more than
+  nothing and does not stop being valid before it was made
+  (`ck_procurement_quotation_amount`, `ck_procurement_quotation_valid_until`).
+- **A request recommends at most one quotation.** `uq_procurement_quotation_recommended` is a
+  unique index on the request for rows that are `recommended`, so two requests arriving at
+  once cannot recommend two. Only the recommended quotation gives a reason for being
+  recommended, and a withdrawn quotation is not recommended
+  (`ck_procurement_quotation_recommended`).
+- **That a quotation which is not the cheapest needs a reason is held by the application**,
+  not by a constraint: it compares rows.
+- `procurement_quotation_file` works like `letter_file` and `equipment_transfer_file`: the
+  record is here and the content in the file storage, under the institution's own prefix. The
+  same scan is on a quotation once at a time
+  (`uq_procurement_quotation_file_current_content`).
+- `procurement_activity` is the request's timeline. The application may only read it and add
+  to it.
+- `procurement_request_number` works like `service_case_number`: one counter per institution
+  and year.
+- `procurement_request.case_id` is where the procurement tables point at a case table, and
+  `asset_id` at the register. Neither points back: a case or an asset does not know a request
+  names it. **A request shows in the service history of its asset** without a table of its
+  own: it is read from `asset_id` (`ix_procurement_request_asset`).
+- `V0020` also adds `PROCUREMENT_SUBMITTED`, `PROCUREMENT_RETURNED` and `PROCUREMENT_CANCELLED`
+  to the kinds of entry a case's timeline can hold (`ck_case_activity_type`).
+
 ## The pattern for institution-owned tables
 
 Memberships, departments and locations already follow it. Cases, assets and letters will too.

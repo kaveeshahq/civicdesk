@@ -2,6 +2,7 @@ package com.civicdesk.accesscontrol;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Set;
 import java.util.UUID;
 
 import com.civicdesk.shared.error.ConflictException;
@@ -166,6 +167,24 @@ class InstitutionMembershipTest {
 			assertThat(role.permissions().contains(Authorities.INSTITUTION_PROBLEM_MANAGE))
 				.as("%s works on problems", role)
 				.isEqualTo(handles);
+		}
+	}
+
+	@Test
+	void procurementRequestsAreWrittenByThoseWhoRunThingsAndLookedAfterByItStaffAndStoreKeepers() {
+		Set<InstitutionRole> looksAfter = Set.of(InstitutionRole.INSTITUTION_ADMIN, InstitutionRole.IT_OFFICER,
+				InstitutionRole.ASSET_MANAGER);
+		for (InstitutionRole role : InstitutionRole.values()) {
+			assertThat(role.permissions().contains(Authorities.INSTITUTION_PROCUREMENT_REQUEST))
+				.as("%s writes procurement requests", role)
+				.isEqualTo(role != InstitutionRole.STAFF);
+			assertThat(role.permissions().contains(Authorities.INSTITUTION_PROCUREMENT_MANAGE))
+				.as("%s sees every request and works on any", role)
+				.isEqualTo(looksAfter.contains(role));
+			// Only someone who does not see everything needs to be told to see their department's.
+			assertThat(role.permissions().contains(Authorities.INSTITUTION_PROCUREMENT_VIEW_DEPARTMENT))
+				.as("%s sees the requests of their department", role)
+				.isEqualTo(role == InstitutionRole.DEPARTMENT_MANAGER);
 		}
 	}
 

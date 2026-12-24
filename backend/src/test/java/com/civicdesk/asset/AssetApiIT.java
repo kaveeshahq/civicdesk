@@ -408,7 +408,10 @@ class AssetApiIT {
 			.andExpect(jsonPath("$.version").value(0));
 	}
 
-	/** A store keeper keeps the register without being given the rest of what IT staff may do. */
+	/**
+	 * A store keeper keeps the register, and looks after what is asked to be bought, without
+	 * being given the rest of what IT staff may do.
+	 */
 	@Test
 	void anAssetManagerKeepsTheRegisterAndNothingElseOfIt() throws Exception {
 		JoinedMember storeKeeper = TestInstitutions.join(this.mockMvc, this.a, "ASSET_MANAGER");
@@ -418,7 +421,8 @@ class AssetApiIT {
 			.andExpect(jsonPath("$.roles", contains("ASSET_MANAGER")))
 			.andExpect(jsonPath("$.permissions", containsInAnyOrder("institution.asset.view", "institution.asset.manage",
 					"institution.asset.view-own", "institution.member.view", "institution.structure.view",
-					"institution.case.report", "institution.incident.view-current")));
+					"institution.case.report", "institution.incident.view-current",
+					"institution.procurement.request", "institution.procurement.manage")));
 
 		String id = id(as(session, post(assets(this.a)).content(plain("A monitor from the store"))));
 		String url = assets(this.a) + "/" + id;

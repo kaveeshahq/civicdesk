@@ -154,6 +154,17 @@ class CaseActivity {
 		return activity;
 	}
 
+	/**
+	 * Something happened to a procurement request that came from the case.
+	 * @param type one of the {@code PROCUREMENT_} kinds
+	 * @param description the request and what happened, in words
+	 */
+	static CaseActivity procurement(UUID caseId, CaseActivityType type, UUID actor, String description) {
+		CaseActivity activity = of(caseId, type, actor);
+		activity.note = description;
+		return activity;
+	}
+
 	UUID getId() {
 		return this.id;
 	}

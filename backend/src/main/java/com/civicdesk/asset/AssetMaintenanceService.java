@@ -267,15 +267,15 @@ class AssetMaintenanceService {
 	 * One line of an asset's service history.
 	 *
 	 * @param date the day it happened or began: the day the asset was given out, the work was
-	 * done, the case was reported, the transfer was asked for, the incident began or the problem
-	 * was written down
+	 * done, the case was reported, the transfer was asked for, the incident began, the problem
+	 * was written down or the procurement request was handed in
 	 * @param id the record itself: an assignment, a maintenance record, a case, a transfer, an
-	 * incident or a problem
+	 * incident, a problem or a procurement request
 	 * @param reference what people quote for it, such as a case or transfer number; for work,
 	 * the case it was done under; absent otherwise
 	 * @param summary what it was, in a sentence
-	 * @param status the stage a case, transfer, incident or problem is at, or whether a holder still
-	 * has the asset; absent for work
+	 * @param status the stage a case, transfer, incident, problem or procurement request is at, or
+	 * whether a holder still has the asset; absent for work
 	 */
 	record ServiceHistoryEntry(Kind kind, LocalDate date, UUID id, String reference, String summary, String status) {
 
@@ -297,7 +297,10 @@ class AssetMaintenanceService {
 			INCIDENT,
 
 			/** A problem is about trouble it keeps having. */
-			PROBLEM
+			PROBLEM,
+
+			/** Something was asked to be bought to repair or replace it. */
+			PROCUREMENT
 
 		}
 

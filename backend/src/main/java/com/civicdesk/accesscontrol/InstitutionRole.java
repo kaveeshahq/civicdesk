@@ -22,12 +22,13 @@ enum InstitutionRole {
 					Authorities.INSTITUTION_ASSET_VIEW, Authorities.INSTITUTION_ASSET_MANAGE,
 					Authorities.INSTITUTION_ASSET_VIEW_OWN, Authorities.INSTITUTION_INCIDENT_VIEW,
 					Authorities.INSTITUTION_INCIDENT_MANAGE, Authorities.INSTITUTION_INCIDENT_VIEW_CURRENT,
-					Authorities.INSTITUTION_PROBLEM_VIEW, Authorities.INSTITUTION_PROBLEM_MANAGE)),
+					Authorities.INSTITUTION_PROBLEM_VIEW, Authorities.INSTITUTION_PROBLEM_MANAGE,
+					Authorities.INSTITUTION_PROCUREMENT_REQUEST, Authorities.INSTITUTION_PROCUREMENT_MANAGE)),
 
 	/**
 	 * IT operations staff: sees every case and works on them, keeps the correspondence register
-	 * and the asset register, looks after equipment transfers, and records and handles
-	 * incidents.
+	 * and the asset register, looks after equipment transfers, records and handles incidents and
+	 * problems, and looks after procurement requests.
 	 */
 	IT_OFFICER("IT Officer",
 			Set.of(Authorities.INSTITUTION_MEMBER_VIEW, Authorities.INSTITUTION_STRUCTURE_VIEW,
@@ -38,28 +39,33 @@ enum InstitutionRole {
 					Authorities.INSTITUTION_ASSET_MANAGE, Authorities.INSTITUTION_ASSET_VIEW_OWN,
 					Authorities.INSTITUTION_INCIDENT_VIEW, Authorities.INSTITUTION_INCIDENT_MANAGE,
 					Authorities.INSTITUTION_INCIDENT_VIEW_CURRENT, Authorities.INSTITUTION_PROBLEM_VIEW,
-					Authorities.INSTITUTION_PROBLEM_MANAGE)),
+					Authorities.INSTITUTION_PROBLEM_MANAGE, Authorities.INSTITUTION_PROCUREMENT_REQUEST,
+					Authorities.INSTITUTION_PROCUREMENT_MANAGE)),
 
 	/**
 	 * Keeps the asset register without being IT staff, such as a store keeper. Sees who works
 	 * here and where, because equipment is held by people and kept at locations, and reports
-	 * cases like any member of staff.
+	 * cases like any member of staff. Looks after procurement requests, since what is bought ends
+	 * up in the register.
 	 */
 	ASSET_MANAGER("Asset Manager",
 			Set.of(Authorities.INSTITUTION_MEMBER_VIEW, Authorities.INSTITUTION_STRUCTURE_VIEW,
 					Authorities.INSTITUTION_CASE_REPORT, Authorities.INSTITUTION_ASSET_VIEW,
 					Authorities.INSTITUTION_ASSET_MANAGE, Authorities.INSTITUTION_ASSET_VIEW_OWN,
-					Authorities.INSTITUTION_INCIDENT_VIEW_CURRENT)),
+					Authorities.INSTITUTION_INCIDENT_VIEW_CURRENT, Authorities.INSTITUTION_PROCUREMENT_REQUEST,
+					Authorities.INSTITUTION_PROCUREMENT_MANAGE)),
 
 	/**
 	 * Follows the cases of their own department and decides those waiting for approval, and sees
-	 * the equipment their department has.
+	 * the equipment their department has. Asks for things to be bought for their department and
+	 * follows what was asked for it.
 	 */
 	DEPARTMENT_MANAGER("Department Manager",
 			Set.of(Authorities.INSTITUTION_MEMBER_VIEW, Authorities.INSTITUTION_STRUCTURE_VIEW,
 					Authorities.INSTITUTION_CASE_REPORT, Authorities.INSTITUTION_CASE_VIEW_DEPARTMENT,
 					Authorities.INSTITUTION_CASE_APPROVE, Authorities.INSTITUTION_ASSET_VIEW_OWN,
-					Authorities.INSTITUTION_ASSET_VIEW_DEPARTMENT, Authorities.INSTITUTION_INCIDENT_VIEW_CURRENT)),
+					Authorities.INSTITUTION_ASSET_VIEW_DEPARTMENT, Authorities.INSTITUTION_INCIDENT_VIEW_CURRENT,
+					Authorities.INSTITUTION_PROCUREMENT_REQUEST, Authorities.INSTITUTION_PROCUREMENT_VIEW_DEPARTMENT)),
 
 	/**
 	 * Any other member of staff: reports cases, follows their own, sees the equipment they hold

@@ -681,3 +681,73 @@ Worked out while building 8B:
 - **Known limits:** nobody is notified yet, so whoever is to do an action learns of it from
   IT staff (8E); repeat trouble looks only at assets and at kind-and-place, not at wording;
   one person is to do each action; no link between problems.
+
+## 24. Procurement requests and quotations
+
+Approved before building 8C:
+
+- **A new module, `procurement`.** Requests get their own number (`PR-2026-0001`). The module
+  may look at cases and assets; they know nothing about it.
+- **A request holds** a kind (equipment, software or licence, repair service, other), a title,
+  a required justification, the department it is for, an optional "needed by" day, and item
+  lines: what, how many, estimated unit price. The estimated total is worked out.
+- **Optional links:** the case it came from and the asset it is about.
+- **Written by** IT Officers, Asset Managers, Department Managers and the Institution
+  Administrator. Ordinary staff report a case instead.
+- **Seen by** the requester (their own), a Department Manager (their department's), and IT
+  Officers, Asset Managers and the Institution Administrator (all).
+- **Quotations:** supplier, the supplier's reference, date, amount, "valid until", a note and
+  a scanned copy. One added by mistake is withdrawn with a reason.
+- **One quotation can be recommended.** If it is not the cheapest, a reason is required.
+- **Stages in this part:** Draft and Submitted. A draft is changed freely; a submitted request
+  is locked apart from quotations, and can be sent back or cancelled with a reason.
+- **No fixed number of quotations.** That depends on the value and on procurement regulations,
+  which CivicDesk does not replace.
+- **Left out:** budgets and vote codes, tenders, a supplier register, other currencies, emails.
+
+Worked out while building 8C:
+
+- **Three permissions**, following cases: write requests (`request`), see the department's
+  (`view-department`), and see and work on all (`manage`). Asset Managers get `manage`, not
+  only the seeing that was approved: a store keeper who can read every request but not add
+  the quotation they were handed would be half a role.
+- **Seeing is not changing.** A Department Manager reads what was asked for their department
+  but changes only what they wrote. Otherwise a request could be rewritten by someone who did
+  not ask for it. A request a member may not see is reported as not existing, as with cases.
+- **Requesters ask for their own department only**; those who look after procurement may ask
+  for any. Left out, the department is the writer's own.
+- **A draft has its number from the start.** Numbers are for quoting, and drafts are discussed
+  too. A draft that is given up leaves a gap, which is honest: nothing is deleted.
+- **Cancelled is the only ending in this part**, and it covers "entered by mistake" too.
+  A separate withdrawal, as incidents have, would be a second way of saying the same thing.
+- **Items are sent whole with the draft** and matched by their place: a line that stays is
+  changed in place, one that goes is marked as removed. No per-line addresses: a request has
+  a handful of lines, and the screen that edits them sends them all anyway.
+- **The request's version moves when only its items change**, so two people editing a draft
+  at once are told. Quotations do not move it: they are records beside the request, each with
+  a version of its own, and adding one must not invalidate someone's open draft.
+- **Quotations stay open after handing in.** They often arrive later, and collecting them is
+  exactly what happens between asking and approving. Only a cancelled request is closed to
+  them.
+- **Recommendation lives on the quotation**, as a mark the database allows once per request.
+  It can only point at a quotation of the same request and cannot outlive a withdrawal.
+- **"Cheapest" is worked out, and can change after the fact.** The reason is demanded when
+  recommending. A cheaper offer that arrives later is not silently accepted and does not
+  silently undo the recommendation: the request shows the mark is no longer the cheapest, and
+  refuses to be handed in until someone answers it. Approval (8D) will check again.
+- **Equal offers are all the cheapest**, so recommending either needs no reason.
+- **An expired quotation still counts.** Whether a lapsed offer can be used is for people to
+  settle with the supplier; the request only says that the day has passed.
+- **Scanned copies hang on the quotation, not the request**, a few per quotation, with the
+  same rules and the same storage as the scans of letters and transfers.
+- **The case is told from the moment the request is handed in**, not before. Whoever reported
+  a broken switch should read that a part is being bought, without being let into the request
+  with its prices. A draft is nobody's business yet. The case is never moved.
+- **A request shows in its asset's service history once handed in**, and stays if cancelled
+  afterwards, because it did name the asset. A draft does not show.
+- **Who reads a request also reads the short facts of its case and asset**, as elsewhere.
+- **Money is exact decimals in rupees.** No currency column: one currency was approved, and a
+  column that always says the same thing invites the day it does not.
+- **Known limits:** nobody is notified (8E); no approval yet, so "submitted" is as far as a
+  request goes (8D); one department per request; suppliers are free text, so the same
+  supplier can be spelled two ways; items and quotations are not matched line by line.

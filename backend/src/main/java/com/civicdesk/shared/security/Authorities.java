@@ -79,6 +79,15 @@ public final class Authorities {
 	/** Record problems, work on them, link incidents and cases to them and keep their actions. */
 	public static final String INSTITUTION_PROBLEM_MANAGE = "institution.problem.manage";
 
+	/** Write procurement requests, see and work on their own, and add quotations to them. */
+	public static final String INSTITUTION_PROCUREMENT_REQUEST = "institution.procurement.request";
+
+	/** See the procurement requests made for the department they are placed in. */
+	public static final String INSTITUTION_PROCUREMENT_VIEW_DEPARTMENT = "institution.procurement.view-department";
+
+	/** See every procurement request and work on any of them. */
+	public static final String INSTITUTION_PROCUREMENT_MANAGE = "institution.procurement.manage";
+
 	private Authorities() {
 	}
 

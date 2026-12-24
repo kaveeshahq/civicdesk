@@ -43,4 +43,14 @@ public interface CaseTimeline {
 	 */
 	void recordIncident(UUID caseId, CaseIncidentEvent event, UUID actor, String description);
 
+	/**
+	 * Notes on a case's timeline that something happened to a procurement request that came
+	 * from it. Must be called inside the transaction that makes the change. The case itself is
+	 * left where it is.
+	 * @param actor the membership of whoever did it
+	 * @param description the request and what happened, in words; everyone who can see the case
+	 * will read it
+	 */
+	void recordProcurement(UUID caseId, CaseProcurementEvent event, UUID actor, String description);
+
 }

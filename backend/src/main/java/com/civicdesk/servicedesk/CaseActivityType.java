@@ -51,6 +51,13 @@ enum CaseActivityType {
 
 	INCIDENT_REOPENED,
 
-	INCIDENT_WITHDRAWN
+	INCIDENT_WITHDRAWN,
+
+	/** A procurement request that came from the case was handed in. Written by the procurement module. */
+	PROCUREMENT_SUBMITTED,
+
+	PROCUREMENT_RETURNED,
+
+	PROCUREMENT_CANCELLED
 
 }
