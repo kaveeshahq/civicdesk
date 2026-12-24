@@ -1156,6 +1156,49 @@ a period":
 The rest was there already: cases by status (`ix_service_case_status`), assets by status,
 category and location, and the current holder of an asset (`uq_asset_assignment_current`).
 
+## Audit tables
+
+Added in Phase 8 (`V0024`). Two logs of who did what and when. Both are written at the moment
+the thing happens, in its transaction, and **the application's database role may only
+`SELECT` and `INSERT`**: no line can be changed or removed, whoever asks the application to.
+
+### `audit_event` (institution-owned)
+
+One line per thing done in an institution. Follows the pattern for institution-owned tables
+(row-level security on `institution_id`).
+
+| Column | Meaning |
+|---|---|
+| `id`, `institution_id` | As everywhere |
+| `occurred_at` | When |
+| `actor` | The membership of whoever did it. `NULL` when the platform's administration did (inviting the institution's administrator). Foreign key to `institution_membership` |
+| `area` | The kind of thing: `MEMBER`, `STRUCTURE`, `CASE`, `LETTER`, `TRANSFER`, `ASSET`, `INCIDENT`, `PROBLEM`, `PROCUREMENT`, `REPORT`, `AUDIT` (checked) |
+| `action` | What was done, in capitals with underscores (format checked). Not a fixed list: every record's history has its own names, and a new one must not need a migration here |
+| `subject_id` | The record it was done to. No foreign key: it can be any kind of record. `NULL` for a download of a report or of the log |
+| `subject_reference` | The record as people quote it: a number, an email, a code |
+| `summary` | A sentence saying what happened, up to 1000 characters |
+
+Indexes: by time (`ix_audit_event_time`), by actor and time, by subject and time, by area and
+time: the four ways the log is searched.
+
+### `platform_audit_event` (not institution-owned)
+
+Signing in and out, and what Platform Administrators do. It holds nothing of any
+institution's records, so it is outside row-level security; only Platform Administrators are
+shown it.
+
+| Column | Meaning |
+|---|---|
+| `occurred_at` | When |
+| `actor` | The account of whoever did it. `NULL` when nobody was signed in (a failed sign-in). Foreign key to `user_account` |
+| `action` | `SIGNED_IN`, `SIGN_IN_FAILED`, `SIGN_IN_BLOCKED`, `SIGNED_OUT`, `INSTITUTION_CREATED`, `INSTITUTION_CHANGED`, `INSTITUTION_ACTIVATED`, `INSTITUTION_SUSPENDED`, `INSTITUTION_REINSTATED`, `INSTITUTION_DEACTIVATED`, `ADMINISTRATOR_INVITED` (checked) |
+| `subject_type`, `subject_id`, `subject_reference` | What it is about: an `ACCOUNT` (with its email) or an `INSTITUTION` (with its code). All `NULL` for a sign-in that named an address no account has |
+| `summary` | A sentence saying what happened |
+| `ip_address` | Where the request came from. Signing in and out only |
+
+The older `institution_status_change` table stays as it is: it is the institution's status
+history, shown with the institution. The log repeats those changes among everything else.
+
 ## The pattern for institution-owned tables
 
 Memberships, departments and locations already follow it. Cases, assets and letters will too.

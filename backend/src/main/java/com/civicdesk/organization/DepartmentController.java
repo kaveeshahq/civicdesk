@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import com.civicdesk.shared.security.Authorities;
+import com.civicdesk.shared.security.InstitutionAccess;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -55,8 +57,10 @@ class DepartmentController {
 	@PreAuthorize(MANAGE)
 	@Operation(summary = "Create a department.")
 	public ResponseEntity<DepartmentResponse> create(@PathVariable UUID institutionId,
-			@Valid @RequestBody CreateDepartmentRequest request) {
-		Department created = this.service.create(request.code(), request.name(), request.nameSi(), request.nameTa());
+			@Valid @RequestBody CreateDepartmentRequest request,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		Department created = this.service.create(request.code(), request.name(), request.nameSi(), request.nameTa(),
+				access.membershipId());
 		return ResponseEntity
 			.created(URI.create("/api/v1/institutions/" + institutionId + "/departments/" + created.getId()))
 			.body(DepartmentResponse.from(created));
@@ -81,23 +85,26 @@ class DepartmentController {
 	@PutMapping("/{id}")
 	@PreAuthorize(MANAGE)
 	@Operation(summary = "Replace a department's details.")
-	public DepartmentResponse update(@PathVariable UUID id, @Valid @RequestBody UpdateDepartmentRequest request) {
+	public DepartmentResponse update(@PathVariable UUID id, @Valid @RequestBody UpdateDepartmentRequest request,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
 		return DepartmentResponse.from(this.service.update(id, request.version(), request.code(), request.name(),
-				request.nameSi(), request.nameTa()));
+				request.nameSi(), request.nameTa(), access.membershipId()));
 	}
 
 	@PostMapping("/{id}/deactivate")
 	@PreAuthorize(MANAGE)
 	@Operation(summary = "Mark a department as no longer in use. It is kept, not deleted.")
-	public DepartmentResponse deactivate(@PathVariable UUID id) {
-		return DepartmentResponse.from(this.service.deactivate(id));
+	public DepartmentResponse deactivate(@PathVariable UUID id,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		return DepartmentResponse.from(this.service.deactivate(id, access.membershipId()));
 	}
 
 	@PostMapping("/{id}/reactivate")
 	@PreAuthorize(MANAGE)
 	@Operation(summary = "Bring a deactivated department back into use.")
-	public DepartmentResponse reactivate(@PathVariable UUID id) {
-		return DepartmentResponse.from(this.service.reactivate(id));
+	public DepartmentResponse reactivate(@PathVariable UUID id,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		return DepartmentResponse.from(this.service.reactivate(id, access.membershipId()));
 	}
 
 	record CreateDepartmentRequest(

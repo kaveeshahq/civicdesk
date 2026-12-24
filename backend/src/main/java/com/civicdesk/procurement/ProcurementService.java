@@ -71,7 +71,7 @@ class ProcurementService {
 
 	private final ProcurementQuotationRepository quotations;
 
-	private final ProcurementActivityRepository activities;
+	private final ProcurementHistory activities;
 
 	private final ProcurementNumbers numbers;
 
@@ -97,7 +97,7 @@ class ProcurementService {
 
 	/** @param timeZone decides which day it is, and so whether a day has passed */
 	ProcurementService(ProcurementRequestRepository requests, ProcurementItemRepository items,
-			ProcurementQuotationRepository quotations, ProcurementActivityRepository activities,
+			ProcurementQuotationRepository quotations, ProcurementHistory activities,
 			ProcurementNumbers numbers, MemberDirectory members, OrganizationDirectory organization,
 			CaseDirectory cases, CaseTimeline caseTimeline, AssetDirectory assets,
 			ProcurementAssetRepository boughtAssets, ProcurementDecisions decisions, ProcurementNotices notices,

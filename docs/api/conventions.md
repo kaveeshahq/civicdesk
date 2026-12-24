@@ -171,7 +171,7 @@ Roles and what they permit so far:
 
 | Role | Permissions |
 |---|---|
-| `INSTITUTION_ADMIN` | Everything the IT Officer has, plus `institution.member.manage`, `institution.structure.manage`, `institution.case.approve` and `institution.procurement.approve` |
+| `INSTITUTION_ADMIN` | Everything the IT Officer has, plus `institution.member.manage`, `institution.structure.manage`, `institution.case.approve`, `institution.procurement.approve` and `institution.audit.view` |
 | `IT_OFFICER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-all`, `institution.case.manage`, `institution.correspondence.view`, `institution.correspondence.manage`, `institution.transfer.view`, `institution.transfer.manage`, `institution.asset.view`, `institution.asset.manage`, `institution.asset.view-own`, `institution.incident.view`, `institution.incident.manage`, `institution.incident.view-current`, `institution.problem.view`, `institution.problem.manage`, `institution.procurement.request`, `institution.procurement.manage`, `institution.report.view` |
 | `ASSET_MANAGER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.asset.view`, `institution.asset.manage`, `institution.asset.view-own`, `institution.incident.view-current`, `institution.procurement.request`, `institution.procurement.manage`, `institution.report.view` |
 | `DEPARTMENT_MANAGER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-department`, `institution.case.approve`, `institution.asset.view-own`, `institution.asset.view-department`, `institution.incident.view-current`, `institution.procurement.request`, `institution.procurement.view-department`, `institution.procurement.approve-department`, `institution.report.view` |
@@ -2196,6 +2196,121 @@ reports put together by the user.
 
 Error codes: `report.not-allowed`, `report.other-department`, `report.invalid-period`,
 `report.period-too-long`, `report.unknown-department`, `report.unknown-location`.
+
+## Audit log
+
+Who did what in the institution, and when. All paths are under
+`/api/v1/institutions/{institutionId}`.
+
+`institution.audit.view` opens it, and only the Institution Administrator has it: the log
+tells of every record and every person, so it is for whoever may see all of them and answers
+for the institution. It can be read and downloaded. **There is no request that changes or
+removes a line**, and the database would refuse one.
+
+| Request | What it does |
+|---|---|
+| `GET /audit-log` | The log, newest first, in pages (50 lines unless `size` says otherwise) |
+| `GET /audit-log.csv` | The same search as a file for a spreadsheet, newest first |
+
+Both take the same narrowing, all optional and combined with "and":
+
+| Parameter | Narrows to |
+|---|---|
+| `from`, `to` | Days in Sri Lanka time, both included. Either may be left out |
+| `actor` | What one person did: their membership id |
+| `area` | One kind of thing: `MEMBER`, `STRUCTURE`, `CASE`, `LETTER`, `TRANSFER`, `ASSET`, `INCIDENT`, `PROBLEM`, `PROCUREMENT`, `REPORT`, `AUDIT` |
+| `action` | One kind of action, as it stands in the log: `STATUS_CHANGED` |
+| `subjectId` | Everything done to one record: the id of the case, letter, member and so on |
+
+`sort=occurredAt,asc` turns the order round; nothing else can be sorted by
+(`400 request.invalid-sort`).
+
+```json
+{
+  "id": "0199…",
+  "occurredAt": "2026-12-24T06:58:00.123456Z",
+  "actor": { "membershipId": "0199…", "displayName": "Nimal Silva" },
+  "area": "CASE",
+  "areaLabel": "Cases",
+  "action": "STATUS_CHANGED",
+  "subject": { "id": "0199…", "reference": "IT-2026-0042" },
+  "summary": "Status changed: Reported to In progress. Looking at it now"
+}
+```
+
+- `actor` is `null` for what the platform's administration did: inviting the institution's
+  administrator. Everything else has a member's name on it, also after they have left.
+- `subject` is the record the thing was done to, with `reference` the way people quote it: a
+  case, letter, transfer, asset, incident, problem or request number, a member's email, a
+  department's or location's code. For a downloaded report `id` is `null` and `reference` is
+  the report's name; for a download of the log itself `subject` is `null`.
+- `summary` is a sentence: the action in words, then what there is to add (the stages a
+  record moved between, the note that was given, the names before and after). It is cut at
+  1000 characters.
+
+What is written down:
+
+| Area | Actions |
+|---|---|
+| `MEMBER` | `INVITED`, `JOINED` (the person accepting: their own doing), `ROLES_CHANGED` and `PLACEMENT_CHANGED` (each with before and after, and only if it changed), `SUSPENDED`, `REINSTATED`, `REMOVED` |
+| `STRUCTURE` | `DEPARTMENT_CREATED`, `DEPARTMENT_CHANGED`, `DEPARTMENT_DEACTIVATED`, `DEPARTMENT_REACTIVATED`, and the same four for `LOCATION_` |
+| `CASE`, `LETTER`, `TRANSFER`, `ASSET`, `INCIDENT`, `PROBLEM`, `PROCUREMENT` | Every entry of the record's own history, under the same name it has there (`REPORTED`, `STATUS_CHANGED`, `ASSIGNED`, `COMMENT`, `FILE_ADDED`, `DISPATCHED`, …), written in the same transaction. Approvals are among them |
+| `LETTER`, `TRANSFER`, `PROCUREMENT` | `FILE_DOWNLOADED`: somebody took a scanned copy, with the file's name |
+| `REPORT` | `REPORT_DOWNLOADED`: a report taken as a CSV file, with what it was narrowed to |
+| `AUDIT` | `LOG_DOWNLOADED`: the log itself taken as a file, with how many lines and what it was narrowed to |
+
+- **What was refused leaves no line.** A line exists exactly when the thing happened: both
+  are one transaction.
+- **Looking is not written down, taking is.** Opening a record, a list, a report or the log
+  on screen leaves nothing; a file leaving the application does.
+- The record's own history (a case's timeline, an asset's story) is unchanged and still the
+  place to read one record's story. The log says the same across all of them.
+- The log starts when this was installed. What happened before is in each record's history.
+- `audit-log.csv` has the columns When (Sri Lanka time), Who, Area, Action, Record, What
+  happened. It holds at most 10 000 lines; a search that finds more is refused
+  (`400 audit.download-too-large`) and has to be narrowed.
+
+Error codes: `audit.invalid-period`, `audit.download-too-large`.
+
+## Platform audit log
+
+For Platform Administrators (`platform.audit.view`): what belongs to no institution.
+`GET /api/v1/platform/audit-log`, newest first, in pages.
+
+| Parameter | Narrows to |
+|---|---|
+| `from`, `to` | Days in Sri Lanka time, both included |
+| `action` | One of the actions below |
+| `subjectId` | One account or institution, by id |
+| `reference` | One account by its email, or one institution by its code |
+
+```json
+{
+  "id": "0199…",
+  "occurredAt": "2026-12-24T06:58:00.123456Z",
+  "actor": { "id": "0199…", "email": "kamala@bor.lk", "displayName": "Kamala Perera" },
+  "action": "SIGNED_IN",
+  "subject": { "type": "ACCOUNT", "id": "0199…", "reference": "kamala@bor.lk" },
+  "summary": "Signed in",
+  "ipAddress": "203.0.113.7"
+}
+```
+
+| Action | When |
+|---|---|
+| `SIGNED_IN`, `SIGNED_OUT` | Somebody signed in or out. A session that simply runs out leaves no line |
+| `SIGN_IN_FAILED` | Wrong password, unknown address or disabled account. `actor` is `null`: nobody was signed in |
+| `SIGN_IN_BLOCKED` | The fifth wrong password in a row: the address is locked for a while. Written once; the attempts turned away while it stays locked are not |
+| `INSTITUTION_CREATED`, `INSTITUTION_CHANGED`, `INSTITUTION_ACTIVATED`, `INSTITUTION_SUSPENDED`, `INSTITUTION_REINSTATED`, `INSTITUTION_DEACTIVATED` | What a Platform Administrator did to an institution, with the reason where one was given |
+| `ADMINISTRATOR_INVITED` | A Platform Administrator invited an institution's administrator. The institution's own log has it too |
+
+- `ipAddress` is given for signing in and out only.
+- **A sign-in for an address no account has is recorded without the address** (`subject` is
+  `null`). People type passwords into the wrong box.
+- **Sign-ins are not shown to institutions.** One person can belong to several, and when they
+  signed in is not one institution's to know about another's member.
+- Nothing done inside an institution is in this log, and a Platform Administrator cannot read
+  an institution's log.
 
 ## Members
 

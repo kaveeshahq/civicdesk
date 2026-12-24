@@ -50,7 +50,7 @@ class AssetMaintenanceService {
 
 	private final AssetAssignmentRepository assignments;
 
-	private final AssetActivityRepository activities;
+	private final AssetHistory activities;
 
 	private final MemberDirectory members;
 
@@ -67,7 +67,7 @@ class AssetMaintenanceService {
 	 * @param timeZone decides what "today" is, and on which day something happened
 	 */
 	AssetMaintenanceService(AssetRepository assets, AssetMaintenanceRepository records,
-			AssetAssignmentRepository assignments, AssetActivityRepository activities, MemberDirectory members,
+			AssetAssignmentRepository assignments, AssetHistory activities, MemberDirectory members,
 			OrganizationDirectory organization, AssetCases cases, List<AssetRecordSource> sources,
 			@Value("${civicdesk.time-zone:Asia/Colombo}") String timeZone) {
 		this.assets = assets;

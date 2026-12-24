@@ -46,13 +46,16 @@ class MemberService {
 
 	private final OrganizationDirectory organization;
 
+	private final MemberAudit audit;
+
 	MemberService(InstitutionMembershipRepository memberships, MembershipRoles membershipRoles,
-			MemberPlacement placement, UserAccounts accounts, OrganizationDirectory organization) {
+			MemberPlacement placement, UserAccounts accounts, OrganizationDirectory organization, MemberAudit audit) {
 		this.memberships = memberships;
 		this.membershipRoles = membershipRoles;
 		this.placement = placement;
 		this.accounts = accounts;
 		this.organization = organization;
+		this.audit = audit;
 	}
 
 	/**
@@ -83,10 +86,11 @@ class MemberService {
 	/**
 	 * Sets a member's roles and where they are placed.
 	 * @param actorId the signed-in user making the change
+	 * @param actorMembershipId their membership
 	 */
 	@Transactional
 	MemberView update(UUID membershipId, Set<InstitutionRole> roles, UUID departmentId, UUID locationId,
-			UUID actorId) {
+			UUID actorId, UUID actorMembershipId) {
 		this.membershipRoles.serialiseAdministratorChanges();
 		InstitutionMembership membership = load(membershipId);
 		if (membership.getStatus() == MembershipStatus.REMOVED) {
@@ -101,10 +105,15 @@ class MemberService {
 		if (!Objects.equals(locationId, membership.getLocationId())) {
 			this.placement.requireUsableLocation(locationId);
 		}
+		Set<InstitutionRole> rolesBefore = this.membershipRoles.currentRolesOf(List.of(membershipId))
+			.getOrDefault(membershipId, Set.of());
+		UUID departmentBefore = membership.getDepartmentId();
+		UUID locationBefore = membership.getLocationId();
 		membership.placeIn(departmentId, locationId);
 		this.memberships.saveAndFlush(membership);
 		this.membershipRoles.replace(membershipId, roles, actorId);
 		this.membershipRoles.requireAWorkingAdministrator();
+		this.audit.changed(membership, rolesBefore, roles, departmentBefore, locationBefore, actorMembershipId);
 		return describe(membership);
 	}
 
@@ -117,14 +126,16 @@ class MemberService {
 		membership.suspend();
 		this.memberships.saveAndFlush(membership);
 		this.membershipRoles.requireAWorkingAdministrator();
+		this.audit.suspended(membership, actorMembershipId);
 		return describe(membership);
 	}
 
 	@Transactional
-	MemberView reinstate(UUID membershipId) {
+	MemberView reinstate(UUID membershipId, UUID actorMembershipId) {
 		InstitutionMembership membership = load(membershipId);
 		membership.reinstate();
 		this.memberships.saveAndFlush(membership);
+		this.audit.reinstated(membership, actorMembershipId);
 		return describe(membership);
 	}
 
@@ -139,10 +150,12 @@ class MemberService {
 		requireSomeoneElse(membershipId, actorMembershipId);
 		this.membershipRoles.serialiseAdministratorChanges();
 		InstitutionMembership membership = load(membershipId);
+		boolean wasInvited = membership.getStatus() == MembershipStatus.INVITED;
 		membership.remove();
 		this.memberships.saveAndFlush(membership);
 		this.membershipRoles.revokeAll(membershipId, actorId);
 		this.membershipRoles.requireAWorkingAdministrator();
+		this.audit.removed(membership, wasInvited, actorMembershipId);
 		return describe(membership);
 	}
 

@@ -12,6 +12,10 @@ import com.civicdesk.reporting.CaseReportService.CaseReport;
 import com.civicdesk.reporting.CaseReportService.TurnaroundReport;
 import com.civicdesk.reporting.CaseReportService.WorkloadReport;
 import com.civicdesk.reporting.OverviewService.Overview;
+import com.civicdesk.shared.audit.AuditArea;
+import com.civicdesk.shared.audit.AuditEntry;
+import com.civicdesk.shared.audit.AuditTrail;
+import com.civicdesk.shared.csv.CsvTable;
 import com.civicdesk.shared.security.Authorities;
 import com.civicdesk.shared.security.InstitutionAccess;
 import io.swagger.v3.oas.annotations.Operation;
@@ -56,13 +60,16 @@ class ReportController {
 
 	private final AssetReportService assets;
 
+	private final AuditTrail audit;
+
 	private final ZoneId timeZone;
 
-	ReportController(OverviewService overview, CaseReportService cases, AssetReportService assets,
+	ReportController(OverviewService overview, CaseReportService cases, AssetReportService assets, AuditTrail audit,
 			@Value("${civicdesk.time-zone:Asia/Colombo}") String timeZone) {
 		this.overview = overview;
 		this.cases = cases;
 		this.assets = assets;
+		this.audit = audit;
 		this.timeZone = ZoneId.of(timeZone);
 	}
 
@@ -78,7 +85,8 @@ class ReportController {
 	public ResponseEntity<byte[]> overviewCsv(
 			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
 		Overview report = this.overview.overview(access);
-		return file(ReportCsv.of(report), "overview", null, null, LocalDate.ofInstant(report.asOf(), this.timeZone));
+		LocalDate day = LocalDate.ofInstant(report.asOf(), this.timeZone);
+		return file(ReportCsv.of(report), "overview", null, null, day, access);
 	}
 
 	@GetMapping("/cases")
@@ -100,7 +108,7 @@ class ReportController {
 			@RequestParam(required = false) UUID departmentId, @RequestParam(required = false) UUID locationId,
 			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
 		CaseReport report = this.cases.cases(from, to, departmentId, locationId, access);
-		return file(ReportCsv.of(report), "cases", report.scope(), report.period(), null);
+		return file(ReportCsv.of(report), "cases", report.scope(), report.period(), null, access);
 	}
 
 	@GetMapping("/repair-turnaround")
@@ -122,7 +130,7 @@ class ReportController {
 			@RequestParam(required = false) UUID departmentId, @RequestParam(required = false) UUID locationId,
 			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
 		TurnaroundReport report = this.cases.turnaround(from, to, departmentId, locationId, access);
-		return file(ReportCsv.of(report), "repair-turnaround", report.scope(), report.period(), null);
+		return file(ReportCsv.of(report), "repair-turnaround", report.scope(), report.period(), null, access);
 	}
 
 	@GetMapping("/breakdowns")
@@ -144,7 +152,7 @@ class ReportController {
 			@RequestParam(required = false) UUID departmentId, @RequestParam(required = false) UUID locationId,
 			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
 		BreakdownReport report = this.cases.breakdowns(from, to, departmentId, locationId, access);
-		return file(ReportCsv.of(report), "breakdowns", report.scope(), report.period(), null);
+		return file(ReportCsv.of(report), "breakdowns", report.scope(), report.period(), null, access);
 	}
 
 	@GetMapping("/workload")
@@ -165,7 +173,7 @@ class ReportController {
 			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
 			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
 		WorkloadReport report = this.cases.workload(from, to, access);
-		return file(ReportCsv.of(report), "workload", null, report.period(), null);
+		return file(ReportCsv.of(report), "workload", null, report.period(), null, access);
 	}
 
 	@GetMapping("/assets")
@@ -183,7 +191,7 @@ class ReportController {
 			@RequestParam(required = false) UUID locationId,
 			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
 		AssetReport report = this.assets.assets(departmentId, locationId, access);
-		return file(ReportCsv.of(report), "assets", report.scope(), null, report.asOf());
+		return file(ReportCsv.of(report), "assets", report.scope(), null, report.asOf(), access);
 	}
 
 	@GetMapping("/maintenance")
@@ -205,29 +213,39 @@ class ReportController {
 			@RequestParam(required = false) UUID departmentId, @RequestParam(required = false) UUID locationId,
 			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
 		MaintenanceReport report = this.assets.maintenance(from, to, departmentId, locationId, access);
-		return file(ReportCsv.of(report), "maintenance", report.scope(), report.period(), null);
+		return file(ReportCsv.of(report), "maintenance", report.scope(), report.period(), null, access);
 	}
 
 	/**
 	 * A table as a download. The file is named after the report, what it was narrowed to and
 	 * the days it covers, so that two downloads are not mistaken for each other:
 	 * {@code civicdesk-cases-ADM-2026-11-25-to-2026-12-24.csv}.
+	 *
+	 * <p>Numbers that leave the application as a file are written to the audit log: which report,
+	 * narrowed to what, and who took it.
 	 */
-	private static ResponseEntity<byte[]> file(CsvTable table, String report, ReportScope scope, ReportPeriod period,
-			LocalDate day) {
+	private ResponseEntity<byte[]> file(CsvTable table, String report, ReportScope scope, ReportPeriod period,
+			LocalDate day, InstitutionAccess access) {
 		StringBuilder name = new StringBuilder("civicdesk-").append(report);
+		StringBuilder said = new StringBuilder(report);
 		if (scope != null && scope.department() != null) {
 			name.append('-').append(safe(scope.department().code()));
+			said.append(", ").append(scope.department().name());
 		}
 		if (scope != null && scope.location() != null) {
 			name.append('-').append(safe(scope.location().code()));
+			said.append(", ").append(scope.location().name());
 		}
 		if (period != null) {
 			name.append('-').append(period.from()).append("-to-").append(period.to());
+			said.append(", ").append(period.from()).append(" to ").append(period.to());
 		}
 		if (day != null) {
 			name.append('-').append(day);
+			said.append(", as of ").append(day);
 		}
+		this.audit.record(AuditEntry.of(AuditArea.REPORT, "REPORT_DOWNLOADED", null, report, said.toString(),
+				access.membershipId()));
 		return ResponseEntity.ok()
 			.contentType(CSV_UTF8)
 			.header(HttpHeaders.CONTENT_DISPOSITION,

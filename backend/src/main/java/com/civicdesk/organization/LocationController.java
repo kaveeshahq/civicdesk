@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import com.civicdesk.organization.LocationService.LocationDetails;
 import com.civicdesk.shared.security.Authorities;
+import com.civicdesk.shared.security.InstitutionAccess;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -53,8 +55,9 @@ class LocationController {
 	@PreAuthorize(MANAGE)
 	@Operation(summary = "Create a location.")
 	public ResponseEntity<LocationResponse> create(@PathVariable UUID institutionId,
-			@Valid @RequestBody CreateLocationRequest request) {
-		Location created = this.service.create(request.details());
+			@Valid @RequestBody CreateLocationRequest request,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		Location created = this.service.create(request.details(), access.membershipId());
 		return ResponseEntity
 			.created(URI.create("/api/v1/institutions/" + institutionId + "/locations/" + created.getId()))
 			.body(LocationResponse.from(created));
@@ -79,22 +82,26 @@ class LocationController {
 	@PutMapping("/{id}")
 	@PreAuthorize(MANAGE)
 	@Operation(summary = "Replace a location's details.")
-	public LocationResponse update(@PathVariable UUID id, @Valid @RequestBody UpdateLocationRequest request) {
-		return LocationResponse.from(this.service.update(id, request.version(), request.details()));
+	public LocationResponse update(@PathVariable UUID id, @Valid @RequestBody UpdateLocationRequest request,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		return LocationResponse
+			.from(this.service.update(id, request.version(), request.details(), access.membershipId()));
 	}
 
 	@PostMapping("/{id}/deactivate")
 	@PreAuthorize(MANAGE)
 	@Operation(summary = "Mark a location as no longer in use. It is kept, not deleted.")
-	public LocationResponse deactivate(@PathVariable UUID id) {
-		return LocationResponse.from(this.service.deactivate(id));
+	public LocationResponse deactivate(@PathVariable UUID id,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		return LocationResponse.from(this.service.deactivate(id, access.membershipId()));
 	}
 
 	@PostMapping("/{id}/reactivate")
 	@PreAuthorize(MANAGE)
 	@Operation(summary = "Bring a deactivated location back into use.")
-	public LocationResponse reactivate(@PathVariable UUID id) {
-		return LocationResponse.from(this.service.reactivate(id));
+	public LocationResponse reactivate(@PathVariable UUID id,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		return LocationResponse.from(this.service.reactivate(id, access.membershipId()));
 	}
 
 	record CreateLocationRequest(

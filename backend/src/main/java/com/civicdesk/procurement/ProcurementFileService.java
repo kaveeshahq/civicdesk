@@ -11,6 +11,9 @@ import java.util.stream.Stream;
 import com.civicdesk.accesscontrol.MemberDirectory;
 import com.civicdesk.accesscontrol.MemberRef;
 import com.civicdesk.procurement.ProcurementService.Person;
+import com.civicdesk.shared.audit.AuditArea;
+import com.civicdesk.shared.audit.AuditEntry;
+import com.civicdesk.shared.audit.AuditTrail;
 import com.civicdesk.shared.error.ConflictException;
 import com.civicdesk.shared.error.NotFoundException;
 import com.civicdesk.shared.security.InstitutionAccess;
@@ -41,13 +44,17 @@ class ProcurementFileService {
 
 	private final DocumentStorage storage;
 
+	private final AuditTrail audit;
+
 	ProcurementFileService(ProcurementService requests, ProcurementQuotationService quotations,
-			ProcurementQuotationFileRepository files, MemberDirectory members, DocumentStorage storage) {
+			ProcurementQuotationFileRepository files, MemberDirectory members, DocumentStorage storage,
+			AuditTrail audit) {
 		this.requests = requests;
 		this.quotations = quotations;
 		this.files = files;
 		this.members = members;
 		this.storage = storage;
+		this.audit = audit;
 	}
 
 	/**
@@ -98,7 +105,8 @@ class ProcurementFileService {
 	 * Opens a file for reading. The caller must close the content.
 	 *
 	 * <p>Deliberately not one transaction: the database has answered and let go before the
-	 * storage is asked, so no database connection is held while a file travels.
+	 * storage is asked, so no database connection is held while a file travels. Who took the
+	 * file is written to the audit log first: if that cannot be written, nothing is handed over.
 	 */
 	FileContent open(UUID requestId, UUID quotationId, UUID fileId, InstitutionAccess access) {
 		ProcurementRequest request = this.requests.loadVisible(requestId, access);
@@ -106,6 +114,9 @@ class ProcurementFileService {
 		ProcurementQuotationFile file = this.files.findByIdAndQuotationId(fileId, quotation.getId())
 			.orElseThrow(() -> fileNotFound(fileId));
 		file.requireNotWithdrawn();
+		this.audit.record(AuditEntry.of(AuditArea.PROCUREMENT, "FILE_DOWNLOADED", request.getId(),
+				request.getRequestNumber(), file.getFileName() + ", of the quotation from " + quotation.getSupplier(),
+				access.membershipId()));
 		return new FileContent(file.getFileName(), file.getContentType(), file.getSizeBytes(),
 				this.storage.open(file.getStorageKey()));
 	}

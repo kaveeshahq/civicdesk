@@ -52,7 +52,7 @@ class LetterService {
 
 	private final LetterRepository letters;
 
-	private final LetterActivityRepository activities;
+	private final LetterHistory activities;
 
 	private final RegisterNumbers registerNumbers;
 
@@ -69,7 +69,7 @@ class LetterService {
 	private final ZoneId timeZone;
 
 	/** @param timeZone decides what "today" is when a date is checked against it */
-	LetterService(LetterRepository letters, LetterActivityRepository activities, RegisterNumbers registerNumbers,
+	LetterService(LetterRepository letters, LetterHistory activities, RegisterNumbers registerNumbers,
 			LetterCaseLinkRepository links, LetterFileRepository files, MemberDirectory members, CaseDirectory cases,
 			CaseTimeline caseTimeline, @Value("${civicdesk.time-zone:Asia/Colombo}") String timeZone) {
 		this.letters = letters;

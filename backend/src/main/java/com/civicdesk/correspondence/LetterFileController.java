@@ -83,8 +83,9 @@ class LetterFileController {
 	@PreAuthorize(VIEW)
 	@Operation(summary = "Download a file. It is always sent as a download, never shown in place. A withdrawn file"
 			+ " cannot be downloaded.")
-	public ResponseEntity<InputStreamResource> content(@PathVariable UUID letterId, @PathVariable UUID fileId) {
-		FileContent file = this.files.open(letterId, fileId);
+	public ResponseEntity<InputStreamResource> content(@PathVariable UUID letterId, @PathVariable UUID fileId,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		FileContent file = this.files.open(letterId, fileId, access);
 		return ResponseEntity.ok()
 			.contentType(MediaType.parseMediaType(file.contentType()))
 			.contentLength(file.sizeBytes())

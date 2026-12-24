@@ -45,9 +45,12 @@ class AuthController {
 
 	private final LoginThrottle throttle;
 
-	AuthController(SessionLogin sessionLogin, LoginThrottle throttle) {
+	private final SignInAudit audit;
+
+	AuthController(SessionLogin sessionLogin, LoginThrottle throttle, SignInAudit audit) {
 		this.sessionLogin = sessionLogin;
 		this.throttle = throttle;
+		this.audit = audit;
 	}
 
 	@GetMapping(SecurityConfig.CSRF_PATH)
@@ -74,6 +77,7 @@ class AuthController {
 		try {
 			AuthenticatedUser user = this.sessionLogin.signIn(email, login.password(), request, response);
 			this.throttle.recordSuccess(email);
+			this.audit.signedIn(user, request);
 			return CurrentUserResponse.from(user);
 		}
 		catch (AuthenticationServiceException ex) {
@@ -83,6 +87,10 @@ class AuthController {
 		}
 		catch (AuthenticationException ex) {
 			this.throttle.recordFailure(email);
+			this.audit.failed(email, request);
+			// Said once, when the address is locked. The attempts turned away while it stays
+			// locked are not written down one by one: that would let anyone fill the log.
+			this.throttle.blockedFor(email).ifPresent((wait) -> this.audit.blocked(email, wait, request));
 			throw new InvalidCredentialsException();
 		}
 	}

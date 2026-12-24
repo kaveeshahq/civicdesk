@@ -23,16 +23,21 @@ class DepartmentService {
 
 	private final DepartmentRepository departments;
 
-	DepartmentService(DepartmentRepository departments) {
+	private final StructureAudit audit;
+
+	DepartmentService(DepartmentRepository departments, StructureAudit audit) {
 		this.departments = departments;
+		this.audit = audit;
 	}
 
 	@Transactional
-	Department create(String code, String name, String nameSi, String nameTa) {
+	Department create(String code, String name, String nameSi, String nameTa, UUID actor) {
 		if (this.departments.existsByCode(code)) {
 			throw duplicateCode(code);
 		}
-		return save(Department.create(code, name, nameSi, nameTa));
+		Department created = save(Department.create(code, name, nameSi, nameTa));
+		this.audit.created(created, actor);
+		return created;
 	}
 
 	@Transactional(readOnly = true)
@@ -49,9 +54,11 @@ class DepartmentService {
 	/**
 	 * @param expectedVersion the version the caller last read; the update is refused if the
 	 * department has been changed since
+	 * @param actor the membership of whoever is making the change
 	 */
 	@Transactional
-	Department update(UUID id, long expectedVersion, String code, String name, String nameSi, String nameTa) {
+	Department update(UUID id, long expectedVersion, String code, String name, String nameSi, String nameTa,
+			UUID actor) {
 		Department department = load(id);
 		if (department.getVersion() != expectedVersion) {
 			throw staleVersion();
@@ -61,22 +68,29 @@ class DepartmentService {
 		if (!department.getCode().equals(code) && this.departments.existsByCode(code)) {
 			throw duplicateCode(code);
 		}
+		String before = StructureAudit.named(department);
 		department.rename(code, name, nameSi, nameTa);
-		return save(department);
+		Department saved = save(department);
+		this.audit.changed(saved, before, actor);
+		return saved;
 	}
 
 	@Transactional
-	Department deactivate(UUID id) {
+	Department deactivate(UUID id, UUID actor) {
 		Department department = load(id);
 		department.deactivate();
-		return this.departments.saveAndFlush(department);
+		Department saved = this.departments.saveAndFlush(department);
+		this.audit.deactivated(saved, actor);
+		return saved;
 	}
 
 	@Transactional
-	Department reactivate(UUID id) {
+	Department reactivate(UUID id, UUID actor) {
 		Department department = load(id);
 		department.reactivate();
-		return this.departments.saveAndFlush(department);
+		Department saved = this.departments.saveAndFlush(department);
+		this.audit.reactivated(saved, actor);
+		return saved;
 	}
 
 	private Department load(UUID id) {

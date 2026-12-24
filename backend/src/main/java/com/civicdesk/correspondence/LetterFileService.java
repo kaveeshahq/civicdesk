@@ -12,6 +12,9 @@ import java.util.stream.Stream;
 import com.civicdesk.accesscontrol.MemberDirectory;
 import com.civicdesk.accesscontrol.MemberRef;
 import com.civicdesk.correspondence.LetterService.Person;
+import com.civicdesk.shared.audit.AuditArea;
+import com.civicdesk.shared.audit.AuditEntry;
+import com.civicdesk.shared.audit.AuditTrail;
 import com.civicdesk.shared.error.ConflictException;
 import com.civicdesk.shared.error.NotFoundException;
 import com.civicdesk.shared.security.InstitutionAccess;
@@ -35,19 +38,22 @@ class LetterFileService {
 
 	private final LetterFileRepository files;
 
-	private final LetterActivityRepository activities;
+	private final LetterHistory activities;
 
 	private final MemberDirectory members;
 
 	private final DocumentStorage storage;
 
-	LetterFileService(LetterRepository letters, LetterFileRepository files, LetterActivityRepository activities,
-			MemberDirectory members, DocumentStorage storage) {
+	private final AuditTrail audit;
+
+	LetterFileService(LetterRepository letters, LetterFileRepository files, LetterHistory activities,
+			MemberDirectory members, DocumentStorage storage, AuditTrail audit) {
 		this.letters = letters;
 		this.files = files;
 		this.activities = activities;
 		this.members = members;
 		this.storage = storage;
+		this.audit = audit;
 	}
 
 	/**
@@ -92,14 +98,15 @@ class LetterFileService {
 	 * Opens a file for reading. The caller must close the content.
 	 *
 	 * <p>Deliberately not one transaction: the database has answered and let go before the
-	 * storage is asked, so no database connection is held while a file travels.
+	 * storage is asked, so no database connection is held while a file travels. Who took the
+	 * file is written to the audit log first: if that cannot be written, nothing is handed over.
 	 */
-	FileContent open(UUID letterId, UUID fileId) {
-		if (!this.letters.existsById(letterId)) {
-			throw letterNotFound(letterId);
-		}
+	FileContent open(UUID letterId, UUID fileId, InstitutionAccess access) {
+		Letter letter = this.letters.findById(letterId).orElseThrow(() -> letterNotFound(letterId));
 		LetterFile file = this.files.findByIdAndLetterId(fileId, letterId).orElseThrow(() -> fileNotFound(fileId));
 		file.requireNotWithdrawn();
+		this.audit.record(AuditEntry.of(AuditArea.LETTER, "FILE_DOWNLOADED", letter.getId(), letter.getRegisterNumber(),
+				file.getFileName(), access.membershipId()));
 		return new FileContent(file.getFileName(), file.getContentType(), file.getSizeBytes(),
 				this.storage.open(file.getStorageKey()));
 	}

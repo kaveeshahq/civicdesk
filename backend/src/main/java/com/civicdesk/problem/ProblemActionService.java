@@ -36,7 +36,7 @@ class ProblemActionService {
 
 	private final ProblemActionRepository actions;
 
-	private final ProblemActivityRepository activities;
+	private final ProblemHistory activities;
 
 	private final MemberDirectory members;
 
@@ -46,7 +46,7 @@ class ProblemActionService {
 
 	/** @param timeZone decides which day it is, and so whether an action is late */
 	ProblemActionService(ProblemRepository problems, ProblemActionRepository actions,
-			ProblemActivityRepository activities, MemberDirectory members, ProblemActionNotices notices,
+			ProblemHistory activities, MemberDirectory members, ProblemActionNotices notices,
 			@Value("${civicdesk.time-zone:Asia/Colombo}") String timeZone) {
 		this.notices = notices;
 		this.problems = problems;

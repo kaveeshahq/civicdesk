@@ -55,7 +55,7 @@ class CaseService {
 
 	private final ServiceCaseRepository cases;
 
-	private final CaseActivityRepository activities;
+	private final CaseHistory activities;
 
 	private final CaseNumbers caseNumbers;
 
@@ -67,7 +67,7 @@ class CaseService {
 
 	private final CaseNotices notices;
 
-	CaseService(ServiceCaseRepository cases, CaseActivityRepository activities, CaseNumbers caseNumbers,
+	CaseService(ServiceCaseRepository cases, CaseHistory activities, CaseNumbers caseNumbers,
 			MemberDirectory members, OrganizationDirectory organization, AssetDirectory assets, CaseNotices notices) {
 		this.notices = notices;
 		this.cases = cases;

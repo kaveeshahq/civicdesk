@@ -1011,3 +1011,74 @@ Worked out while building:
   last); procurement, incidents and letters have no report of their own; turnaround is not
   split into its stages (waiting for the letter, away at the vendor); the 30-day age bands
   are fixed.
+
+## 28. Audit
+
+Approved before building 8G:
+
+- **One audit log per institution**: who, when, what they did, to which record, and a sentence
+  saying what changed.
+- **Every existing action also writes a line there.** The histories on each record stay; the
+  log is the searchable copy across all of them.
+- **New things are recorded for the first time:** members (invited, joined, roles changed,
+  placement changed, suspended, reinstated, removed), departments and locations (created,
+  changed, deactivated, reactivated), downloads of letter, transfer and quotation files, and
+  downloads of reports and of the log itself.
+- **Only the Institution Administrator reads it**, through `institution.audit.view`.
+- **Filters:** period, person, kind of record, kind of action, one record. Newest first, in
+  pages, with a CSV download.
+- **Nobody can change or delete a line.** The database allows only adding and reading.
+- **Sign-ins go into a separate platform log**, seen by Platform Administrators only, with the
+  IP address, together with the platform's own actions. One person can belong to two
+  institutions, so showing sign-ins to an institution would tell it about another's member.
+- **Only the reader's institution**, as everywhere.
+- **The log starts when it is installed.** Older history is not copied in.
+- **Left out:** who merely viewed a record or list, refused attempts, deleting or archiving
+  old lines, alerts on suspicious activity, tamper-proof signing.
+
+Worked out while building:
+
+- **The modules write, the audit module keeps.** Nothing in the audit module knows what a
+  case or a member is. The two interfaces every module writes through (`AuditTrail`,
+  `PlatformAuditTrail`) live in `shared`, not in the audit module, because the audit module
+  reads names from `accesscontrol` and `identity`, and those two have to write to it: with
+  the interfaces in the audit module that would be a circle.
+- **A record's history and the log cannot disagree.** Each module's history goes through one
+  small class (`CaseHistory`, `LetterHistory`, …) that saves the history entry and writes the
+  log line together. Services use it where they used the repository, so there is no second
+  call to forget. The line takes the entry's own name (`STATUS_CHANGED`) and its note.
+- **A line is part of the transaction of what it tells.** What is rolled back leaves no line,
+  and a line that cannot be written stops the action. A download has no transaction, so its
+  line is written first: if that fails, nothing is handed over. The price is that a download
+  which breaks on the way is still listed.
+- **Writing inside a read-only transaction fails loudly.** It would otherwise drop the line
+  without a word.
+- **The summary is a sentence, written when it happens**, with the names as they were then
+  ("from Administration, no location to no department, Head Office"). It is not put together
+  again on reading, so renaming a department later does not rewrite the past. Too long a
+  sentence is cut, never refused.
+- **`action` is not a fixed list in the database**, only its form is checked. Seven modules
+  have their own names for what happens to their records, and a new one should not need a
+  migration of the audit table. `area` is fixed.
+- **Only what changed is written.** Saving a member unchanged writes nothing; changing roles
+  and placement at once writes two lines.
+- **Accepting an invitation is the new member's own doing**, so their own name is on it.
+  Inviting an institution's administrator is the platform's doing: the institution's line has
+  no actor, and the platform's log has the Platform Administrator's name.
+- **A sign-in for an address no account has is recorded without the address.** People type
+  passwords into the address box, and the log is not the place to keep them.
+- **A lockout is written once**, when the fifth wrong password locks the address. Writing every
+  attempt turned away afterwards would let anyone fill the log by hammering one address.
+- **Signing out is heard from the security filter's own announcement**, so the filter chain
+  did not have to learn about the log.
+- **Downloading the log is in the log; reading it is not.** Otherwise it would fill with its
+  own readers.
+- **A download holds at most 10 000 lines and says so**, instead of quietly stopping there.
+- **The CSV writer moved to `shared`**, since reports and the log both use it.
+- **Known limits:** viewing is not recorded, so the log cannot say who read a letter on
+  screen; nothing is ever removed, so the table only grows (archiving belongs to deployment);
+  a failed sign-in for an unknown address costs one line each, and only a limit per network
+  address, which belongs in front of the application, would stop someone filling the platform
+  log that way; the IP address is whatever the server sees, so behind a proxy it needs the
+  forwarded-header setting; a session that runs out leaves no "signed out"; lines are not
+  signed, so someone with the database owner's password could still alter them.

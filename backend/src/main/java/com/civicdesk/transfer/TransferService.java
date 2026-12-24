@@ -63,7 +63,7 @@ class TransferService {
 
 	private final EquipmentTransferRepository transfers;
 
-	private final TransferActivityRepository activities;
+	private final TransferHistory activities;
 
 	private final TransferFileRepository files;
 
@@ -86,7 +86,7 @@ class TransferService {
 	private final ZoneId timeZone;
 
 	/** @param timeZone decides what "today" is when a date is checked against it */
-	TransferService(EquipmentTransferRepository transfers, TransferActivityRepository activities,
+	TransferService(EquipmentTransferRepository transfers, TransferHistory activities,
 			TransferFileRepository files, TransferNumbers numbers, MemberDirectory members,
 			OrganizationDirectory organization, CaseDirectory cases, CaseTimeline caseTimeline,
 			AssetDirectory assets, AssetJourneys assetJourneys, TransferNotices notices,

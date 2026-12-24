@@ -199,6 +199,16 @@ class InstitutionMembershipTest {
 	}
 
 	@Test
+	void theAuditLogIsForTheAdministratorAlone() {
+		for (InstitutionRole role : InstitutionRole.values()) {
+			// It tells of every record and every person, so it is not for those who see a part.
+			assertThat(role.permissions().contains(Authorities.INSTITUTION_AUDIT_VIEW))
+				.as("%s reads the audit log", role)
+				.isEqualTo(role == InstitutionRole.INSTITUTION_ADMIN);
+		}
+	}
+
+	@Test
 	void procurementRequestsAreApprovedByDepartmentManagersAndFinallyByTheAdministrator() {
 		for (InstitutionRole role : InstitutionRole.values()) {
 			assertThat(role.permissions().contains(Authorities.INSTITUTION_PROCUREMENT_APPROVE_DEPARTMENT))

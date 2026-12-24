@@ -84,8 +84,9 @@ class TransferFileController {
 	@PreAuthorize(VIEW)
 	@Operation(summary = "Download a file. It is always sent as a download, never shown in place. A withdrawn file"
 			+ " cannot be downloaded.")
-	public ResponseEntity<InputStreamResource> content(@PathVariable UUID transferId, @PathVariable UUID fileId) {
-		FileContent file = this.files.open(transferId, fileId);
+	public ResponseEntity<InputStreamResource> content(@PathVariable UUID transferId, @PathVariable UUID fileId,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		FileContent file = this.files.open(transferId, fileId, access);
 		return ResponseEntity.ok()
 			.contentType(MediaType.parseMediaType(file.contentType()))
 			.contentLength(file.sizeBytes())

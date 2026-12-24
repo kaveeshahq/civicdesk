@@ -1,4 +1,4 @@
-package com.civicdesk.reporting;
+package com.civicdesk.shared.csv;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -11,21 +11,21 @@ import java.util.List;
  * anything that holds a comma, a quote or a line break.
  *
  * <p>Words that begin like a formula ({@code =}, {@code +}, {@code -}, {@code @}) get an
- * apostrophe in front. Names in a report were typed by people, and a spreadsheet would
+ * apostrophe in front. Names in such a table were typed by people, and a spreadsheet would
  * otherwise run a department called {@code =HYPERLINK(...)} as a formula.
  */
-final class CsvTable {
+public final class CsvTable {
 
 	private static final String BYTE_ORDER_MARK = "\uFEFF";
 
 	private final List<List<Object>> rows = new ArrayList<>();
 
-	CsvTable(String... header) {
+	public CsvTable(String... header) {
 		this.rows.add(List.of((Object[]) header));
 	}
 
 	/** Adds a row. An empty cell is given as {@code null}. */
-	CsvTable row(Object... cells) {
+	public CsvTable row(Object... cells) {
 		List<Object> row = new ArrayList<>(cells.length);
 		for (Object cell : cells) {
 			row.add(cell);
@@ -34,7 +34,7 @@ final class CsvTable {
 		return this;
 	}
 
-	String text() {
+	public String text() {
 		StringBuilder text = new StringBuilder();
 		for (List<Object> row : this.rows) {
 			for (int i = 0; i < row.size(); i++) {
@@ -48,7 +48,7 @@ final class CsvTable {
 		return text.toString();
 	}
 
-	byte[] bytes() {
+	public byte[] bytes() {
 		return (BYTE_ORDER_MARK + text()).getBytes(StandardCharsets.UTF_8);
 	}
 

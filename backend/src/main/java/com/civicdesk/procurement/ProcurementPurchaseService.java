@@ -45,7 +45,7 @@ class ProcurementPurchaseService {
 
 	private final ProcurementAssetRepository boughtAssets;
 
-	private final ProcurementActivityRepository activities;
+	private final ProcurementHistory activities;
 
 	private final AssetIntake register;
 
@@ -57,7 +57,7 @@ class ProcurementPurchaseService {
 
 	ProcurementPurchaseService(ProcurementService requests, ProcurementRequestRepository repository,
 			ProcurementItemRepository items, ProcurementQuotationRepository quotations,
-			ProcurementAssetRepository boughtAssets, ProcurementActivityRepository activities, AssetIntake register,
+			ProcurementAssetRepository boughtAssets, ProcurementHistory activities, AssetIntake register,
 			MemberDirectory members, ProcurementNotices notices, EntityManager entityManager) {
 		this.notices = notices;
 		this.requests = requests;

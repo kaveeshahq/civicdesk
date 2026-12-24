@@ -23,17 +23,22 @@ class LocationService {
 
 	private final LocationRepository locations;
 
-	LocationService(LocationRepository locations) {
+	private final StructureAudit audit;
+
+	LocationService(LocationRepository locations, StructureAudit audit) {
 		this.locations = locations;
+		this.audit = audit;
 	}
 
 	@Transactional
-	Location create(LocationDetails details) {
+	Location create(LocationDetails details, UUID actor) {
 		if (this.locations.existsByCode(details.code())) {
 			throw duplicateCode(details.code());
 		}
-		return save(Location.create(details.code(), details.name(), details.nameSi(), details.nameTa(),
+		Location created = save(Location.create(details.code(), details.name(), details.nameSi(), details.nameTa(),
 				details.type(), details.address(), details.district(), details.contactPhone()));
+		this.audit.created(created, actor);
+		return created;
 	}
 
 	@Transactional(readOnly = true)
@@ -50,9 +55,10 @@ class LocationService {
 	/**
 	 * @param expectedVersion the version the caller last read; the update is refused if the
 	 * location has been changed since
+	 * @param actor the membership of whoever is making the change
 	 */
 	@Transactional
-	Location update(UUID id, long expectedVersion, LocationDetails details) {
+	Location update(UUID id, long expectedVersion, LocationDetails details, UUID actor) {
 		Location location = load(id);
 		if (location.getVersion() != expectedVersion) {
 			throw new ConflictException("location.stale-version",
@@ -63,23 +69,30 @@ class LocationService {
 		if (!location.getCode().equals(details.code()) && this.locations.existsByCode(details.code())) {
 			throw duplicateCode(details.code());
 		}
+		String before = StructureAudit.named(location);
 		location.update(details.code(), details.name(), details.nameSi(), details.nameTa(), details.type(),
 				details.address(), details.district(), details.contactPhone());
-		return save(location);
+		Location saved = save(location);
+		this.audit.changed(saved, before, actor);
+		return saved;
 	}
 
 	@Transactional
-	Location deactivate(UUID id) {
+	Location deactivate(UUID id, UUID actor) {
 		Location location = load(id);
 		location.deactivate();
-		return this.locations.saveAndFlush(location);
+		Location saved = this.locations.saveAndFlush(location);
+		this.audit.deactivated(saved, actor);
+		return saved;
 	}
 
 	@Transactional
-	Location reactivate(UUID id) {
+	Location reactivate(UUID id, UUID actor) {
 		Location location = load(id);
 		location.reactivate();
-		return this.locations.saveAndFlush(location);
+		Location saved = this.locations.saveAndFlush(location);
+		this.audit.reactivated(saved, actor);
+		return saved;
 	}
 
 	private Location load(UUID id) {

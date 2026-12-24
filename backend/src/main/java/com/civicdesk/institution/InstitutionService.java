@@ -7,6 +7,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import com.civicdesk.shared.audit.PlatformAuditAction;
+import com.civicdesk.shared.audit.PlatformAuditEntry;
+import com.civicdesk.shared.audit.PlatformAuditTrail;
 import com.civicdesk.shared.error.ConflictException;
 import com.civicdesk.shared.error.InvalidRequestException;
 import com.civicdesk.shared.error.NotFoundException;
@@ -15,6 +18,7 @@ import org.hibernate.exception.ConstraintViolationException;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.AuditorAware;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -43,12 +47,19 @@ class InstitutionService implements InstitutionDirectory {
 
 	private final TransactionTemplate transactionTemplate;
 
+	private final PlatformAuditTrail audit;
+
+	private final AuditorAware<UUID> signedIn;
+
 	InstitutionService(InstitutionRepository institutions, InstitutionStatusChangeRepository statusChanges,
-			ObjectProvider<ActivationPrecondition> activationPreconditions, TransactionTemplate transactionTemplate) {
+			ObjectProvider<ActivationPrecondition> activationPreconditions, TransactionTemplate transactionTemplate,
+			PlatformAuditTrail audit, AuditorAware<UUID> signedIn) {
 		this.institutions = institutions;
 		this.statusChanges = statusChanges;
 		this.activationPreconditions = activationPreconditions;
 		this.transactionTemplate = transactionTemplate;
+		this.audit = audit;
+		this.signedIn = signedIn;
 	}
 
 	@Transactional
@@ -56,7 +67,9 @@ class InstitutionService implements InstitutionDirectory {
 		if (this.institutions.existsByCode(code)) {
 			throw duplicateCode(code);
 		}
-		return saveCatchingDuplicateCode(Institution.create(code, details));
+		Institution created = saveCatchingDuplicateCode(Institution.create(code, details));
+		record(PlatformAuditAction.INSTITUTION_CREATED, created, "Created " + named(created));
+		return created;
 	}
 
 	@Transactional(readOnly = true)
@@ -96,9 +109,14 @@ class InstitutionService implements InstitutionDirectory {
 		if (!institution.getCode().equals(code) && this.institutions.existsByCode(code)) {
 			throw duplicateCode(code);
 		}
+		String before = named(institution);
 		institution.updateDetails(details);
 		institution.changeCode(code);
-		return saveCatchingDuplicateCode(institution);
+		Institution saved = saveCatchingDuplicateCode(institution);
+		String now = named(saved);
+		record(PlatformAuditAction.INSTITUTION_CHANGED, saved,
+				"Changed the details of " + now + (now.equals(before) ? "" : ", until now " + before));
+		return saved;
 	}
 
 	/**
@@ -179,7 +197,33 @@ class InstitutionService implements InstitutionDirectory {
 		InstitutionStatus previous = institution.transitionTo(target);
 		this.statusChanges.save(InstitutionStatusChange.of(institution.getId(), previous, target, reason));
 		// Flushing here means the returned institution already carries its new version.
-		return this.institutions.saveAndFlush(institution);
+		Institution saved = this.institutions.saveAndFlush(institution);
+		PlatformAuditAction action = switch (target) {
+			case ACTIVE -> (previous == InstitutionStatus.SUSPENDED) ? PlatformAuditAction.INSTITUTION_REINSTATED
+					: PlatformAuditAction.INSTITUTION_ACTIVATED;
+			case SUSPENDED -> PlatformAuditAction.INSTITUTION_SUSPENDED;
+			case DEACTIVATED -> PlatformAuditAction.INSTITUTION_DEACTIVATED;
+			case PENDING -> throw new IllegalStateException("No institution goes back to PENDING");
+		};
+		String verb = switch (action) {
+			case INSTITUTION_REINSTATED -> "Reinstated ";
+			case INSTITUTION_SUSPENDED -> "Suspended ";
+			case INSTITUTION_DEACTIVATED -> "Deactivated ";
+			default -> "Activated ";
+		};
+		String why = (reason != null && !reason.isBlank()) ? ": " + reason.strip() : "";
+		record(action, saved, verb + named(saved) + why);
+		return saved;
+	}
+
+	/** Writes what a Platform Administrator did to an institution into the platform's audit log. */
+	private void record(PlatformAuditAction action, Institution institution, String summary) {
+		this.audit.record(PlatformAuditEntry.institution(action, this.signedIn.getCurrentAuditor().orElse(null),
+				institution.getId(), institution.getCode(), summary));
+	}
+
+	private static String named(Institution institution) {
+		return institution.getName() + " (" + institution.getCode() + ")";
 	}
 
 	private static void requireStatus(Institution institution, InstitutionStatus required) {

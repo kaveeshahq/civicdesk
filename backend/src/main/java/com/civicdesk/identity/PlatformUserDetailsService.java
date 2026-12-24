@@ -37,7 +37,7 @@ class PlatformUserDetailsService implements UserDetailsService {
 			.filter((candidate) -> candidate.getPasswordHash() != null)
 			.orElseThrow(() -> new UsernameNotFoundException("No account can sign in with that email"));
 		List<String> authorities = this.grants.existsByUserIdAndRevokedAtIsNull(account.getId())
-				? List.of(Authorities.PLATFORM_INSTITUTION_MANAGE) : List.of();
+				? List.of(Authorities.PLATFORM_INSTITUTION_MANAGE, Authorities.PLATFORM_AUDIT_VIEW) : List.of();
 		return new AuthenticatedUser(account.getId(), account.getEmail(), account.getDisplayName(),
 				account.getPasswordHash(), account.isEnabled(), authorities);
 	}

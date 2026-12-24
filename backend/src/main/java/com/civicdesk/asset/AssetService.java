@@ -64,7 +64,7 @@ class AssetService implements AssetIntake {
 
 	private final AssetRepository assets;
 
-	private final AssetActivityRepository activities;
+	private final AssetHistory activities;
 
 	private final AssetAssignmentRepository assignments;
 
@@ -77,7 +77,7 @@ class AssetService implements AssetIntake {
 	private final ZoneId timeZone;
 
 	/** @param timeZone decides what "today" is when a date is checked against it */
-	AssetService(AssetRepository assets, AssetActivityRepository activities,
+	AssetService(AssetRepository assets, AssetHistory activities,
 			AssetAssignmentRepository assignments, AssetNumbers numbers,
 			MemberDirectory members, OrganizationDirectory organization,
 			@Value("${civicdesk.time-zone:Asia/Colombo}") String timeZone) {

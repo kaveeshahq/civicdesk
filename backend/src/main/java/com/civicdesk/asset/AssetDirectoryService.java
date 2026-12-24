@@ -25,10 +25,10 @@ class AssetDirectoryService implements AssetDirectory, AssetJourneys {
 
 	private final AssetAssignmentRepository assignments;
 
-	private final AssetActivityRepository activities;
+	private final AssetHistory activities;
 
 	AssetDirectoryService(AssetRepository assets, AssetAssignmentRepository assignments,
-			AssetActivityRepository activities) {
+			AssetHistory activities) {
 		this.assets = assets;
 		this.assignments = assignments;
 		this.activities = activities;

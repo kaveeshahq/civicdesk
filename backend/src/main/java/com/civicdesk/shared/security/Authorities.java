@@ -13,6 +13,9 @@ public final class Authorities {
 	/** Create, change, activate, suspend and deactivate institutions. Platform Administrators only. */
 	public static final String PLATFORM_INSTITUTION_MANAGE = "platform.institution.manage";
 
+	/** Read the platform's own audit log: sign-ins, and what Platform Administrators did. */
+	public static final String PLATFORM_AUDIT_VIEW = "platform.audit.view";
+
 	/** See who belongs to the institution and which roles they hold. */
 	public static final String INSTITUTION_MEMBER_VIEW = "institution.member.view";
 
@@ -102,6 +105,12 @@ public final class Authorities {
 	 * department only, follows from what the member may see of the records a report counts.
 	 */
 	public static final String INSTITUTION_REPORT_VIEW = "institution.report.view";
+
+	/**
+	 * Read the institution's audit log: who did what, and when. It tells of every record, so
+	 * it is for those who may see every record and answer for the institution.
+	 */
+	public static final String INSTITUTION_AUDIT_VIEW = "institution.audit.view";
 
 	private Authorities() {
 	}

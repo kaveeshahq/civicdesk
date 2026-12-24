@@ -94,9 +94,10 @@ class MemberController {
 	@PreAuthorize(MANAGE)
 	@Operation(summary = "Set a member's roles, department and location. Whatever is left out is cleared.")
 	public MemberView update(@PathVariable UUID membershipId, @Valid @RequestBody UpdateMemberRequest request,
-			@AuthenticationPrincipal AuthenticatedUser user) {
+			@AuthenticationPrincipal AuthenticatedUser user,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
 		return this.members.update(membershipId, request.roles(), request.departmentId(), request.locationId(),
-				user.userId());
+				user.userId(), access.membershipId());
 	}
 
 	@PostMapping("/{membershipId}/suspend")
@@ -110,8 +111,9 @@ class MemberController {
 	@PostMapping("/{membershipId}/reinstate")
 	@PreAuthorize(MANAGE)
 	@Operation(summary = "Let a suspended member back in.")
-	public MemberView reinstate(@PathVariable UUID membershipId) {
-		return this.members.reinstate(membershipId);
+	public MemberView reinstate(@PathVariable UUID membershipId,
+			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
+		return this.members.reinstate(membershipId, access.membershipId());
 	}
 
 	@PostMapping("/{membershipId}/remove")

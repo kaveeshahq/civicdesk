@@ -22,11 +22,11 @@ class CaseDirectoryService implements CaseDirectory, CaseTimeline {
 
 	private final ServiceCaseRepository cases;
 
-	private final CaseActivityRepository activities;
+	private final CaseHistory activities;
 
 	private final CaseService caseService;
 
-	CaseDirectoryService(ServiceCaseRepository cases, CaseActivityRepository activities, CaseService caseService) {
+	CaseDirectoryService(ServiceCaseRepository cases, CaseHistory activities, CaseService caseService) {
 		this.cases = cases;
 		this.activities = activities;
 		this.caseService = caseService;

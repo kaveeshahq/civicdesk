@@ -28,14 +28,14 @@ class ProcurementApprovalService {
 
 	private final ProcurementQuotationRepository quotations;
 
-	private final ProcurementActivityRepository activities;
+	private final ProcurementHistory activities;
 
 	private final ProcurementDecisions decisions;
 
 	private final ProcurementNotices notices;
 
 	ProcurementApprovalService(ProcurementService requests, ProcurementRequestRepository repository,
-			ProcurementQuotationRepository quotations, ProcurementActivityRepository activities,
+			ProcurementQuotationRepository quotations, ProcurementHistory activities,
 			ProcurementDecisions decisions, ProcurementNotices notices) {
 		this.notices = notices;
 		this.requests = requests;

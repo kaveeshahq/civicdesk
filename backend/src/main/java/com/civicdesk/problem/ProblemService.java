@@ -63,7 +63,7 @@ class ProblemService {
 
 	private final ProblemActionRepository actions;
 
-	private final ProblemActivityRepository activities;
+	private final ProblemHistory activities;
 
 	private final ProblemNumbers numbers;
 
@@ -76,7 +76,7 @@ class ProblemService {
 	private final AssetDirectory assets;
 
 	ProblemService(ProblemRepository problems, ProblemIncidentRepository incidentLinks,
-			ProblemCaseRepository caseLinks, ProblemActionRepository actions, ProblemActivityRepository activities,
+			ProblemCaseRepository caseLinks, ProblemActionRepository actions, ProblemHistory activities,
 			ProblemNumbers numbers, MemberDirectory members, IncidentDirectory incidents, CaseDirectory cases,
 			AssetDirectory assets) {
 		this.problems = problems;

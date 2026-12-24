@@ -16,6 +16,7 @@ import com.civicdesk.reporting.Lines.Count;
 import com.civicdesk.reporting.Lines.MaintenanceLine;
 import com.civicdesk.reporting.Lines.TurnaroundLine;
 import com.civicdesk.reporting.OverviewService.Overview;
+import com.civicdesk.shared.csv.CsvTable;
 
 /**
  * Each report as one table for a spreadsheet. A report has several parts (by category, by

@@ -1,10 +1,12 @@
 package com.civicdesk.organization;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 
 import com.civicdesk.shared.security.Authorities;
+import com.civicdesk.shared.security.InstitutionAccess;
 import com.civicdesk.shared.security.SecurityConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -78,18 +80,18 @@ class OrganizationPermissionTest {
 				null);
 		ReflectionTestUtils.setField(location, "id", ID);
 
-		when(this.departments.create(any(), any(), any(), any())).thenReturn(department);
+		when(this.departments.create(any(), any(), any(), any(), any())).thenReturn(department);
 		when(this.departments.get(any())).thenReturn(department);
 		when(this.departments.search(any(), any(), any())).thenReturn(new PageImpl<>(List.of(department)));
-		when(this.departments.update(any(), anyLong(), any(), any(), any(), any())).thenReturn(department);
-		when(this.departments.deactivate(any())).thenReturn(department);
-		when(this.departments.reactivate(any())).thenReturn(department);
-		when(this.locations.create(any())).thenReturn(location);
+		when(this.departments.update(any(), anyLong(), any(), any(), any(), any(), any())).thenReturn(department);
+		when(this.departments.deactivate(any(), any())).thenReturn(department);
+		when(this.departments.reactivate(any(), any())).thenReturn(department);
+		when(this.locations.create(any(), any())).thenReturn(location);
 		when(this.locations.get(any())).thenReturn(location);
 		when(this.locations.search(any(), any(), any())).thenReturn(new PageImpl<>(List.of(location)));
-		when(this.locations.update(any(), anyLong(), any())).thenReturn(location);
-		when(this.locations.deactivate(any())).thenReturn(location);
-		when(this.locations.reactivate(any())).thenReturn(location);
+		when(this.locations.update(any(), anyLong(), any(), any())).thenReturn(location);
+		when(this.locations.deactivate(any(), any())).thenReturn(location);
+		when(this.locations.reactivate(any(), any())).thenReturn(location);
 	}
 
 	static Stream<MockHttpServletRequestBuilder> reads() {
@@ -111,8 +113,12 @@ class OrganizationPermissionTest {
 		return Stream.concat(reads(), changes());
 	}
 
+	/** A change, made by a member: every change is written to the audit log in their name. */
 	private static MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder request) {
-		return request.with(csrf()).contentType(MediaType.APPLICATION_JSON);
+		return request.with(csrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.requestAttr(InstitutionAccess.REQUEST_ATTRIBUTE,
+					new InstitutionAccess(INSTITUTION, UUID.randomUUID(), null, null, Set.of(), Set.of()));
 	}
 
 	// --- who may do what --------------------------------------------------------------------
@@ -182,7 +188,7 @@ class OrganizationPermissionTest {
 			.andExpect(jsonPath("$.active").value(true));
 
 		// The code reaches the service already normalised.
-		verify(this.departments).create(eq("IT"), eq("Information Technology"), any(), any());
+		verify(this.departments).create(eq("IT"), eq("Information Technology"), any(), any(), any());
 	}
 
 	@ParameterizedTest

@@ -77,7 +77,7 @@ class IncidentService {
 
 	private final IncidentCaseRepository links;
 
-	private final IncidentActivityRepository activities;
+	private final IncidentHistory activities;
 
 	private final IncidentNumbers numbers;
 
@@ -99,7 +99,7 @@ class IncidentService {
 	private final Notifier notifier;
 
 	IncidentService(IncidentRepository incidents, IncidentLocationRepository affected, IncidentCaseRepository links,
-			IncidentActivityRepository activities, IncidentNumbers numbers, MemberDirectory members,
+			IncidentHistory activities, IncidentNumbers numbers, MemberDirectory members,
 			OrganizationDirectory organization, CaseDirectory cases, CaseTimeline caseTimeline, AssetDirectory assets,
 			Notifier notifier, EntityManager entityManager,
 			@Value("${civicdesk.time-zone:Asia/Colombo}") String timeZone) {

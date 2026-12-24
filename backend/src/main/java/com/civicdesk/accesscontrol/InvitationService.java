@@ -12,6 +12,9 @@ import com.civicdesk.identity.UserRef;
 import com.civicdesk.institution.InstitutionDirectory;
 import com.civicdesk.institution.InstitutionRef;
 import com.civicdesk.institution.InstitutionStatus;
+import com.civicdesk.shared.audit.PlatformAuditAction;
+import com.civicdesk.shared.audit.PlatformAuditEntry;
+import com.civicdesk.shared.audit.PlatformAuditTrail;
 import com.civicdesk.shared.error.ConflictException;
 import com.civicdesk.shared.error.InvalidRequestException;
 import com.civicdesk.shared.error.UnauthenticatedException;
@@ -51,15 +54,21 @@ class InvitationService {
 
 	private final TransactionTemplate transactionTemplate;
 
+	private final MemberAudit audit;
+
+	private final PlatformAuditTrail platformAudit;
+
 	InvitationService(InstitutionMembershipRepository memberships, MembershipRoles membershipRoles,
 			MemberPlacement placement, InstitutionDirectory institutions, UserAccounts accounts,
-			TransactionTemplate transactionTemplate) {
+			TransactionTemplate transactionTemplate, MemberAudit audit, PlatformAuditTrail platformAudit) {
 		this.memberships = memberships;
 		this.membershipRoles = membershipRoles;
 		this.placement = placement;
 		this.institutions = institutions;
 		this.accounts = accounts;
 		this.transactionTemplate = transactionTemplate;
+		this.audit = audit;
+		this.platformAudit = platformAudit;
 	}
 
 	/**
@@ -77,10 +86,11 @@ class InvitationService {
 					"People cannot be invited to an institution that is " + institution.status() + ".");
 		}
 		return InstitutionContext.call(institutionId,
-				() -> this.transactionTemplate.execute((status) -> issue(institutionId, invitation, actorId)));
+				() -> this.transactionTemplate.execute((status) -> issue(institution, invitation, actorId)));
 	}
 
-	private IssuedInvitation issue(UUID institutionId, Invitation invitation, UUID actorId) {
+	private IssuedInvitation issue(InstitutionRef institution, Invitation invitation, UUID actorId) {
+		UUID institutionId = institution.id();
 		this.placement.requireUsableDepartment(invitation.departmentId());
 		this.placement.requireUsableLocation(invitation.locationId());
 
@@ -96,6 +106,7 @@ class InvitationService {
 		InvitationToken token = InvitationToken.generate(institutionId);
 		Instant expiresAt = now().plus(INVITATION_VALIDITY);
 		InstitutionMembership membership = this.memberships.findByUserId(account.id()).orElse(null);
+		boolean again = membership != null;
 		if (membership == null) {
 			membership = this.memberships.saveAndFlush(InstitutionMembership.invite(account.id(), token.hash(), expiresAt));
 		}
@@ -108,8 +119,25 @@ class InvitationService {
 		}
 		membership.placeIn(invitation.departmentId(), invitation.locationId());
 		this.membershipRoles.replace(membership.getId(), invitation.roles(), actorId);
+		recordInvitation(institution, membership, account, invitation, again, actorId);
 		return new IssuedInvitation(membership.getId(), account.email(),
 				invitation.roles().stream().map(Enum::name).sorted().toList(), token.value(), expiresAt);
+	}
+
+	/**
+	 * An invitation is written to the institution's audit log. One issued by a Platform
+	 * Administrator, who is no member, is written to the platform's log as well, since it is
+	 * the platform's doing.
+	 */
+	private void recordInvitation(InstitutionRef institution, InstitutionMembership membership, UserRef account,
+			Invitation invitation, boolean again, UUID actorId) {
+		UUID actor = this.memberships.findByUserId(actorId).map(InstitutionMembership::getId).orElse(null);
+		this.audit.invited(membership, account, invitation.roles(), again, actor);
+		if (actor == null) {
+			this.platformAudit.record(PlatformAuditEntry.institution(PlatformAuditAction.ADMINISTRATOR_INVITED, actorId,
+					institution.id(), institution.code(), "Invited " + account.email() + " as an administrator of "
+							+ institution.name() + (again ? " (invited again)" : "")));
+		}
 	}
 
 	/** What an invitation link is for, so the person opening it can see before accepting. */
@@ -151,6 +179,8 @@ class InvitationService {
 				this.accounts.setInitialPassword(account.id(), password);
 			}
 			pending.membership().accept(now());
+			this.memberships.saveAndFlush(pending.membership());
+			this.audit.joined(pending.membership(), account);
 			return new AcceptedInvitation(token.institutionId(), pending.institution().name(), account.email());
 		}));
 	}

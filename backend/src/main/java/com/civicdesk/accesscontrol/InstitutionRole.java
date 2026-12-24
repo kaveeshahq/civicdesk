@@ -13,7 +13,7 @@ public enum InstitutionRole {
 
 	/**
 	 * Runs the institution's workspace: its people, roles, departments and locations. Gives
-	 * procurement requests their final approval, and sees every report.
+	 * procurement requests their final approval, sees every report, and reads the audit log.
 	 */
 	INSTITUTION_ADMIN("Institution Administrator",
 			Set.of(Authorities.INSTITUTION_MEMBER_VIEW, Authorities.INSTITUTION_MEMBER_MANAGE,
@@ -27,7 +27,8 @@ public enum InstitutionRole {
 					Authorities.INSTITUTION_INCIDENT_MANAGE, Authorities.INSTITUTION_INCIDENT_VIEW_CURRENT,
 					Authorities.INSTITUTION_PROBLEM_VIEW, Authorities.INSTITUTION_PROBLEM_MANAGE,
 					Authorities.INSTITUTION_PROCUREMENT_REQUEST, Authorities.INSTITUTION_PROCUREMENT_MANAGE,
-					Authorities.INSTITUTION_PROCUREMENT_APPROVE, Authorities.INSTITUTION_REPORT_VIEW)),
+					Authorities.INSTITUTION_PROCUREMENT_APPROVE, Authorities.INSTITUTION_REPORT_VIEW,
+					Authorities.INSTITUTION_AUDIT_VIEW)),
 
 	/**
 	 * IT operations staff: sees every case and works on them, keeps the correspondence register

@@ -1,4 +1,4 @@
-package com.civicdesk.reporting;
+package com.civicdesk.shared.csv;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -57,12 +57,6 @@ class CsvTableTest {
 
 		assertThat(bytes).startsWith((byte) 0xEF, (byte) 0xBB, (byte) 0xBF);
 		assertThat(new String(bytes, StandardCharsets.UTF_8)).endsWith("Department\r\nපරිපාලන\r\nநிர்வாகம்\r\n");
-	}
-
-	@Test
-	void namesOfStagesAndKindsAreTurnedIntoWords() {
-		assertThat(Words.of("AWAITING_APPROVAL")).isEqualTo("Awaiting approval");
-		assertThat(Words.of("PRINTER")).isEqualTo("Printer");
 	}
 
 }

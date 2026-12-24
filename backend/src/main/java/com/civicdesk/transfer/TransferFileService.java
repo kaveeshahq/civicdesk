@@ -11,6 +11,9 @@ import java.util.stream.Stream;
 
 import com.civicdesk.accesscontrol.MemberDirectory;
 import com.civicdesk.accesscontrol.MemberRef;
+import com.civicdesk.shared.audit.AuditArea;
+import com.civicdesk.shared.audit.AuditEntry;
+import com.civicdesk.shared.audit.AuditTrail;
 import com.civicdesk.shared.error.ConflictException;
 import com.civicdesk.shared.error.NotFoundException;
 import com.civicdesk.shared.security.InstitutionAccess;
@@ -37,19 +40,22 @@ class TransferFileService {
 
 	private final TransferFileRepository files;
 
-	private final TransferActivityRepository activities;
+	private final TransferHistory activities;
 
 	private final MemberDirectory members;
 
 	private final DocumentStorage storage;
 
+	private final AuditTrail audit;
+
 	TransferFileService(EquipmentTransferRepository transfers, TransferFileRepository files,
-			TransferActivityRepository activities, MemberDirectory members, DocumentStorage storage) {
+			TransferHistory activities, MemberDirectory members, DocumentStorage storage, AuditTrail audit) {
 		this.transfers = transfers;
 		this.files = files;
 		this.activities = activities;
 		this.members = members;
 		this.storage = storage;
+		this.audit = audit;
 	}
 
 	/**
@@ -94,15 +100,17 @@ class TransferFileService {
 	 * Opens a file for reading. The caller must close the content.
 	 *
 	 * <p>Deliberately not one transaction: the database has answered and let go before the
-	 * storage is asked, so no database connection is held while a file travels.
+	 * storage is asked, so no database connection is held while a file travels. Who took the
+	 * file is written to the audit log first: if that cannot be written, nothing is handed over.
 	 */
-	FileContent open(UUID transferId, UUID fileId) {
-		if (!this.transfers.existsById(transferId)) {
-			throw transferNotFound(transferId);
-		}
+	FileContent open(UUID transferId, UUID fileId, InstitutionAccess access) {
+		EquipmentTransfer transfer = this.transfers.findById(transferId)
+			.orElseThrow(() -> transferNotFound(transferId));
 		TransferFile file = this.files.findByIdAndTransferId(fileId, transferId)
 			.orElseThrow(() -> fileNotFound(fileId));
 		file.requireNotWithdrawn();
+		this.audit.record(AuditEntry.of(AuditArea.TRANSFER, "FILE_DOWNLOADED", transfer.getId(),
+				transfer.getTransferNumber(), file.getFileName(), access.membershipId()));
 		return new FileContent(file.getFileName(), file.getContentType(), file.getSizeBytes(),
 				this.storage.open(file.getStorageKey()));
 	}
