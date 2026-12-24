@@ -14,7 +14,8 @@ The full background and roadmap are in the
 
 ## Status
 
-The project is built backend-first, one phase at a time.
+The project is built backend-first, one phase at a time. The backend is complete; the
+frontend is being built on top of it, part by part.
 
 | Phase | Scope | State |
 |---|---|---|
@@ -43,6 +44,8 @@ The project is built backend-first, one phase at a time.
 | 8E | Notifications and reminders: an inbox for every member, being told when something happens to a record you have to do with, and a daily reminder of what has waited too long | Done |
 | 8F | Reporting: an overview, pending and completed cases, repair turnaround, breakdowns, the asset inventory, maintenance and IT workload, each for the whole institution or one department as the reader may see, and each as a CSV download | Done |
 | 8G | Audit: one log per institution of who did what and when (every record's history, members and roles, departments and locations, files and reports taken out), searchable and downloadable by the administrator and changeable by nobody; and a platform log of sign-ins and platform actions | Done |
+| 9A | Frontend foundation: the look, signing in and out, accepting an invitation, choosing and switching institution, a menu that fits each role, the notification bell and inbox, light and dark, phone screens | Done |
+| 9B to 9G | The screens for administration, cases, letters and transfers, assets, incidents, problems and procurement, reports and the audit log | Next |
 
 ## Technology
 
@@ -50,13 +53,14 @@ The project is built backend-first, one phase at a time.
 - PostgreSQL 18, Flyway migrations
 - S3-compatible object storage for uploaded files (RustFS in local development)
 - JUnit, Testcontainers, Spring Modulith (module boundary verification)
-- A Next.js frontend follows once the core APIs are stable
+- Frontend: Next.js 16 (App Router), TypeScript, Tailwind CSS, shadcn/ui, TanStack Query,
+  React Hook Form with Zod; Vitest and Playwright for its tests
 
 ## Repository layout
 
 ```
 backend/          Spring Boot application (modular monolith)
-frontend/         Next.js application (later phase)
+frontend/         Next.js application (see frontend/README.md)
 infrastructure/   Docker and deployment files
 docs/             Blueprint, architecture decisions, API conventions
 ```
@@ -106,6 +110,17 @@ You need JDK 25 and Docker. Maven is not required; the project uses the Maven Wr
 
    The browser keeps the session cookie, and the page sends the CSRF token for you.
 
+6. Start the frontend (needs Node.js 22.12 or newer):
+
+   ```
+   cd frontend
+   npm install
+   npm run dev
+   ```
+
+   Open <http://localhost:3000> and sign in with the administrator from your `.env`. More in
+   the [frontend README](frontend/README.md).
+
 Troubleshooting:
 
 - "CivicDesk needs JDK 25 or newer": your `JAVA_HOME` points at an older JDK.
@@ -125,6 +140,12 @@ Troubleshooting:
 cd backend
 ./mvnw test      # unit and web tests, no Docker needed
 ./mvnw verify    # also runs integration tests against PostgreSQL and file storage in Docker
+```
+
+```
+cd frontend
+npm run typecheck && npm run lint && npm test    # no backend needed
+npm run e2e      # browser tests against a running backend, see frontend/README.md
 ```
 
 ## How institution data is kept separate
@@ -147,3 +168,4 @@ change or insert another institution's records, through the application or throu
 - [Architecture decisions](docs/architecture/decisions.md)
 - [Database schema](docs/database/schema.md)
 - [API conventions and endpoints](docs/api/conventions.md)
+- [Frontend](frontend/README.md)

@@ -1082,3 +1082,73 @@ Worked out while building:
   log that way; the IP address is whatever the server sees, so behind a proxy it needs the
   forwarded-header setting; a session that runs out leaves no "signed out"; lines are not
   signed, so someone with the database owner's password could still alter them.
+
+## 29. Phase 9 decisions: the frontend
+
+Approved before building Phase 9:
+
+- **The tools of the blueprint:** Next.js (App Router), TypeScript, Tailwind CSS, shadcn/ui,
+  TanStack Query, React Hook Form with Zod, Recharts, Lucide icons.
+- **The browser talks to one address.** Next.js passes everything under `/api` on to the
+  backend, so the session cookie and the CSRF cookie work without any cross-site setting, and
+  the backend did not change.
+- **A home page that fits the role** ("what needs me today?"), built with the cases screens.
+- **The menu shows only what a person may do.** It is a courtesy, not the lock: the backend
+  still decides every request.
+- **Plain words everywhere**, with errors explained next to the field that is wrong.
+- **Forms that respect people's time:** short, nothing typed is lost on an error, dangerous
+  actions ask first.
+- **Never a blank screen:** placeholders while loading, a helpful sentence when there is
+  nothing, a small confirmation after every action.
+- **Usable on a phone, by keyboard, with readable contrast, in light and dark.**
+- **A notification bell with the unread count**, asked for every minute.
+- **A calm, official look:** one accent colour (deep blue) and plenty of space.
+- **English first, with every text in one file**, so Sinhala and Tamil can be added later.
+- **Tests:** type-check, lint and build on every part, unit tests for the helper code, and
+  browser tests of the main flows.
+- **Left out:** Sinhala and Tamil, a mobile app, offline use, live push updates, and password
+  reset (the backend has no endpoint for it).
+
+Worked out while building 9A (the foundation):
+
+- **An invitation link is `/invitation#token=…`.** The part after `#` never leaves the
+  browser, so the token is not written to any server log or sent on as a referrer. The app
+  removes it from the address bar at once and keeps it only for that browser tab.
+- **A session that ran out locks the screen instead of leaving the page.** The person types
+  their password again in place and carries on, so a half-written form survives. The screen
+  behind is covered, and "sign in as someone else" empties everything first.
+- **Asking for news must not keep a session alive.** The bell asks every minute only while
+  the person used the app in the last five minutes and the tab is in view. Otherwise an open
+  tab would renew the 30-minute session for ever, and an unattended computer would never be
+  signed out. Once the session is certainly over, the app checks and locks the screen.
+- **Signing out reloads the page.** Nothing that was fetched for one person stays in memory
+  for the next person at the same computer.
+- **A new person is signed in right after choosing a password.** Someone who already has an
+  account must be signed in to that account, as the backend demands; signed in as somebody
+  else, they are told so and offered to switch.
+- **"Where next" after signing in accepts only addresses inside the app**, so a crafted link
+  cannot send someone to another site with CivicDesk's name on it.
+- **Addresses carry the institution** (`/i/<id>/…`). A link can be passed to a colleague, two
+  tabs can show two institutions, and nothing depends on a hidden "current institution". The
+  last one used is remembered in the browser, and a member of one institution goes straight in.
+- **Another institution's address says only "cannot be opened".** The app shows the same
+  sentence for an institution that does not exist and one you are not a member of, as the
+  backend answers both alike.
+- **Permissions decide the menu, not role names.** The app reads the permissions the backend
+  returns for the membership, so a change to what a role may do needs no change here. Labels
+  follow the reader: "My cases" for staff, "Cases" for those who see others'.
+- **Texts are data.** Every sentence is in `messages/en.ts`; error sentences are chosen by the
+  backend's stable `code`, and an unknown code gets a general sentence with the request's
+  reference number.
+- **No fixed element ids.** Next.js keeps the page you just left in the background, so two
+  copies of a screen can exist at once; ids come from `useId()`.
+- **Its own small light-and-dark switch**, applied before the first paint so the page never
+  flashes the wrong colours.
+- **Sections that are not built yet say so**, with a way back. They are replaced part by part
+  and the placeholder is removed at the end of Phase 9.
+- **Basic security headers are set by the app** (no framing, no content-type guessing,
+  referrers kept inside the app).
+- **Known limits:** a content security policy is left to deployment, where the final addresses
+  are known; behind the app's proxy the backend sees the app's address, so the platform log's
+  IP address needs the forwarded-header setting at deployment; the backend address is fixed
+  when the app is built; the font is downloaded at build time.

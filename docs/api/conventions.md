@@ -129,7 +129,9 @@ Error codes specific to institutions: `institution.not-found`,
 ## Invitations and memberships
 
 People join an institution by invitation. The invitation token is returned once, when the
-invitation is issued, and is passed to the person as a link.
+invitation is issued, and is passed to the person as a link. The frontend expects the link in
+the form `<address of the app>/invitation#token=<token>`: what follows `#` is not sent to any
+server, so the token stays out of server and proxy logs.
 
 | Method and path | Who | Purpose |
 |---|---|---|

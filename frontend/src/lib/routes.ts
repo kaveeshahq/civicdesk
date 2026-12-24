@@ -1,0 +1,54 @@
+/** Every address inside the app, in one place, so a link can never be mistyped. */
+export const routes = {
+  root: "/",
+  login: "/login",
+  invitation: "/invitation",
+  institutions: "/institutions",
+  platform: "/platform",
+  platformSection: (section: string) => `/platform/${section}`,
+  workspace: (institutionId: string) => `/i/${institutionId}`,
+  workspaceSection: (institutionId: string, section: string) => `/i/${institutionId}/${section}`,
+  notifications: (institutionId: string) => `/i/${institutionId}/notifications`,
+};
+
+/**
+ * The page to go to after signing in, taken from the address bar.
+ *
+ * Only a path inside this app is accepted. Anything that could lead to another site
+ * (`https://…`, `//host`, `/\host`) is ignored, so a crafted link cannot use the sign-in
+ * page to send someone elsewhere.
+ */
+export function safeNextPath(next: string | null | undefined): string | null {
+  if (!next || !next.startsWith("/") || next.startsWith("//") || next.includes("\\")) {
+    return null;
+  }
+  if (/[\u0000-\u001f]/.test(next)) {
+    return null;
+  }
+  if (next === routes.login || next.startsWith(`${routes.login}?`)) {
+    return null;
+  }
+  return next;
+}
+
+/** The sign-in address that brings the person back to where they were. */
+export function loginPath(options: { next?: string | null; reason?: "expired" | "signed-out" } = {}): string {
+  const params = new URLSearchParams();
+  const next = safeNextPath(options.next);
+  if (next && next !== routes.root) {
+    params.set("next", next);
+  }
+  if (options.reason) {
+    params.set("reason", options.reason);
+  }
+  const search = params.toString();
+  return search ? `${routes.login}?${search}` : routes.login;
+}
+
+/** Whether a menu entry is the page being looked at, or leads to it. */
+export function isCurrentPath(pathname: string, href: string, exact = false): boolean {
+  if (pathname === href) {
+    return true;
+  }
+  return !exact && pathname.startsWith(`${href}/`);
+}
