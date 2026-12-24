@@ -1136,6 +1136,26 @@ erDiagram
   `subject_part_id`, where there is one) within the last 7 days.
 - Row-level security (`institution_isolation`) applies as on every institution-owned table.
 
+## Reports (no tables, three indexes)
+
+Added in Phase 8 (`V0023`). **Reporting stores nothing.** Every report is counted from the
+tables above at the moment it is asked for, with `GROUP BY` queries in the module each table
+belongs to, under the same row-level security as every other query. Nothing can fall behind
+the records.
+
+What `V0023` adds is three indexes, because nothing before reports asked for "the records of
+a period":
+
+- `ix_service_case_created` on `service_case (institution_id, created_at)`: cases reported
+  in a period.
+- `ix_service_case_closed` on `service_case (institution_id, closed_at)`, for closed cases
+  only: cases closed in a period.
+- `ix_asset_maintenance_performed` on `asset_maintenance (institution_id, performed_on)`,
+  leaving out withdrawn records: maintenance done in a period.
+
+The rest was there already: cases by status (`ix_service_case_status`), assets by status,
+category and location, and the current holder of an asset (`uq_asset_assignment_current`).
+
 ## The pattern for institution-owned tables
 
 Memberships, departments and locations already follow it. Cases, assets and letters will too.

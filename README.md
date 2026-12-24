@@ -41,8 +41,8 @@ The project is built backend-first, one phase at a time.
 | 8C | Procurement requests: what is wanted item by item, why and for which department, the quotations suppliers gave with their scanned copies, the recommended quotation, drafts and handing in | Done |
 | 8D | Procurement approval in two steps (department, then institution; nobody approves their own request), rejecting and sending back, ordering, receiving and closing, and entering what arrived in the asset register | Done |
 | 8E | Notifications and reminders: an inbox for every member, being told when something happens to a record you have to do with, and a daily reminder of what has waited too long | Done |
-| 8F | Reporting | Next |
-| 8G | Audit | Planned |
+| 8F | Reporting: an overview, pending and completed cases, repair turnaround, breakdowns, the asset inventory, maintenance and IT workload, each for the whole institution or one department as the reader may see, and each as a CSV download | Done |
+| 8G | Audit | Next |
 
 ## Technology
 

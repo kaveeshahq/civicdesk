@@ -19,6 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 interface EquipmentTransferRepository
 		extends JpaRepository<EquipmentTransfer, UUID>, JpaSpecificationExecutor<EquipmentTransfer> {
 
+	long countByStatus(TransferStatus status);
+
 	/** The transfers that move the given asset. */
 	List<EquipmentTransfer> findByAssetId(UUID assetId);
 

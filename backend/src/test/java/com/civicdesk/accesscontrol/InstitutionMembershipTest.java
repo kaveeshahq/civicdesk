@@ -189,6 +189,16 @@ class InstitutionMembershipTest {
 	}
 
 	@Test
+	void reportsAreOpenToEveryoneWhoSeesMoreThanTheirOwnRecords() {
+		for (InstitutionRole role : InstitutionRole.values()) {
+			// Ordinary staff see their own cases and equipment; there is nothing to add up for them.
+			assertThat(role.permissions().contains(Authorities.INSTITUTION_REPORT_VIEW))
+				.as("%s opens the reports", role)
+				.isEqualTo(role != InstitutionRole.STAFF);
+		}
+	}
+
+	@Test
 	void procurementRequestsAreApprovedByDepartmentManagersAndFinallyByTheAdministrator() {
 		for (InstitutionRole role : InstitutionRole.values()) {
 			assertThat(role.permissions().contains(Authorities.INSTITUTION_PROCUREMENT_APPROVE_DEPARTMENT))

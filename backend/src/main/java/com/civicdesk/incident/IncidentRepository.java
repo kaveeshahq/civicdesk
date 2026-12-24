@@ -19,6 +19,10 @@ interface IncidentRepository extends JpaRepository<Incident, UUID>, JpaSpecifica
 
 	List<Incident> findByStatusIn(Collection<IncidentStatus> statuses);
 
+	long countByStatusIn(Collection<IncidentStatus> statuses);
+
+	long countByStatusInAndMajorTrue(Collection<IncidentStatus> statuses);
+
 	/** The incidents that began at or after the given moment and are not at the given stage. */
 	List<Incident> findByStartedAtGreaterThanEqualAndStatusNotOrderByStartedAtAscIdAsc(Instant since,
 			IncidentStatus status);

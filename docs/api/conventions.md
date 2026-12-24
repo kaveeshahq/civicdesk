@@ -172,9 +172,9 @@ Roles and what they permit so far:
 | Role | Permissions |
 |---|---|
 | `INSTITUTION_ADMIN` | Everything the IT Officer has, plus `institution.member.manage`, `institution.structure.manage`, `institution.case.approve` and `institution.procurement.approve` |
-| `IT_OFFICER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-all`, `institution.case.manage`, `institution.correspondence.view`, `institution.correspondence.manage`, `institution.transfer.view`, `institution.transfer.manage`, `institution.asset.view`, `institution.asset.manage`, `institution.asset.view-own`, `institution.incident.view`, `institution.incident.manage`, `institution.incident.view-current`, `institution.problem.view`, `institution.problem.manage`, `institution.procurement.request`, `institution.procurement.manage` |
-| `ASSET_MANAGER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.asset.view`, `institution.asset.manage`, `institution.asset.view-own`, `institution.incident.view-current`, `institution.procurement.request`, `institution.procurement.manage` |
-| `DEPARTMENT_MANAGER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-department`, `institution.case.approve`, `institution.asset.view-own`, `institution.asset.view-department`, `institution.incident.view-current`, `institution.procurement.request`, `institution.procurement.view-department`, `institution.procurement.approve-department` |
+| `IT_OFFICER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-all`, `institution.case.manage`, `institution.correspondence.view`, `institution.correspondence.manage`, `institution.transfer.view`, `institution.transfer.manage`, `institution.asset.view`, `institution.asset.manage`, `institution.asset.view-own`, `institution.incident.view`, `institution.incident.manage`, `institution.incident.view-current`, `institution.problem.view`, `institution.problem.manage`, `institution.procurement.request`, `institution.procurement.manage`, `institution.report.view` |
+| `ASSET_MANAGER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.asset.view`, `institution.asset.manage`, `institution.asset.view-own`, `institution.incident.view-current`, `institution.procurement.request`, `institution.procurement.manage`, `institution.report.view` |
+| `DEPARTMENT_MANAGER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-department`, `institution.case.approve`, `institution.asset.view-own`, `institution.asset.view-department`, `institution.incident.view-current`, `institution.procurement.request`, `institution.procurement.view-department`, `institution.procurement.approve-department`, `institution.report.view` |
 | `STAFF` | `institution.structure.view`, `institution.case.report`, `institution.asset.view-own`, `institution.incident.view-current` |
 
 A member may hold several roles; their permissions are added together.
@@ -1985,6 +1985,217 @@ Not offered: email or SMS, switching kinds of notification off, live push to the
 screen asks for `unread-count`), and telling a superior when something stays undone.
 
 Error codes: `notification.not-found`, `request.invalid-sort`.
+
+## Reports
+
+Under `/api/v1/institutions/{institutionId}/reports`. Numbers for those who run IT and the
+institution. Nothing is stored for them: every report is counted from the records at the
+moment it is asked for, so it is never out of date.
+
+| Method and path | Report |
+|---|---|
+| `GET /overview` | The headline numbers right now, for a first screen |
+| `GET /cases?from=&to=&departmentId=&locationId=` | Pending and completed cases |
+| `GET /repair-turnaround?from=&to=&departmentId=&locationId=` | How long repairs take |
+| `GET /breakdowns?from=&to=&departmentId=&locationId=` | What breaks, where, and which assets most often |
+| `GET /workload?from=&to=` | Who has how much work |
+| `GET /assets?departmentId=&locationId=` | The asset inventory as it is today |
+| `GET /maintenance?from=&to=&departmentId=&locationId=` | Maintenance work and what it cost |
+
+**Every report can be downloaded as a CSV file** by putting `.csv` after its name
+(`GET /cases.csv?from=…`), with the same parameters, the same rules and the same numbers.
+
+**Who gets which report**
+
+`institution.report.view` opens the reports. Every role has it except ordinary staff. Which
+reports a member then gets follows one rule: **a report never counts records its reader could
+not open.**
+
+| Report | Sees every case / the whole register | Sees only their department's | Otherwise |
+|---|---|---|---|
+| `cases`, `repair-turnaround`, `breakdowns` | The whole institution (`institution.case.view-all`) | Their own department (`institution.case.view-department`) | `403 report.not-allowed` |
+| `workload` | The whole institution | `403 report.not-allowed`: it is about the IT staff as a whole | `403 report.not-allowed` |
+| `assets` | The whole institution (`institution.asset.view`) | Their own department, **without money or warranties** (`institution.asset.view-department`) | `403 report.not-allowed` |
+| `maintenance` | The whole institution (`institution.asset.view`) | `403 report.not-allowed`: maintenance records are not open to them | `403 report.not-allowed` |
+| `overview` | Everyone with the permission, each part only if they see that kind of record | | |
+
+In roles: the Institution Administrator and the IT Officer get every report for the whole
+institution. The Asset Manager gets `assets`, `maintenance` and the overview. A Department
+Manager gets `cases`, `repair-turnaround`, `breakdowns`, `assets` and the overview, for the
+department they are placed in.
+
+- A reader limited to their department gets that department **without asking**, and
+  `scope.department` says so. Asking for another one is `403 report.other-department`; it is
+  not quietly swapped for their own.
+- A Department Manager placed in no department has nothing to be shown: `403
+  report.not-allowed`.
+- Someone who sees only their department's equipment is shown what each piece is and where,
+  not what it cost or how long its warranty runs. The `assets` report therefore gives them
+  counts only: every `purchaseValue`, `withoutCost` and `warranty` is `null`.
+
+**Period and narrowing**
+
+- `from` and `to` are days (`2026-12-01`), **both included**, and begin and end where the
+  system keeps time (Sri Lanka). Without `to` the period ends today; without `from` it is the
+  30 days up to its last day. So with neither, a report covers the last 30 days.
+- A period covers 366 days at most: `400 report.period-too-long`. A period that ends before it
+  begins is `400 report.invalid-period`.
+- `departmentId` and `locationId` narrow a report to one department, one location, or both. An
+  id that is no department or location of this institution is `400 report.unknown-department`
+  or `400 report.unknown-location`.
+- Every report says what it covers: `period`, and `scope` with the `department` and `location`
+  it was narrowed to (`{ "id", "code", "name" }`, or `null` for "not narrowed").
+
+**Lines**
+
+Reports are made of lines, and a line says what it is about twice: `key` is for programs (the
+name the API has for a stage or kind, or the id of a department or location) and `name` is for
+people (`Awaiting approval`, `Finance Division`). Both are `null` on the line for records that
+have none, such as cases of no department. Within a report the lines come **with the most
+first**, then by name, and only what there is something to count for is listed.
+
+**Cases** (`GET /cases`)
+
+```json
+{
+  "period": { "from": "2026-11-25", "to": "2026-12-24" },
+  "scope": { "department": null, "location": null },
+  "totals": { "opened": 6, "closed": 2, "openNow": 3 },
+  "byStatus": [ { "key": "REPORTED", "name": "Reported", "count": 2 } ],
+  "byType": [ { "key": "SERVICE_REQUEST", "name": "Service request", "opened": 5, "closed": 1, "openNow": 3 } ],
+  "byCategory": [ … ], "byPriority": [ … ], "byDepartment": [ … ], "byLocation": [ … ],
+  "openByAge": { "underSevenDays": 3, "sevenToThirtyDays": 0, "overThirtyDays": 0 }
+}
+```
+
+- `opened` counts cases **reported in the period**, whatever became of them. `closed` counts
+  cases **closed in the period**, whenever they were reported. A cancelled case is never
+  "closed".
+- `openNow` is about this moment, not the period: every case that is neither closed nor
+  cancelled. `byStatus` and `openByAge` split those up, by stage and by how long ago they were
+  reported.
+
+**Repair turnaround** (`GET /repair-turnaround`)
+
+```json
+{
+  "period": { … }, "scope": { … },
+  "overall": { "closed": 3, "averageDays": 5.0, "medianDays": 4.0, "longestDays": 10.0 },
+  "byCategory": [ { "key": "PRINTER", "name": "Printer", "closed": 2, "averageDays": 7.0, "medianDays": 7.0, "longestDays": 10.0 } ]
+}
+```
+
+- Counts **equipment repairs closed in the period**, from the moment they were reported to the
+  moment they were closed, in days with one decimal. Service requests, cancelled cases and
+  repairs still open are left out.
+- The median is the middle one: half took less, half took more. It says more than the average
+  when one repair dragged on for months.
+- When nothing was closed the three figures are `null`, not `0`: no repairs took no time.
+
+**Breakdowns** (`GET /breakdowns`)
+
+`repairs` is how many equipment repairs were reported in the period, leaving out those that
+were cancelled; `byCategory`, `byDepartment` and `byLocation` split them up
+(`{ "key", "name", "count" }`). `mostRepaired` names the ten assets they named most often, the
+most first: `{ "asset": { "id", "assetNumber", "description" }, "repairs": 2 }`. A repair that
+names no asset counts everywhere but there.
+
+**Workload** (`GET /workload`)
+
+```json
+{
+  "period": { … },
+  "members": [ { "member": { "membershipId": "…", "displayName": "Nimal Silva", "active": true },
+                 "openNow": 4, "closed": 7, "averageDaysToClose": 2.5 } ],
+  "unassigned": { "openNow": 1, "closed": 0 }
+}
+```
+
+- `openNow` is the open cases a person has at this moment. `closed` is the cases closed in the
+  period that were theirs when they were closed, and `averageDaysToClose` how long those took
+  from being reported (`null` if they closed none).
+- **Everyone who may work on cases is listed, also with nothing**: who has no work is part of
+  the picture. Someone who no longer works here but still has cases is listed too, with
+  `"active": false`.
+- `unassigned` is the cases nobody was given.
+
+**Assets** (`GET /assets`)
+
+```json
+{
+  "asOf": "2026-12-24",
+  "scope": { … },
+  "totals": { "inRegister": 3, "disposed": 1, "purchaseValue": 400000.50, "withoutCost": 1 },
+  "byStatus": [ { "key": "IN_USE", "name": "In use", "assets": 1, "purchaseValue": 250000.00 } ],
+  "byCategory": [ … ], "byCondition": [ … ], "byDepartment": [ … ], "byLocation": [ … ],
+  "warranty": { "soonDays": 30, "expired": 1, "endingSoon": 1, "later": 0, "notRecorded": 1 }
+}
+```
+
+- The register as it is today; there is no period. `inRegister` is what the institution has:
+  in use, in store or under repair. **Everything below `totals` is about those.** Disposed
+  assets are counted once, in `totals.disposed`, and assets entered by mistake nowhere.
+- `purchaseValue` adds up the purchase costs that are written down. `withoutCost` says how
+  many assets have none, so that the value is not taken for more than it is.
+- An asset belongs to the department it is given out to **now** (`null` if to none) and to the
+  location it is kept at now.
+- `warranty.endingSoon` looks as far ahead as the warranty reminders do (`soonDays`).
+
+**Maintenance** (`GET /maintenance`)
+
+`totals` is `{ "records", "cost", "withoutCost" }` for the work done in the period (by the day
+it was done, both ends included); `byKind`, `byCategory`, `byDepartment` and `byLocation`
+split it up (`{ "key", "name", "records", "cost" }`). Withdrawn records are left out. The
+department and location are those the asset is with today, not when the work was done.
+
+**Overview** (`GET /overview`)
+
+```json
+{
+  "asOf": "2026-12-24T06:10:08Z",
+  "cases": { "department": null, "open": 14, "unassigned": 2, "awaitingApproval": 1 },
+  "assets": { "department": null, "inRegister": 120, "underRepair": 3, "warrantyEndingSoon": 4 },
+  "transfers": { "waitingToLeave": 1, "onTheWay": 2 },
+  "incidents": { "current": 1, "major": 0 },
+  "procurement": { "department": null, "awaitingDecision": 2, "awaitingOrder": 1, "awaitingDelivery": 3 }
+}
+```
+
+- **A part is `null` for a reader who may not see that kind of record**, so one request serves
+  everyone: an Asset Manager gets no `cases` and no `transfers`.
+- Where a part has a `department`, its numbers are that department's only. A Department
+  Manager gets `cases`, `assets` and `procurement` for their own department, with
+  `assets.warrantyEndingSoon` `null`.
+- `incidents` is what every member is shown anyway: what is disrupted right now.
+
+**CSV files**
+
+- `text/csv` in UTF-8, sent as a download. The file is named after the report, what it was
+  narrowed to and the days it covers: `civicdesk-cases-FIN-2026-11-25-to-2026-12-24.csv`.
+- A report's parts go under each other in one table, with the part named in the first column,
+  so that a spreadsheet can filter on it:
+
+  ```
+  Group,Item,Opened,Closed,Open now
+  Total,All cases,6,2,3
+  Type,Service request,5,1,3
+  Department,Administration,4,1,2
+  Department,(none),1,0,1
+  ```
+
+- Names are written as people read them (`Service request`), and `(none)` stands for records
+  without a department, location or assignee.
+- A name that begins like a formula (`=`, `+`, `-`, `@`) gets an apostrophe in front, so that a
+  spreadsheet does not run a department called `=HYPERLINK(…)`.
+- What the reader may not know is simply not in their file: a Department Manager's
+  `assets.csv` has no money in it.
+
+Not offered: charts (a screen draws them from these numbers), PDF or Excel files, reports sent
+by email on a schedule, reports about procurement spending, incident downtime or letters, and
+reports put together by the user.
+
+Error codes: `report.not-allowed`, `report.other-department`, `report.invalid-period`,
+`report.period-too-long`, `report.unknown-department`, `report.unknown-location`.
 
 ## Members
 

@@ -930,3 +930,84 @@ Worked out while building:
   written when the thing happens and is not reworded if the record's title changes later;
   the inbox only grows; the writer of a procurement request is not told when somebody else
   cancels it.
+
+## 27. Reporting
+
+Approved before building 8F:
+
+- **Seven reports**, the ones the blueprint lists: an overview of the headline numbers, cases
+  (pending and completed), repair turnaround, equipment breakdowns, the asset inventory,
+  maintenance, and IT workload.
+- **Filters:** a period (the last 30 days unless said otherwise), and a department and a
+  location where they make sense.
+- **A report never shows more than its reader could see by opening the records.** The
+  Administrator and the IT Officer see everything; the Asset Manager the reports about the
+  register; a Department Manager the reports about their own department; ordinary staff none.
+- **One new permission**, `institution.report.view`, for those four roles; each report also
+  needs the permission for the records it counts.
+- **Only the reader's institution**, as everywhere.
+- **Every report downloads as CSV.** No PDF or Excel files.
+- **Numbers are counted live** from the records. Nothing is stored, so nothing is out of date.
+- **Days and months follow Sri Lanka time.**
+- **Cancelled cases are left out of turnaround**, and a repair counts as finished when it is
+  Closed.
+- **Left out:** reports on procurement spending, incident downtime and letters; charts;
+  reports by email; report builders.
+
+Worked out while building:
+
+- **The module owns no records and reads no other module's tables.** Each module that has
+  something to count offers its numbers itself (`CaseFigures`, `AssetFigures`,
+  `TransferFigures`, `IncidentFigures`, `ProcurementFigures`) and counts them in the database
+  with `group by`; no record is loaded to be counted. What "open", "closed" or "in the
+  register" means stays with the module that knows. Nothing depends on the reporting module.
+- **The figures ask nothing about the reader; the reporting module asks everything.** One
+  place (`ReportReader`) turns the reader's permissions into how much they may count: all of
+  it, their department, or nothing. The figures are then asked for exactly that. This keeps
+  the rule in one spot instead of once per query.
+- **A Department Manager's reports are narrowed without their asking, and another department
+  is refused, not swapped.** A quiet swap would hand them a report that looks like what they
+  asked for and is not.
+- **Money and warranties follow the same rule.** Someone who only sees their department's
+  equipment is not shown what a piece cost or how long its warranty runs, so the inventory
+  gives them counts only, and the maintenance report is not open to them at all, because
+  maintenance records are not. This was not in the approved list; it follows from point 3.
+- **The overview leaves a part out instead of refusing the whole.** One request then serves
+  every role, and a screen shows what it gets.
+- **"Open now" is about this moment in every report**, whatever period was asked for.
+  "Opened" and "closed" are about the period. Mixing the two in one table is what a manager
+  asks for: what came in, what went out, what is left.
+- **Turnaround is given as average, median and longest.** One repair that waited four months
+  for a part moves the average and not the median; showing both says which it was. Without
+  any closed repair the figures are empty, not zero.
+- **A breakdown is a repair that was reported and not cancelled.** A cancelled one was a
+  mistake or a duplicate.
+- **Workload lists everyone who may work on cases, also with nothing**, and anyone who left
+  with cases still in their name. A closed case counts for whoever had it when it was closed.
+- **The inventory counts what the institution has.** Disposed assets appear once, in the
+  totals; assets entered by mistake nowhere. The value is the sum of the costs written down,
+  with the number of assets that have none beside it.
+- **An asset counts under the department and location it is with today**, and so does its
+  maintenance. Where it was when the work was done is in its history, not in a report.
+- **"Warranty ending soon" looks as far ahead as the reminders do** (the same setting), so the
+  report and the inbox do not disagree.
+- **Lines come with the most first, then by name, and only where there is something to
+  count.** Each has a `key` for programs and a `name` for people.
+- **A period covers a year at most.** Turnaround needs each closed case of the period, and a
+  year bounds that.
+- **CSV is one table per report**, the parts under each other with a column that names them,
+  in UTF-8 with a byte-order mark so that Sinhala and Tamil names open correctly in Excel.
+  Names that begin like a formula get an apostrophe in front, since they were typed by people
+  and a spreadsheet would run them. The file is named after what it covers.
+- **A download is a path of its own (`cases.csv`)**, not a header, so that a plain link in a
+  page can fetch it.
+- **The only thing added to the database is three indexes** (`V0023`): cases by the day they
+  were reported, cases by the day they were closed, and maintenance by the day it was done.
+  Nothing before reports asked for "the records of a period".
+- **Known limits:** every report is counted afresh on each request, which is right for an
+  institution's thousands of records and would want stored summaries for millions; the
+  several numbers of one report are counted one after the other, so a case closed in between
+  can show in one and not the other; no report shows change over time (this month against
+  last); procurement, incidents and letters have no report of their own; turnaround is not
+  split into its stages (waiting for the letter, away at the vendor); the 30-day age bands
+  are fixed.

@@ -22,4 +22,8 @@ interface ProcurementRequestRepository
 
 	List<ProcurementRequest> findByStatusInOrderByCreatedAtAscIdAsc(Collection<ProcurementStatus> statuses);
 
+	long countByStatusIn(Collection<ProcurementStatus> statuses);
+
+	long countByStatusInAndDepartmentId(Collection<ProcurementStatus> statuses, UUID departmentId);
+
 }

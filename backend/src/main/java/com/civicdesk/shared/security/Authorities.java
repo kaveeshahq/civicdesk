@@ -97,6 +97,12 @@ public final class Authorities {
 	 */
 	public static final String INSTITUTION_PROCUREMENT_APPROVE = "institution.procurement.approve";
 
+	/**
+	 * Open the reports. Which of them, and whether for the whole institution or one's own
+	 * department only, follows from what the member may see of the records a report counts.
+	 */
+	public static final String INSTITUTION_REPORT_VIEW = "institution.report.view";
+
 	private Authorities() {
 	}
 
