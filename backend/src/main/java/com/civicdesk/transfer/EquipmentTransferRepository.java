@@ -1,5 +1,6 @@
 package com.civicdesk.transfer;
 
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -20,6 +21,10 @@ interface EquipmentTransferRepository
 
 	/** The transfers that move the given asset. */
 	List<EquipmentTransfer> findByAssetId(UUID assetId);
+
+	/** The transfers at the given stage whose item left on or before the given day. */
+	List<EquipmentTransfer> findByStatusAndDispatchedOnLessThanEqualOrderByDispatchedOnAscIdAsc(TransferStatus status,
+			LocalDate dispatchedOn);
 
 	/** The transfers that belong to a case, in the order they were asked for. */
 	List<EquipmentTransfer> findByCaseIdOrderByCreatedAtAscIdAsc(UUID caseId);

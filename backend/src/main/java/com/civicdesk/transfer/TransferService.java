@@ -81,14 +81,17 @@ class TransferService {
 
 	private final AssetJourneys assetJourneys;
 
+	private final TransferNotices notices;
+
 	private final ZoneId timeZone;
 
 	/** @param timeZone decides what "today" is when a date is checked against it */
 	TransferService(EquipmentTransferRepository transfers, TransferActivityRepository activities,
 			TransferFileRepository files, TransferNumbers numbers, MemberDirectory members,
 			OrganizationDirectory organization, CaseDirectory cases, CaseTimeline caseTimeline,
-			AssetDirectory assets, AssetJourneys assetJourneys,
+			AssetDirectory assets, AssetJourneys assetJourneys, TransferNotices notices,
 			@Value("${civicdesk.time-zone:Asia/Colombo}") String timeZone) {
+		this.notices = notices;
 		this.transfers = transfers;
 		this.activities = activities;
 		this.files = files;
@@ -234,15 +237,13 @@ class TransferService {
 		if (transfer.getAssetId() != null) {
 			this.assetJourneys.dispatched(transfer.getAssetId(), journeyOf(transfer), access);
 		}
-		if (transfer.isReturn()) {
-			// The case does not move yet: it waits until the item is back.
-			tellCase(transfer, CaseTransferEvent.RETURN_DISPATCHED, access,
-					"Sent back on " + dispatch.dispatchedOn() + " " + route(transfer) + who + ".");
-		}
-		else {
-			tellCase(transfer, CaseTransferEvent.DISPATCHED, access,
-					"Dispatched on " + dispatch.dispatchedOn() + " " + route(transfer) + who + ".");
-		}
+		String left = (transfer.isReturn() ? "Sent back on " : "Dispatched on ") + dispatch.dispatchedOn() + " "
+				+ route(transfer) + who + ".";
+		// On its way back the case does not move yet: it waits until the item has arrived.
+		tellCase(transfer,
+				transfer.isReturn() ? CaseTransferEvent.RETURN_DISPATCHED : CaseTransferEvent.DISPATCHED, access,
+				left);
+		this.notices.dispatched(transfer, left, access);
 		return describe(transfer);
 	}
 
@@ -274,14 +275,12 @@ class TransferService {
 			this.assetJourneys.received(transfer.getAssetId(), journeyOf(transfer), access);
 		}
 		String where = " at " + nameOf(transfer.getTo(), locationsOf(Stream.of(transfer.getTo())));
-		if (transfer.isReturn()) {
-			tellCase(transfer, CaseTransferEvent.RETURNED, access,
-					"Arrived back on " + receipt.receivedOn() + where + ", received" + who + ".");
-		}
-		else {
-			tellCase(transfer, CaseTransferEvent.RECEIVED, access,
-					"Received on " + receipt.receivedOn() + where + who + ".");
-		}
+		String arrived = transfer.isReturn()
+				? "Arrived back on " + receipt.receivedOn() + where + ", received" + who + "."
+				: "Received on " + receipt.receivedOn() + where + who + ".";
+		tellCase(transfer, transfer.isReturn() ? CaseTransferEvent.RETURNED : CaseTransferEvent.RECEIVED, access,
+				arrived);
+		this.notices.received(transfer, arrived, access);
 		return describe(transfer);
 	}
 

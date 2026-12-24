@@ -63,6 +63,12 @@ class CaseDirectoryService implements CaseDirectory, CaseTimeline {
 
 	@Override
 	@Transactional(readOnly = true)
+	public Optional<UUID> findAssignee(UUID caseId) {
+		return this.cases.findById(caseId).map(ServiceCase::getAssignedTo);
+	}
+
+	@Override
+	@Transactional(readOnly = true)
 	public Map<UUID, List<CaseRef>> findNamingAssetsSince(Instant since) {
 		return this.cases
 			.findByAssetIdIsNotNullAndCreatedAtGreaterThanEqualAndStatusNotOrderByCreatedAtAscIdAsc(since,

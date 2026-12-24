@@ -1,5 +1,6 @@
 package com.civicdesk.procurement;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -18,5 +19,7 @@ interface ProcurementRequestRepository
 
 	/** The requests about the given asset that were handed in and not taken back since. */
 	List<ProcurementRequest> findByAssetIdAndSubmittedAtIsNotNull(UUID assetId);
+
+	List<ProcurementRequest> findByStatusInOrderByCreatedAtAscIdAsc(Collection<ProcurementStatus> statuses);
 
 }

@@ -53,10 +53,13 @@ class ProcurementPurchaseService {
 
 	private final EntityManager entityManager;
 
+	private final ProcurementNotices notices;
+
 	ProcurementPurchaseService(ProcurementService requests, ProcurementRequestRepository repository,
 			ProcurementItemRepository items, ProcurementQuotationRepository quotations,
 			ProcurementAssetRepository boughtAssets, ProcurementActivityRepository activities, AssetIntake register,
-			MemberDirectory members, EntityManager entityManager) {
+			MemberDirectory members, ProcurementNotices notices, EntityManager entityManager) {
+		this.notices = notices;
 		this.requests = requests;
 		this.repository = repository;
 		this.items = items;
@@ -105,6 +108,7 @@ class ProcurementPurchaseService {
 				ProcurementStatus.ORDERED, ProcurementStatus.RECEIVED,
 				"Arrived on " + receivedOn + withWhat + ((more != null) ? ". " + more : "")));
 		this.requests.tellCase(request, CaseProcurementEvent.RECEIVED, access, ". Arrived on " + receivedOn + withWhat);
+		this.notices.arrived(request, access);
 		return this.requests.describe(request, access);
 	}
 

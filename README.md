@@ -40,8 +40,8 @@ The project is built backend-first, one phase at a time.
 | 8B | Problems: the cause behind repeated trouble, the incidents and cases it is behind, known issues with what to do meanwhile, corrective actions (what, who, by when), and where trouble repeats | Done |
 | 8C | Procurement requests: what is wanted item by item, why and for which department, the quotations suppliers gave with their scanned copies, the recommended quotation, drafts and handing in | Done |
 | 8D | Procurement approval in two steps (department, then institution; nobody approves their own request), rejecting and sending back, ordering, receiving and closing, and entering what arrived in the asset register | Done |
-| 8E | Notifications and reminders | Next |
-| 8F | Reporting | Planned |
+| 8E | Notifications and reminders: an inbox for every member, being told when something happens to a record you have to do with, and a daily reminder of what has waited too long | Done |
+| 8F | Reporting | Next |
 | 8G | Audit | Planned |
 
 ## Technology

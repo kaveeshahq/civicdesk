@@ -1086,6 +1086,56 @@ security, and foreign keys paired with `institution_id`.
   adds `PROCUREMENT_APPROVED`, `PROCUREMENT_REJECTED`, `PROCUREMENT_ORDERED` and
   `PROCUREMENT_RECEIVED`.
 
+## Notification table (institution-owned)
+
+Added in Phase 8 (`V0022`).
+
+```mermaid
+erDiagram
+    institution ||--o{ notification : "has"
+    institution_membership ||--o{ notification : "is told"
+    institution_membership ||--o{ notification : "did it"
+
+    notification {
+        uuid id PK
+        uuid institution_id FK
+        uuid recipient FK "the member whose inbox it is in"
+        varchar kind "what happened, or what is waiting"
+        varchar subject_type "CASE, TRANSFER, INCIDENT, PROBLEM, PROCUREMENT_REQUEST, ASSET"
+        uuid subject_id "the record it is about"
+        varchar subject_reference "as people quote it: IT-2026-0042"
+        uuid subject_part_id "one corrective action of a problem, else empty"
+        varchar message "at most 500 characters"
+        uuid actor FK "who did it; empty for a reminder"
+        timestamptz occurred_at
+        timestamptz read_at "empty until read"
+    }
+```
+
+- **One row is one notification in one member's inbox.** When five people are told of the
+  same thing there are five rows, so each has a read mark of their own.
+- `recipient` and `actor` point at `institution_membership` with the institution in the key
+  (`fk_notification_recipient`, `fk_notification_actor`), so a notification cannot be for, or
+  by, a member of another institution.
+- **`subject_id` has no foreign key.** It can be a row of six different tables;
+  `subject_type` says which. Nothing is lost by that: none of those tables ever has a row
+  deleted, and the record's number is kept in `subject_reference` so the inbox can be shown
+  without opening the record.
+- `ck_notification_kind` and `ck_notification_subject_type` list what the application may
+  write. A new kind of notification needs a migration, like a new kind of timeline entry.
+- **Nobody is told of what they did themselves** in the database too:
+  `ck_notification_not_own` refuses a row whose `actor` is its `recipient`.
+- **Only the read mark can change.** The application's database role may `SELECT` and
+  `INSERT`, and `UPDATE` only the column `read_at`. It cannot rewrite a message, move a
+  notification to another inbox, or delete one.
+- `ix_notification_inbox` serves the inbox (newest first), the partial index
+  `ix_notification_unread` the unread count, and `ix_notification_subject` the question "was
+  this person already reminded of this lately?".
+- **Reminders have no table of their own.** Whether a reminder is due again is read from the
+  notifications already written: the same `recipient`, `kind`, `subject_id` (and
+  `subject_part_id`, where there is one) within the last 7 days.
+- Row-level security (`institution_isolation`) applies as on every institution-owned table.
+
 ## The pattern for institution-owned tables
 
 Memberships, departments and locations already follow it. Cases, assets and letters will too.

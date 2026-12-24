@@ -67,6 +67,8 @@ public class PostgresTestDatabase implements ApplicationContextInitializer<Confi
 					"CIVICDESK_DB_OWNER_PASSWORD=" + OWNER_PASSWORD,
 					"CIVICDESK_BOOTSTRAP_PLATFORM_ADMIN_EMAIL=" + ADMIN_EMAIL,
 					"CIVICDESK_BOOTSTRAP_PLATFORM_ADMIN_PASSWORD=" + ADMIN_PASSWORD,
+					// Tests take the daily look at what is waiting themselves, when they mean to.
+					"CIVICDESK_REMINDERS_CRON=-",
 					// Adds a table that exists only in tests, used to prove institution isolation.
 					"spring.flyway.locations=classpath:db/migration,classpath:db/test-migration")
 			.and(TestObjectStorage.properties().toArray(String[]::new))

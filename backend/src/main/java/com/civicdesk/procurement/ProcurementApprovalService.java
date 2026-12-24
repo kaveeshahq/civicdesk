@@ -32,9 +32,12 @@ class ProcurementApprovalService {
 
 	private final ProcurementDecisions decisions;
 
+	private final ProcurementNotices notices;
+
 	ProcurementApprovalService(ProcurementService requests, ProcurementRequestRepository repository,
 			ProcurementQuotationRepository quotations, ProcurementActivityRepository activities,
-			ProcurementDecisions decisions) {
+			ProcurementDecisions decisions, ProcurementNotices notices) {
+		this.notices = notices;
 		this.requests = requests;
 		this.repository = repository;
 		this.quotations = quotations;
@@ -59,6 +62,7 @@ class ProcurementApprovalService {
 		if (to == ProcurementStatus.DEPARTMENT_APPROVED) {
 			request.approveForDepartment(access.membershipId(), note, ProcurementService.now());
 			this.repository.saveAndFlush(request);
+			this.notices.departmentApproved(request, access);
 		}
 		else {
 			ProcurementQuotation chosen = requireApprovable(request);
@@ -66,8 +70,10 @@ class ProcurementApprovalService {
 			this.repository.saveAndFlush(request);
 			String onWhat = "On the quotation from " + chosen.described();
 			said = (said != null) ? onWhat + ". " + said : onWhat;
-			this.requests.tellCase(request, CaseProcurementEvent.APPROVED, access, ". Approved, to be bought from "
-					+ chosen.getSupplier() + " for " + Money.rupees(request.getApprovedAmount()));
+			String fromWhom = "to be bought from " + chosen.getSupplier() + " for "
+					+ Money.rupees(request.getApprovedAmount());
+			this.requests.tellCase(request, CaseProcurementEvent.APPROVED, access, ". Approved, " + fromWhom);
+			this.notices.approved(request, fromWhom, access);
 		}
 		this.activities
 			.save(ProcurementActivity.statusChanged(request.getId(), access.membershipId(), from, to, said));
@@ -89,6 +95,7 @@ class ProcurementApprovalService {
 				ProcurementStatus.REJECTED, request.getRejectedReason()));
 		this.requests.tellCase(request, CaseProcurementEvent.REJECTED, access,
 				". Rejected: " + request.getRejectedReason());
+		this.notices.rejected(request, access);
 		return this.requests.describe(request, access);
 	}
 

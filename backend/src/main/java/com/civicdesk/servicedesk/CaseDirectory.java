@@ -34,6 +34,12 @@ public interface CaseDirectory {
 	Optional<CaseEquipment> findEquipment(UUID caseId);
 
 	/**
+	 * The membership of whoever works on the case, if somebody does. For telling them what
+	 * happens to something that belongs to their case.
+	 */
+	Optional<UUID> findAssignee(UUID caseId);
+
+	/**
 	 * The cases reported at or after the given moment that name an asset, by that asset, oldest
 	 * first. Cancelled cases are left out. For callers that have already established the
 	 * reader may know of every case.

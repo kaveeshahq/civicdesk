@@ -40,12 +40,15 @@ class ProblemActionService {
 
 	private final MemberDirectory members;
 
+	private final ProblemActionNotices notices;
+
 	private final ZoneId timeZone;
 
 	/** @param timeZone decides which day it is, and so whether an action is late */
 	ProblemActionService(ProblemRepository problems, ProblemActionRepository actions,
-			ProblemActivityRepository activities, MemberDirectory members,
+			ProblemActivityRepository activities, MemberDirectory members, ProblemActionNotices notices,
 			@Value("${civicdesk.time-zone:Asia/Colombo}") String timeZone) {
+		this.notices = notices;
 		this.problems = problems;
 		this.actions = actions;
 		this.activities = activities;
@@ -68,6 +71,7 @@ class ProblemActionService {
 				ProblemAction.ask(problem.getId(), description, assignedTo, dueOn, access.membershipId(), today()));
 		note(problem, ProblemActivityType.ACTION_ADDED, access,
 				action.named() + " (" + doer.displayName() + ", by " + action.getDueOn() + ")");
+		this.notices.given(problem, action, access);
 		return describe(List.of(action)).get(0);
 	}
 
@@ -112,6 +116,9 @@ class ProblemActionService {
 		this.actions.saveAndFlush(action);
 		note(problem, ProblemActivityType.ACTION_CHANGED, access,
 				action.named() + ". Changed: " + String.join("; ", changes));
+		if (!doerBefore.equals(action.getAssignedTo())) {
+			this.notices.given(problem, action, access);
+		}
 		return describe(List.of(action)).get(0);
 	}
 

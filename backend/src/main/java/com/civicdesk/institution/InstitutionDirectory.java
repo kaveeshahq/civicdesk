@@ -1,5 +1,6 @@
 package com.civicdesk.institution;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -19,5 +20,11 @@ public interface InstitutionDirectory {
 	 * @throws com.civicdesk.shared.error.ConflictException if it is not {@code ACTIVE}
 	 */
 	InstitutionRef requireActive(UUID institutionId);
+
+	/**
+	 * Every institution that is in use right now, for work the system does by itself, such as
+	 * the daily reminders, and so has to do for each institution in turn.
+	 */
+	List<InstitutionRef> findActive();
 
 }

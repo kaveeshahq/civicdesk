@@ -24,4 +24,16 @@ public interface MemberDirectory {
 	 */
 	List<MemberRef> findActiveInDepartment(UUID departmentId);
 
+	/**
+	 * The working members whose roles permit the given thing. For telling everyone who may do
+	 * something that there is something to do.
+	 */
+	List<MemberRef> findActiveHolding(String permission);
+
+	/**
+	 * The working members who hold any of the given roles. For telling those whose daily work
+	 * something is, where more people would be permitted to do it than need to hear of it.
+	 */
+	List<MemberRef> findActiveWithRole(InstitutionRole... roles);
+
 }

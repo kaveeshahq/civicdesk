@@ -9,7 +9,7 @@ import com.civicdesk.shared.security.Authorities;
  *
  * <p>A member may hold several roles; their permissions are added together.
  */
-enum InstitutionRole {
+public enum InstitutionRole {
 
 	/**
 	 * Runs the institution's workspace: its people, roles, departments and locations. Gives

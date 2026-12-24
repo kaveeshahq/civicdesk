@@ -1876,6 +1876,116 @@ Entries are only ever added.
 
 Error codes: `procurement.not-found`, `procurement.change-not-allowed`, and those named above.
 
+## Notifications
+
+Under `/api/v1/institutions/{institutionId}/notifications`. Every working member of an
+institution has an inbox there. It holds two kinds of thing: **notifications**, which say that
+something happened to a record the member has to do with, and **reminders**, which say that
+something has been waiting too long. Nothing is sent by email; the inbox is inside CivicDesk.
+
+- **No permission is needed.** Ordinary staff have an inbox like everyone else.
+- **Everything here is the signed-in member's own.** There is no way to read, count or mark
+  anybody else's notifications, for an Institution Administrator either. A notification that
+  is somebody else's answers `404 notification.not-found`, exactly like one that does not
+  exist.
+- **A member is only told of records they may open.** The one exception is something they are
+  asked to do about a problem (see below).
+- **Nobody is told of what they did themselves**, and only working members are told: somebody
+  suspended or removed gets nothing while they are away.
+
+| Method and path | Purpose |
+|---|---|
+| `GET /?read=&page=&size=&sort=` | The member's notifications, newest first. `read=false` narrows to those not yet read, `read=true` to those read. Default `size` is 20. Sortable by `occurredAt` only (`sort=occurredAt,asc` for oldest first). |
+| `GET /unread-count` | `{ "unread": 3 }`. Cheap enough for a screen to ask often. |
+| `POST /{id}/read` | Mark one as read. Answers the notification. Doing it again changes nothing: `readAt` keeps the moment it was first read. |
+| `POST /read-all` | Mark all as read. Answers `{ "marked": 2 }`, how many were unread until now. |
+
+```json
+{
+  "id": "…",
+  "kind": "PROCUREMENT_SUBMITTED",
+  "reminder": false,
+  "subject": { "type": "PROCUREMENT_REQUEST", "id": "…", "reference": "PR-2026-0003", "partId": null },
+  "message": "\"Replacement power supply\" was handed in and waits for your decision.",
+  "actor": { "membershipId": "…", "displayName": "Nimal Silva" },
+  "occurredAt": "…",
+  "read": false,
+  "readAt": null
+}
+```
+
+- `subject` is the record it is about, so a screen can take the reader there. `type` is one of
+  `CASE`, `TRANSFER`, `INCIDENT`, `PROBLEM`, `PROCUREMENT_REQUEST`, `ASSET`; `reference` is the
+  record as people quote it. `partId` is filled in only where a record holds several things
+  that can each wait: for a problem, it is the corrective action.
+- `message` is one or two plain sentences, at most 500 characters. It may quote the record.
+- `actor` is whoever did what the notification tells of. A reminder has none.
+- **Nothing is ever taken out of an inbox.** Reading a notification only marks it.
+
+**What happens, and who is told**
+
+| `kind` | When | Who is told |
+|---|---|---|
+| `CASE_REPORTED` | A new case is reported | The IT Officers |
+| `CASE_ASSIGNED` | A case is given to somebody | That person. Taking a case oneself tells nobody |
+| `CASE_STATUS_CHANGED` | A case moves to another stage | Whoever reported it and whoever works on it |
+| `CASE_COMMENTED` | Somebody comments on a case | Whoever reported it and whoever works on it |
+| `CASE_APPROVAL_NEEDED` | A case moves to `AWAITING_APPROVAL` | Those who can decide it: the Institution Administrators, and the Department Managers of the case's department |
+| `TRANSFER_DISPATCHED`, `TRANSFER_RECEIVED` | The item of a transfer leaves or arrives, on its way out or back | Whoever asked for the transfer, and whoever works on the case it belongs to |
+| `MAJOR_INCIDENT_DECLARED` | An incident is written down as major, or an incident is marked as major afterwards | The IT Officers and the Institution Administrators |
+| `MAJOR_INCIDENT_RESOLVED` | A major incident is resolved | The same |
+| `ACTION_ASSIGNED` | Somebody is given something to do about a problem, or it is handed on to them | That person |
+| `PROCUREMENT_SUBMITTED` | A procurement request is handed in | Whoever takes the first step: the managers of its department, or the Institution Administrators where the department has nobody who can decide |
+| `PROCUREMENT_DEPARTMENT_APPROVED` | The department approves a request | The Institution Administrators |
+| `PROCUREMENT_APPROVED`, `PROCUREMENT_REJECTED`, `PROCUREMENT_RETURNED` | A request has its final approval, is rejected, or is sent back to be changed | Whoever wrote it |
+| `PROCUREMENT_RECEIVED` | What was ordered arrives | Whoever wrote it |
+
+- **"IT Officers" means the role, not everyone who is permitted.** An Institution
+  Administrator may work on cases too, but the queue of new cases is not their daily work, so
+  they are not written to about every one. The same goes for the reminders below that name a
+  role.
+- Whoever wrote a procurement request is never among those told to decide it, as they may
+  not. They hear of the final decision, not of the department's approval in between.
+- A case moved by a transfer (to `DISPATCHED`, `RECEIVED`, `RETURNED`) tells whoever reported
+  it; whoever works on it hears from the transfer itself.
+- **Something to do about a problem can be given to any member, also to one who may not open
+  problems.** They are told all the same, because it is theirs to do. The notification then
+  says what is asked and by when, and of the problem only its number.
+- A notification is written in the same step as the thing it tells of: it exists exactly when
+  that thing happened.
+
+**Reminders**
+
+Once a day (06:00, Sri Lanka time, unless set otherwise) CivicDesk looks at what is waiting in
+every institution in use. A reminder has `"reminder": true` and no `actor`.
+
+| `kind` | What is waiting | Who is reminded |
+|---|---|---|
+| `CASE_STALE` | An open case on which nothing has happened for 7 days: no move, comment, letter, transfer or anything else on its timeline | Whoever works on it. The IT Officers if nobody does, or if that person no longer works here |
+| `PROCUREMENT_DECISION_WAITING` | A procurement request that has waited 3 days for its next decision | Whoever is to take that step |
+| `PROCUREMENT_ORDER_OVERDUE` | An order whose expected day has passed and that has not arrived | IT Officers and Asset Managers |
+| `ACTION_DUE_SOON` | Something to do about a problem that is due tomorrow | Whoever is to do it |
+| `ACTION_OVERDUE` | Something to do about a problem that was due before today | Whoever is to do it |
+| `TRANSFER_NOT_RECEIVED` | An item that left 7 days ago and has not been received | Whoever asked for the transfer |
+| `WARRANTY_ENDING` | An asset whose warranty ends within 30 days. Disposed and withdrawn assets are left out | Asset Managers |
+
+- **A reminder is not repeated every morning.** The same person is reminded of the same thing
+  about the same record once, and again after 7 days if it is still waiting. A warranty that
+  ends in 30 days is therefore brought up a few times before it ends.
+- A case counts as open until it is `CLOSED` or `CANCELLED`; a resolved case that nobody
+  closes is brought up too.
+- An order without an expected day is never late.
+- The waiting periods are the same for every institution. Whoever runs the system can change
+  them, and the time of day, in its settings (`CIVICDESK_REMINDERS_CRON`,
+  `…_DECISION_WAIT_DAYS`, `…_STALE_CASE_DAYS`, `…_TRANSFER_WAIT_DAYS`,
+  `…_WARRANTY_NOTICE_DAYS`, `…_REPEAT_AFTER_DAYS`); a time of `-` switches reminders off.
+- An institution that is suspended or deactivated is not looked at.
+
+Not offered: email or SMS, switching kinds of notification off, live push to the browser (a
+screen asks for `unread-count`), and telling a superior when something stays undone.
+
+Error codes: `notification.not-found`, `request.invalid-sort`.
+
 ## Members
 
 Under `/api/v1/institutions/{institutionId}/members`. Reading needs `institution.member.view`

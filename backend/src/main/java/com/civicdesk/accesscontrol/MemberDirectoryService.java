@@ -1,5 +1,6 @@
 package com.civicdesk.accesscontrol;
 
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -46,6 +47,25 @@ class MemberDirectoryService implements MemberDirectory {
 	public List<MemberRef> findActiveInDepartment(UUID departmentId) {
 		return List.copyOf(
 				describe(this.memberships.findByDepartmentIdAndStatus(departmentId, MembershipStatus.ACTIVE)).values());
+	}
+
+	@Override
+	public List<MemberRef> findActiveHolding(String permission) {
+		return holders(Arrays.stream(InstitutionRole.values())
+			.filter((role) -> role.permissions().contains(permission))
+			.toList());
+	}
+
+	@Override
+	public List<MemberRef> findActiveWithRole(InstitutionRole... roles) {
+		return holders(List.of(roles));
+	}
+
+	private List<MemberRef> holders(Collection<InstitutionRole> roles) {
+		if (roles.isEmpty()) {
+			return List.of();
+		}
+		return List.copyOf(describe(this.memberships.findActiveHolding(roles)).values());
 	}
 
 	private Map<UUID, MemberRef> describe(List<InstitutionMembership> found) {

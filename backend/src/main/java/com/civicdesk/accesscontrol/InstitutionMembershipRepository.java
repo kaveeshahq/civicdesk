@@ -1,11 +1,13 @@
 package com.civicdesk.accesscontrol;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -25,5 +27,17 @@ interface InstitutionMembershipRepository
 	Optional<InstitutionMembership> findByInvitationTokenHash(String invitationTokenHash);
 
 	List<InstitutionMembership> findByDepartmentIdAndStatus(UUID departmentId, MembershipStatus status);
+
+	/** The working members who currently hold at least one of the given roles. */
+	@Query("""
+			select membership from InstitutionMembership membership
+			 where membership.status = com.civicdesk.accesscontrol.MembershipStatus.ACTIVE
+			   and exists (select 1 from MembershipRoleAssignment assignment
+			                where assignment.membershipId = membership.id
+			                  and assignment.role in :roles
+			                  and assignment.revokedAt is null)
+			 order by membership.id
+			""")
+	List<InstitutionMembership> findActiveHolding(Collection<InstitutionRole> roles);
 
 }

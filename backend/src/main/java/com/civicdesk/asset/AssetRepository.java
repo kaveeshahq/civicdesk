@@ -1,5 +1,8 @@
 package com.civicdesk.asset;
 
+import java.time.LocalDate;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -20,5 +23,9 @@ interface AssetRepository extends JpaRepository<Asset, UUID>, JpaSpecificationEx
 	 * entries at the given status. There is at most one that was not withdrawn.
 	 */
 	Optional<Asset> findByInventoryNumberIgnoreCaseAndStatusNot(String inventoryNumber, AssetStatus status);
+
+	/** The assets not at one of the given stages whose warranty ends within the given days, both included. */
+	List<Asset> findByStatusNotInAndWarrantyUntilBetweenOrderByWarrantyUntilAscIdAsc(Collection<AssetStatus> statuses,
+			LocalDate from, LocalDate until);
 
 }

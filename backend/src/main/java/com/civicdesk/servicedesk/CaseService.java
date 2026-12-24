@@ -65,8 +65,11 @@ class CaseService {
 
 	private final AssetDirectory assets;
 
+	private final CaseNotices notices;
+
 	CaseService(ServiceCaseRepository cases, CaseActivityRepository activities, CaseNumbers caseNumbers,
-			MemberDirectory members, OrganizationDirectory organization, AssetDirectory assets) {
+			MemberDirectory members, OrganizationDirectory organization, AssetDirectory assets, CaseNotices notices) {
+		this.notices = notices;
 		this.cases = cases;
 		this.activities = activities;
 		this.caseNumbers = caseNumbers;
@@ -96,6 +99,7 @@ class CaseService {
 		ServiceCase reported = this.cases
 			.saveAndFlush(ServiceCase.report(this.caseNumbers.next(), type, filed, access.membershipId()));
 		this.activities.save(CaseActivity.reported(reported.getId(), access.membershipId()));
+		this.notices.reported(reported, access);
 		return describe(reported);
 	}
 
@@ -265,6 +269,7 @@ class CaseService {
 		ServiceCase serviceCase = loadVisible(id, access);
 		CaseActivity added = this.activities
 			.save(CaseActivity.commented(serviceCase.getId(), access.membershipId(), text));
+		this.notices.commented(serviceCase, text, access);
 		return describeTimeline(List.of(added)).get(0);
 	}
 
@@ -324,7 +329,8 @@ class CaseService {
 			.contains(target)) {
 			return false;
 		}
-		move(serviceCase, target, note, null, access);
+		// The transfer tells whoever works on the case itself.
+		move(serviceCase, target, note, null, false, access);
 		return true;
 	}
 
@@ -335,10 +341,16 @@ class CaseService {
 		UUID previous = serviceCase.assignTo(membershipId);
 		this.cases.saveAndFlush(serviceCase);
 		this.activities.save(CaseActivity.assigned(serviceCase.getId(), access.membershipId(), previous, membershipId));
+		this.notices.assigned(serviceCase, membershipId, access);
 	}
 
 	private void move(ServiceCase serviceCase, CaseStatus target, String note, String resolution,
 			InstitutionAccess access) {
+		move(serviceCase, target, note, resolution, true, access);
+	}
+
+	private void move(ServiceCase serviceCase, CaseStatus target, String note, String resolution,
+			boolean tellAssignee, InstitutionAccess access) {
 		CaseStatus previous = serviceCase.moveTo(target, wasDispatched(serviceCase), resolution,
 				Instant.now().truncatedTo(ChronoUnit.MICROS));
 		this.cases.saveAndFlush(serviceCase);
@@ -347,6 +359,7 @@ class CaseService {
 		String recorded = StringUtils.hasText(note) ? note : resolution;
 		this.activities.save(CaseActivity.statusChanged(serviceCase.getId(), access.membershipId(), previous, target,
 				recorded));
+		this.notices.moved(serviceCase, target, recorded, tellAssignee, access);
 	}
 
 	/**

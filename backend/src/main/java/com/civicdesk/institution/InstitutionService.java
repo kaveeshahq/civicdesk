@@ -156,6 +156,15 @@ class InstitutionService implements InstitutionDirectory {
 		return toRef(institution);
 	}
 
+	@Override
+	@Transactional(readOnly = true)
+	public List<InstitutionRef> findActive() {
+		return this.institutions.findByStatusOrderByCode(InstitutionStatus.ACTIVE)
+			.stream()
+			.map(InstitutionService::toRef)
+			.toList();
+	}
+
 	/**
 	 * @param requiredCurrent the status the institution must be in for this action, or
 	 * {@code null} when the action is allowed from more than one status. "Activate" and

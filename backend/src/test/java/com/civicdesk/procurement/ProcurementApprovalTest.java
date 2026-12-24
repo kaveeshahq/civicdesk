@@ -3,6 +3,7 @@ package com.civicdesk.procurement;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -12,6 +13,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import com.civicdesk.accesscontrol.InstitutionRole;
 import com.civicdesk.accesscontrol.MemberDirectory;
 import com.civicdesk.accesscontrol.MemberRef;
 import com.civicdesk.shared.error.DomainException;
@@ -119,6 +121,8 @@ class ProcurementApprovalTest {
 
 		private final Map<UUID, List<MemberRef>> placed = new HashMap<>();
 
+		private final List<MemberRef> administrators = new ArrayList<>();
+
 		Departments with(UUID departmentId, UUID membershipId, String... permissions) {
 			this.placed.merge(departmentId,
 					List.of(new MemberRef(membershipId, UUID.randomUUID(), "Somebody", true, Set.of(permissions))),
@@ -139,6 +143,25 @@ class ProcurementApprovalTest {
 		@Override
 		public List<MemberRef> findActiveInDepartment(UUID departmentId) {
 			return this.placed.getOrDefault(departmentId, List.of());
+		}
+
+		/** Those placed nowhere: the institution's administrators. */
+		Departments withAdministrator(UUID membershipId) {
+			this.administrators.add(new MemberRef(membershipId, UUID.randomUUID(), "An administrator", true,
+					Set.of(Authorities.INSTITUTION_PROCUREMENT_APPROVE)));
+			return this;
+		}
+
+		@Override
+		public List<MemberRef> findActiveHolding(String permission) {
+			return Stream.concat(this.administrators.stream(), this.placed.values().stream().flatMap(List::stream))
+				.filter((member) -> member.may(permission))
+				.toList();
+		}
+
+		@Override
+		public List<MemberRef> findActiveWithRole(InstitutionRole... roles) {
+			return List.of();
 		}
 
 	}
@@ -416,6 +439,32 @@ class ProcurementApprovalTest {
 		own.approveForDepartment(MANAGER, null, NOW);
 		refused(() -> decisions.requireMayDecide(administrator(ADMINISTRATOR), own), "procurement.own-request");
 		assertThat(decisions.readerFor(administrator(ADMINISTRATOR)).mayDecide(own)).isFalse();
+	}
+
+	@Test
+	void aRequestWaitsForThoseWhoCanTakeItsNextStepAndNeverForWhoeverAskedForIt() {
+		ProcurementDecisions decisions = new ProcurementDecisions(
+				oneManager().withAdministrator(ADMINISTRATOR).withAdministrator(DEPUTY));
+
+		// The first step is the department's, so the administrators are not waited for yet.
+		assertThat(decisions.whoDecides(submitted())).containsExactly(MANAGER);
+		// Finance has no manager, and Administration's only manager wrote this one herself.
+		assertThat(decisions.whoDecides(submittedBy(OFFICER, FINANCE))).containsExactlyInAnyOrder(ADMINISTRATOR,
+				DEPUTY);
+		assertThat(decisions.whoDecides(submittedBy(MANAGER, ADMINISTRATION)))
+			.containsExactlyInAnyOrder(ADMINISTRATOR, DEPUTY);
+		// An administrator who asked is not waited for, at either step.
+		assertThat(decisions.whoDecides(submittedBy(ADMINISTRATOR, FINANCE))).containsExactly(DEPUTY);
+		ProcurementRequest own = submittedBy(ADMINISTRATOR, ADMINISTRATION);
+		assertThat(decisions.whoDecides(own)).containsExactly(MANAGER);
+		own.approveForDepartment(MANAGER, null, NOW);
+		assertThat(decisions.whoDecides(own)).containsExactly(DEPUTY);
+
+		// The final step is the administrators', whoever took the first.
+		assertThat(decisions.whoDecides(departmentApproved())).containsExactlyInAnyOrder(ADMINISTRATOR, DEPUTY);
+		// Nothing else waits for anybody's decision.
+		assertThat(decisions.whoDecides(draftBy(OFFICER, ADMINISTRATION))).isEmpty();
+		assertThat(decisions.whoDecides(approved())).isEmpty();
 	}
 
 	@Test

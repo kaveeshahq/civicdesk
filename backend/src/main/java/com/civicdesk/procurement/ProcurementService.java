@@ -93,13 +93,16 @@ class ProcurementService {
 
 	private final ZoneId timeZone;
 
+	private final ProcurementNotices notices;
+
 	/** @param timeZone decides which day it is, and so whether a day has passed */
 	ProcurementService(ProcurementRequestRepository requests, ProcurementItemRepository items,
 			ProcurementQuotationRepository quotations, ProcurementActivityRepository activities,
 			ProcurementNumbers numbers, MemberDirectory members, OrganizationDirectory organization,
 			CaseDirectory cases, CaseTimeline caseTimeline, AssetDirectory assets,
-			ProcurementAssetRepository boughtAssets, ProcurementDecisions decisions, EntityManager entityManager,
-			@Value("${civicdesk.time-zone:Asia/Colombo}") String timeZone) {
+			ProcurementAssetRepository boughtAssets, ProcurementDecisions decisions, ProcurementNotices notices,
+			EntityManager entityManager, @Value("${civicdesk.time-zone:Asia/Colombo}") String timeZone) {
+		this.notices = notices;
 		this.requests = requests;
 		this.items = items;
 		this.quotations = quotations;
@@ -237,9 +240,15 @@ class ProcurementService {
 		this.activities
 			.save(ProcurementActivity.statusChanged(request.getId(), access.membershipId(), from, to, said));
 		switch (to) {
-			case SUBMITTED -> tellCase(request, CaseProcurementEvent.SUBMITTED, access,
-					" (estimated " + Money.rupees(total(asked)) + ")");
-			case DRAFT -> tellCase(request, CaseProcurementEvent.RETURNED, access, ". Sent back to be changed: " + said);
+			case SUBMITTED -> {
+				tellCase(request, CaseProcurementEvent.SUBMITTED, access,
+						" (estimated " + Money.rupees(total(asked)) + ")");
+				this.notices.handedIn(request, access);
+			}
+			case DRAFT -> {
+				tellCase(request, CaseProcurementEvent.RETURNED, access, ". Sent back to be changed: " + said);
+				this.notices.sentBack(request, said, access);
+			}
 			case CANCELLED -> {
 				// A draft that is given up was never anybody else's business.
 				if (from != ProcurementStatus.DRAFT) {

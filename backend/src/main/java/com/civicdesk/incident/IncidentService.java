@@ -22,6 +22,10 @@ import com.civicdesk.accesscontrol.MemberDirectory;
 import com.civicdesk.accesscontrol.MemberRef;
 import com.civicdesk.asset.AssetDirectory;
 import com.civicdesk.asset.AssetRef;
+import com.civicdesk.notification.Notice;
+import com.civicdesk.notification.NotificationKind;
+import com.civicdesk.notification.NotificationSubject;
+import com.civicdesk.notification.Notifier;
 import com.civicdesk.organization.OrganizationDirectory;
 import com.civicdesk.organization.UnitRef;
 import com.civicdesk.servicedesk.CaseDirectory;
@@ -92,10 +96,14 @@ class IncidentService {
 	private final ZoneId timeZone;
 
 	/** @param timeZone the time zone times are told in when a change is described in words */
+	private final Notifier notifier;
+
 	IncidentService(IncidentRepository incidents, IncidentLocationRepository affected, IncidentCaseRepository links,
 			IncidentActivityRepository activities, IncidentNumbers numbers, MemberDirectory members,
 			OrganizationDirectory organization, CaseDirectory cases, CaseTimeline caseTimeline, AssetDirectory assets,
-			EntityManager entityManager, @Value("${civicdesk.time-zone:Asia/Colombo}") String timeZone) {
+			Notifier notifier, EntityManager entityManager,
+			@Value("${civicdesk.time-zone:Asia/Colombo}") String timeZone) {
+		this.notifier = notifier;
 		this.incidents = incidents;
 		this.affected = affected;
 		this.links = links;
@@ -128,6 +136,10 @@ class IncidentService {
 			this.affected.save(IncidentLocation.of(incident.getId(), locationId, access.membershipId()));
 		}
 		this.activities.save(IncidentActivity.recorded(incident.getId(), access.membershipId()));
+		if (incident.isMajor()) {
+			tellThoseInCharge(incident, NotificationKind.MAJOR_INCIDENT_DECLARED, "Major incident: "
+					+ incident.getTitle() + ". Severity: " + incident.getSeverity().label() + ".", access);
+		}
 		return describe(incident);
 	}
 
@@ -192,6 +204,7 @@ class IncidentService {
 			this.assets.requireUsable(details.assetId(), access);
 		}
 		Instant now = now();
+		boolean wasMajor = incident.isMajor();
 		List<String> changes = incident.changeDetails(details, this::assetNumber, this.timeZone, now);
 		boolean saidOfItself = !changes.isEmpty();
 		if (!added.isEmpty() || !removed.isEmpty()) {
@@ -227,7 +240,26 @@ class IncidentService {
 			this.entityManager.lock(incident, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
 		}
 		record(incident, IncidentActivityType.DETAILS_CHANGED, access, String.join("; ", changes));
+		if (!wasMajor && incident.isMajor()) {
+			tellThoseInCharge(incident, NotificationKind.MAJOR_INCIDENT_DECLARED, "Now a major incident: "
+					+ incident.getTitle() + ". Severity: " + incident.getSeverity().label() + ".", access);
+		}
 		return describe(incident);
+	}
+
+	/**
+	 * A major incident is one those in charge must know of. Everyone who may see every incident
+	 * is told: IT staff and the Institution Administrator.
+	 */
+	private void tellThoseInCharge(Incident incident, NotificationKind kind, String message,
+			InstitutionAccess access) {
+		this.notifier.tell(
+				new Notice(kind, NotificationSubject.INCIDENT, incident.getId(), incident.getIncidentNumber(), message),
+				this.members.findActiveHolding(Authorities.INSTITUTION_INCIDENT_VIEW)
+					.stream()
+					.map(MemberRef::membershipId)
+					.toList(),
+				access.membershipId());
 	}
 
 	/**
@@ -250,7 +282,13 @@ class IncidentService {
 		switch (to) {
 			case MITIGATED -> tellCases(incident, CaseIncidentEvent.MITIGATED,
 					"Things work again for now. " + quoted(said), access);
-			case RESOLVED -> tellCases(incident, CaseIncidentEvent.RESOLVED, "Resolved. " + quoted(said), access);
+			case RESOLVED -> {
+				tellCases(incident, CaseIncidentEvent.RESOLVED, "Resolved. " + quoted(said), access);
+				if (incident.isMajor()) {
+					tellThoseInCharge(incident, NotificationKind.MAJOR_INCIDENT_RESOLVED,
+							"Major incident resolved: " + incident.getTitle() + ". " + quoted(said), access);
+				}
+			}
 			case INVESTIGATING -> {
 				if (from.isRestored()) {
 					tellCases(incident, CaseIncidentEvent.REOPENED, "Being looked into again. " + quoted(said), access);

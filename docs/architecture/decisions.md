@@ -848,3 +848,85 @@ Worked out while building 8D:
   (8E); an institution's only Administrator cannot have their own requests approved; no
   approval rules by amount; no part deliveries; orders and receipts cannot be corrected; the
   cost on an asset is an estimate unless typed in.
+
+## 26. Notifications and reminders
+
+Approved before building 8E:
+
+- **Every member has an inbox**, in a module of its own (`notification`). A notification
+  says what happened, to which record and when. A member can list theirs, ask how many are
+  unread, and mark one or all as read.
+- **Only your own, only in your institution.** Nobody reads anybody else's inbox, and nobody
+  is told of a record they may not open.
+- **Nobody is told of what they did themselves.**
+- **Who is told of what** is fixed: the table in `docs/api/conventions.md` is the approved
+  list (new case → IT Officers; assigned → the assignee; a move or a comment → reporter and
+  assignee; waiting for approval → those who can approve; a transfer leaving or arriving →
+  whoever asked and the case's assignee; a major incident → IT Officers and the
+  Administrator; a corrective action → whoever is to do it; a procurement request → whoever
+  decides next, and its writer at the outcome and when it arrives).
+- **Reminders are looked for once a day:** an action due tomorrow or overdue, a procurement
+  decision waiting 3 days, an order past its expected day, an open case quiet for 7 days, a
+  transfer on its way for 7 days, a warranty ending within 30 days.
+- **A reminder is not repeated daily:** once per record and reason, and again after 7 days
+  if it is still true.
+- **The waiting periods are settings of the whole system**, not of each institution.
+- **No new permission.** Having a membership is enough.
+- **Notifications are kept.** Reading marks them; nothing deletes them.
+- **No email in this part**, and no SMS, per-person mute settings, live push or escalation to
+  a superior.
+
+Worked out while building:
+
+- **The part of the system a record belongs to writes the notification itself, in the same
+  transaction** as the thing it tells of (`Notifier`). There are no events in between: if the
+  move is rolled back so is the notification, and a notification never tells of something
+  that did not happen. The notification module knows members and institutions and nothing
+  of cases, transfers or procurement; the dependency runs towards it only.
+- **Reminders work the other way round.** A module that has something that can wait offers a
+  `ReminderSource`; the notification module asks each of them once a day, institution by
+  institution, with the institution chosen before the transaction starts, as every other
+  piece of work is. A source that fails is logged and does not stop the others.
+- **Reminders need no table.** Whether one is due again is read from the notifications
+  already written. Because a problem can hold several actions for the same person, a
+  notification can also name the part of the record it is about (`subject_part_id`);
+  without it the second overdue action would have been taken for a repeat of the first.
+- **"IT Officers" and "Asset Managers" are the roles**, as approved, checked against the
+  permission the record needs. The Institution Administrator may do all of it but is not
+  written to about every new case, late order or ending warranty. Who decides (approvals,
+  procurement) and who is in charge (major incidents) is worked out from permissions.
+- **Somebody given a corrective action is told even if they may not open problems.** This is
+  the one exception to "never told of a record you cannot open", and deliberate: the action
+  is theirs to do, and any member can be given one. The notification says what is asked and
+  by when; of the problem it gives only the number.
+- **Taking a case oneself tells nobody**, and neither does changing only the day an action
+  is due. Handing an action on tells the new person.
+- **A case moved by a transfer tells only whoever reported it.** Whoever works on it hears
+  from the transfer, and would otherwise be told twice of one event.
+- **The writer of a procurement request hears of the final decision**, not of the
+  department's approval in between, and is never among those asked to decide it. A
+  cancellation tells nobody.
+- **Only working members are told.** Somebody suspended gets nothing meanwhile, and does not
+  find a backlog on return that nobody acted on. A quiet case whose assignee no longer works
+  here goes to the IT Officers, like one nobody was given.
+- **A resolved case that nobody closes counts as quiet too.** Open means not Closed and not
+  Cancelled.
+- **A reminder carries the time of the round that found it**, has nobody as its actor, and
+  cannot be written through `Notifier`: the two ways in are kept apart so that something
+  that happened is never held back as "already said this week".
+- **The database lets the application change only the read mark** (`GRANT UPDATE (read_at)`)
+  and refuses a notification whose actor is its recipient.
+- **Somebody else's notification answers 404**, like one that does not exist, so its id says
+  nothing.
+- **The daily round runs at 06:00 in the system's time zone** and can be moved or switched
+  off (`CIVICDESK_REMINDERS_CRON`); tests switch it off and run a round by hand. If several
+  copies of the application run, a database lock per institution and source lets only one of
+  them write, so nobody is reminded twice.
+- **Institutions that are suspended or deactivated are not looked at.**
+- **Known limits:** no email, so somebody who does not open CivicDesk learns nothing; nobody
+  can switch a kind of notification off; a screen has to ask for the unread count; nothing
+  is escalated when a reminder is ignored; the waiting periods are the same for every
+  institution; a warranty is brought up weekly in its last 30 days, not once; a message is
+  written when the thing happens and is not reworded if the record's title changes later;
+  the inbox only grows; the writer of a procurement request is not told when somebody else
+  cancels it.

@@ -1,6 +1,7 @@
 package com.civicdesk.procurement;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -90,6 +91,34 @@ class ProcurementDecisions {
 	}
 
 	/** The working members of the department who may take the first step for it. */
+	/**
+	 * The members a request that awaits a decision is waiting for: the managers of its
+	 * department for the first step, or those who give the final approval when the department
+	 * has nobody who can decide; those who give the final approval for the second. Whoever asked
+	 * is never among them. Empty when the request awaits no decision.
+	 */
+	List<UUID> whoDecides(ProcurementRequest request) {
+		ProcurementStatus status = request.getStatus();
+		if (!status.awaitsDecision()) {
+			return List.of();
+		}
+		if (status == ProcurementStatus.SUBMITTED) {
+			List<UUID> ofTheDepartment = decidersOf(request.getDepartmentId()).stream()
+				.filter((member) -> !member.equals(request.getRequestedBy()))
+				.sorted()
+				.toList();
+			if (!ofTheDepartment.isEmpty()) {
+				return ofTheDepartment;
+			}
+		}
+		return this.members.findActiveHolding(Authorities.INSTITUTION_PROCUREMENT_APPROVE)
+			.stream()
+			.map(MemberRef::membershipId)
+			.filter((member) -> !member.equals(request.getRequestedBy()))
+			.sorted()
+			.toList();
+	}
+
 	private Set<UUID> decidersOf(UUID departmentId) {
 		return this.members.findActiveInDepartment(departmentId)
 			.stream()

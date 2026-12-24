@@ -83,6 +83,15 @@ civicdesk:
   problem:
     repeat-threshold: ${CIVICDESK_PROBLEM_REPEAT_THRESHOLD:3}
     repeat-months: ${CIVICDESK_PROBLEM_REPEAT_MONTHS:6}
+  # Reminders of what has been waiting too long. See ReminderSettings.
+  reminders:
+    # When the daily look is taken, in the time zone above. "-" switches reminders off.
+    cron: ${CIVICDESK_REMINDERS_CRON:0 0 6 * * *}
+    decision-wait-days: ${CIVICDESK_REMINDERS_DECISION_WAIT_DAYS:3}
+    stale-case-days: ${CIVICDESK_REMINDERS_STALE_CASE_DAYS:7}
+    transfer-wait-days: ${CIVICDESK_REMINDERS_TRANSFER_WAIT_DAYS:7}
+    warranty-notice-days: ${CIVICDESK_REMINDERS_WARRANTY_NOTICE_DAYS:30}
+    repeat-after-days: ${CIVICDESK_REMINDERS_REPEAT_AFTER_DAYS:7}
 
 management:
   endpoints:
