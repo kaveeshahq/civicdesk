@@ -39,7 +39,16 @@ class MemberDirectoryService implements MemberDirectory {
 
 	@Override
 	public Map<UUID, MemberRef> findByIds(Collection<UUID> membershipIds) {
-		List<InstitutionMembership> found = this.memberships.findAllById(membershipIds);
+		return describe(this.memberships.findAllById(membershipIds));
+	}
+
+	@Override
+	public List<MemberRef> findActiveInDepartment(UUID departmentId) {
+		return List.copyOf(
+				describe(this.memberships.findByDepartmentIdAndStatus(departmentId, MembershipStatus.ACTIVE)).values());
+	}
+
+	private Map<UUID, MemberRef> describe(List<InstitutionMembership> found) {
 		Map<UUID, UserRef> users = this.accounts
 			.findByIds(found.stream().map(InstitutionMembership::getUserId).toList());
 		Map<UUID, Set<InstitutionRole>> roles = this.membershipRoles

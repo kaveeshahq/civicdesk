@@ -55,7 +55,7 @@ class ProcurementQuotationService {
 	@Transactional
 	QuotationView add(UUID requestId, QuotationDetails details, InstitutionAccess access) {
 		ProcurementRequest request = this.requests.loadToWorkOn(requestId, access);
-		request.requireOpen();
+		request.requireQuotationsOpen();
 		if (this.quotations.countByRequestIdAndWithdrawnAtIsNull(request.getId()) >= ProcurementQuotation.MAX_PER_REQUEST) {
 			throw new ConflictException("procurement.too-many-quotations",
 					"A request can have at most " + ProcurementQuotation.MAX_PER_REQUEST
@@ -83,7 +83,7 @@ class ProcurementQuotationService {
 	QuotationView change(UUID requestId, UUID quotationId, long expectedVersion, QuotationDetails details,
 			InstitutionAccess access) {
 		ProcurementRequest request = this.requests.loadToWorkOn(requestId, access);
-		request.requireOpen();
+		request.requireQuotationsOpen();
 		ProcurementQuotation quotation = load(request, quotationId);
 		if (quotation.getVersion() != expectedVersion) {
 			throw new ConflictException("procurement.quotation-stale-version",
@@ -107,7 +107,7 @@ class ProcurementQuotationService {
 	@Transactional
 	QuotationView withdraw(UUID requestId, UUID quotationId, String reason, InstitutionAccess access) {
 		ProcurementRequest request = this.requests.loadToWorkOn(requestId, access);
-		request.requireOpen();
+		request.requireQuotationsOpen();
 		ProcurementQuotation quotation = load(request, quotationId);
 		boolean wasRecommended = quotation.isRecommended();
 		quotation.withdraw(reason, access.membershipId(), ProcurementService.now());
@@ -125,7 +125,7 @@ class ProcurementQuotationService {
 	@Transactional
 	QuotationView recommend(UUID requestId, UUID quotationId, String reason, InstitutionAccess access) {
 		ProcurementRequest request = this.requests.loadToWorkOn(requestId, access);
-		request.requireOpen();
+		request.requireQuotationsOpen();
 		ProcurementQuotation quotation = load(request, quotationId);
 		quotation.requireNotWithdrawn();
 		List<ProcurementQuotation> current = this.quotations.findByRequestIdAndWithdrawnAtIsNull(request.getId());
@@ -156,7 +156,7 @@ class ProcurementQuotationService {
 	@Transactional
 	QuotationView stopRecommending(UUID requestId, UUID quotationId, InstitutionAccess access) {
 		ProcurementRequest request = this.requests.loadToWorkOn(requestId, access);
-		request.requireOpen();
+		request.requireQuotationsOpen();
 		ProcurementQuotation quotation = load(request, quotationId);
 		if (!quotation.isRecommended()) {
 			throw new NotFoundException("procurement.quotation-not-recommended",

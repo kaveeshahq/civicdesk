@@ -512,7 +512,7 @@ class ProcurementApiIT {
 		move(url, "SUBMITTED", null).andExpect(status().isOk())
 			.andExpect(jsonPath("$.status").value("SUBMITTED"))
 			.andExpect(jsonPath("$.submittedAt", notNullValue()))
-			.andExpect(jsonPath("$.nextStatuses", contains("DRAFT", "CANCELLED")));
+			.andExpect(jsonPath("$.nextStatuses", contains("DRAFT", "DEPARTMENT_APPROVED", "REJECTED", "CANCELLED")));
 		// What it asks for is fixed now.
 		asOfficer(put(url).content(change.formatted(2))).andExpect(status().isConflict())
 			.andExpect(jsonPath("$.code").value("procurement.not-draft"));
@@ -556,7 +556,10 @@ class ProcurementApiIT {
 			.andExpect(jsonPath("$.content[5].note").value("The budget was withdrawn."));
 		asOfficer(get(url + "/timeline?sort=occurredAt,desc"))
 			.andExpect(jsonPath("$.content[0].toStatus").value("CANCELLED"));
+		// Approving says more than a note, so it has a request of its own.
 		asOfficer(post(url + "/status").content("{\"status\": \"APPROVED\"}")).andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("procurement.status-has-own-request"));
+		asOfficer(post(url + "/status").content("{\"status\": \"PAID\"}")).andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("request.invalid"));
 	}
 

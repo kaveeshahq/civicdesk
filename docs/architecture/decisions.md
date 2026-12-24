@@ -751,3 +751,100 @@ Worked out while building 8C:
 - **Known limits:** nobody is notified (8E); no approval yet, so "submitted" is as far as a
   request goes (8D); one department per request; suppliers are free text, so the same
   supplier can be spelled two ways; items and quotations are not matched line by line.
+
+## 25. Procurement approval, ordering, receiving and assets
+
+Approved before building 8D:
+
+- **Stages:** Draft → Submitted → Department approved → Approved → Ordered → Received →
+  Closed, with Rejected and Cancelled as endings.
+- **Two approval steps.** First a Department Manager of the department the request is for,
+  then the Institution Administrator, whose approval is final. Each records who, when and an
+  optional note.
+- **Nobody approves their own request, without exception.** If a Department Manager wrote it,
+  or the department has no manager, the Institution Administrator takes the first step too.
+  If the Administrator wrote it, another Administrator must give the final approval. An
+  institution with one Administrator who writes requests therefore needs a second one. This
+  was weighed against letting the sole Administrator approve their own, and the strict rule
+  was kept: separating who asks from who approves is the whole point of an approval.
+- **An approver can approve, send back to draft with a note, or reject with a reason.**
+  Rejected is final.
+- **The final approval needs a recommended quotation** that is not withdrawn or expired and
+  is the cheapest or says why not. Its amount is kept as the approved amount. After the final
+  approval, items and quotations are locked.
+- **Ordering** records an order reference, the day and the expected delivery day;
+  **receiving** records the day and a delivery note or invoice reference, everything in one
+  go. Both are for IT Officers, Asset Managers and the Institution Administrator.
+- **Assets are entered from an item line, by a person, not automatically**, limited to the
+  line's quantity. The supplier, cost, purchase date and reference come from the request. The
+  request lists its assets; each asset shows which request it came from.
+- **Closing with a note** once received; **cancelling with a reason** until received.
+- **The linked case is told** when the request is approved, rejected, ordered and received.
+  The case is never moved.
+- **Left out:** budgets and vote codes, tender boards and committees, approval rules by
+  amount, part deliveries, invoices and payments, emails (8E).
+
+Worked out while building 8D:
+
+- **Two permissions, not the one that was approved**: `approve-department` for Department
+  Managers and `approve` for the Institution Administrator. With one permission the code
+  would have had to tell the steps apart by role name; with two, each step asks for its own
+  permission like everything else, and a role that should give only the final approval can
+  be made later without touching the rules.
+- **"Own department" means the department the manager is placed in**, compared with the
+  department the request is for, as with seeing a department's requests.
+- **The Administrator stands in only when nobody in the department can decide**, which is
+  worked out each time from the department's active members: no manager, or the only manager
+  wrote the request. While another manager can decide, the Administrator is told to wait.
+  Otherwise the first step would be optional whenever an Administrator was in a hurry.
+- **One person may take both steps** when the request is not theirs and they may decide each.
+  The two entries on the timeline still say so. Forbidding it would stop every request of a
+  department without a manager.
+- **The first step asks only whether the department wants it; the quotation is checked at the
+  final step.** Quotations often arrive between the two.
+- **An expired recommended quotation blocks the final approval.** In 8C an expired quotation
+  "still counts" for comparing. Committing the institution's money on a lapsed offer is
+  another matter: the supplier confirms it and the day is corrected, or another quotation is
+  recommended.
+- **The approved amount is copied, the quotation is pointed at.** The copy is what was
+  approved; the pointer is held by the database to a quotation of the same request.
+- **A request sent back loses the department's approval** and is decided afresh when handed
+  in again, because what it asks for may have changed. Whoever is to decide may send back,
+  and so may whoever works on the request.
+- **Once finally approved, only those who look after procurement cancel or close.** Before,
+  whoever wrote the request may give it up. After, an order may have to be called off, and
+  that is the job of whoever placed it.
+- **Approve, reject, order and receive have their own requests**; the general "move to stage"
+  request keeps handing in, sending back, cancelling and closing. Each of the four says more
+  than a note, and a body that means different things per stage is hard to validate and to
+  document.
+- **Nobody decides their own request in the database as well**, and each stage can only be
+  reached with the marks of the stages before it. A mistake in the application cannot leave
+  an approved request without an approver.
+- **Orders and receipts are not corrected afterwards.** A wrong one is cancelled, with the
+  reason, and the request made again. Editing them would need its own history, and this part
+  is large enough.
+- **Assets are entered while the request is Received, not after it is closed.** Closing says
+  "nothing more comes of this".
+- **The register enters the asset, not procurement.** The asset module offers one way in
+  (`AssetIntake`), keeps its own rules (asset number, inventory number, location, history)
+  and checks its own permission, so a purchased asset is in no way different from one typed
+  in by hand. Procurement only remembers which line it came from.
+- **The purchase date in the register is the day it arrived**, the purchase reference is the
+  order reference, and the cost is the line's estimated unit price unless the real unit cost
+  is given: the quotation's amount is for the whole offer and cannot be split per piece.
+- **An asset counts against its line even if its register entry is later withdrawn.** The
+  count says how many were entered, which is what stops a line being entered twice; undoing
+  one is rare enough to be handled by noting it.
+- **Entering an asset moves the request's version** and locks the request while the line is
+  counted, so two people entering the last piece at once cannot both succeed.
+- **`canDecide` is worked out per reader**, so a screen can show "waiting for you" without
+  knowing the rules. `nextStatuses` stays the same for everyone.
+- **The case is not told of the department's approval or of closing.** The first is a
+  half-way step that means little to whoever reported a fault; the second adds nothing after
+  "arrived". A cancellation is told at any stage after handing in.
+- **A rejected request stays in its asset's service history**, like a cancelled one.
+- **Known limits:** nobody is notified, so an approver learns of a waiting request by looking
+  (8E); an institution's only Administrator cannot have their own requests approved; no
+  approval rules by amount; no part deliveries; orders and receipts cannot be corrected; the
+  cost on an asset is an estimate unless typed in.

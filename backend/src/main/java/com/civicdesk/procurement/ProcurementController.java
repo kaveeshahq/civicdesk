@@ -117,7 +117,9 @@ class ProcurementController {
 	@PostMapping("/{id}/status")
 	@PreAuthorize(WRITE)
 	@Operation(summary = "Hand a request in (SUBMITTED, needs at least one item), send it back to be changed"
-			+ " (DRAFT, needs a note) or cancel it (CANCELLED, needs a note).")
+			+ " (DRAFT, needs a note; also open to whoever is to decide it), cancel it (CANCELLED, needs a note; once"
+			+ " approved, only for those who look after procurement) or close it once received (CLOSED, needs a"
+			+ " note). Approving, rejecting, ordering and receiving have requests of their own.")
 	public RequestView moveTo(@PathVariable UUID id, @Valid @RequestBody MoveRequest request,
 			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
 		return this.requests.moveTo(id, request.status(), request.note(), access);

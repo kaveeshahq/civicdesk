@@ -88,6 +88,15 @@ public final class Authorities {
 	/** See every procurement request and work on any of them. */
 	public static final String INSTITUTION_PROCUREMENT_MANAGE = "institution.procurement.manage";
 
+	/** Approve or reject the procurement requests made for the department they are placed in: the first step. */
+	public static final String INSTITUTION_PROCUREMENT_APPROVE_DEPARTMENT = "institution.procurement.approve-department";
+
+	/**
+	 * Give a procurement request its final approval, or reject it. Also stands in for the first
+	 * step where the department has nobody else who could take it.
+	 */
+	public static final String INSTITUTION_PROCUREMENT_APPROVE = "institution.procurement.approve";
+
 	private Authorities() {
 	}
 

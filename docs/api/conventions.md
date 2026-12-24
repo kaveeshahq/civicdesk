@@ -171,10 +171,10 @@ Roles and what they permit so far:
 
 | Role | Permissions |
 |---|---|
-| `INSTITUTION_ADMIN` | Everything the IT Officer has, plus `institution.member.manage`, `institution.structure.manage` and `institution.case.approve` |
+| `INSTITUTION_ADMIN` | Everything the IT Officer has, plus `institution.member.manage`, `institution.structure.manage`, `institution.case.approve` and `institution.procurement.approve` |
 | `IT_OFFICER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-all`, `institution.case.manage`, `institution.correspondence.view`, `institution.correspondence.manage`, `institution.transfer.view`, `institution.transfer.manage`, `institution.asset.view`, `institution.asset.manage`, `institution.asset.view-own`, `institution.incident.view`, `institution.incident.manage`, `institution.incident.view-current`, `institution.problem.view`, `institution.problem.manage`, `institution.procurement.request`, `institution.procurement.manage` |
 | `ASSET_MANAGER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.asset.view`, `institution.asset.manage`, `institution.asset.view-own`, `institution.incident.view-current`, `institution.procurement.request`, `institution.procurement.manage` |
-| `DEPARTMENT_MANAGER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-department`, `institution.case.approve`, `institution.asset.view-own`, `institution.asset.view-department`, `institution.incident.view-current`, `institution.procurement.request`, `institution.procurement.view-department` |
+| `DEPARTMENT_MANAGER` | `institution.member.view`, `institution.structure.view`, `institution.case.report`, `institution.case.view-department`, `institution.case.approve`, `institution.asset.view-own`, `institution.asset.view-department`, `institution.incident.view-current`, `institution.procurement.request`, `institution.procurement.view-department`, `institution.procurement.approve-department` |
 | `STAFF` | `institution.structure.view`, `institution.case.report`, `institution.asset.view-own`, `institution.incident.view-current` |
 
 A member may hold several roles; their permissions are added together.
@@ -323,7 +323,7 @@ A timeline entry:
 | `LETTER_LINKED`, `LETTER_UNLINKED`, `LETTER_SENT`, `LETTER_WITHDRAWN` | `note` describes the letter and what happened to it, for example `OUT-2026-0012 (BOR/IT/2026/118): Send the computer to Head Office for inspection. Sent on 2026-11-19 (POST).` Written by the correspondence register. |
 | `TRANSFER_LINKED`, `TRANSFER_UNLINKED`, `TRANSFER_DISPATCHED`, `TRANSFER_RECEIVED`, `TRANSFER_CORRECTED`, `TRANSFER_CANCELLED`, `TRANSFER_WITHDRAWN` | `note` describes the equipment transfer and what happened to it, for example `TR-2026-0015: Desktop computer, Dell OptiPlex 3080 (BOR/INV/2021/0456). Dispatched on 2026-12-18 from Polonnaruwa Rehabilitation Centre to Head Office, handed over by K. Perera, carried by S. Bandara (driver).` Written by the transfers module. A return is told with the same types, in its own words (`Sent back on …`, `Arrived back on …`). A dispatch or receipt that moves the case is followed by a `STATUS_CHANGED` entry whose note begins `Followed the transfer.` |
 | `INCIDENT_LINKED`, `INCIDENT_UNLINKED`, `INCIDENT_MITIGATED`, `INCIDENT_RESOLVED`, `INCIDENT_REOPENED`, `INCIDENT_WITHDRAWN` | `note` names the incident the case is part of and what happened to it, for example `INC-2026-0003: Network down at Polonnaruwa. Things work again for now. Use the spare switch in room 4.` Written by the incidents module. The workaround or the resolution is quoted, up to 1000 characters. None of these moves the case. |
-| `PROCUREMENT_SUBMITTED`, `PROCUREMENT_RETURNED`, `PROCUREMENT_CANCELLED` | `note` names the procurement request that came from the case and what happened to it, for example `PR-2026-0003: Replacement power supply (estimated Rs 12,500.00)`. Written by the procurement module, from the moment the request is handed in. None of these moves the case. |
+| `PROCUREMENT_SUBMITTED`, `PROCUREMENT_RETURNED`, `PROCUREMENT_APPROVED`, `PROCUREMENT_REJECTED`, `PROCUREMENT_ORDERED`, `PROCUREMENT_RECEIVED`, `PROCUREMENT_CANCELLED` | `note` names the procurement request that came from the case and what happened to it, for example `PR-2026-0003: Replacement power supply (estimated Rs 12,500.00)` or `PR-2026-0003: Replacement power supply. Approved, to be bought from Lanka Computers for Rs 12,500.00`. Written by the procurement module, from the moment the request is handed in. None of these moves the case. |
 
 - Whoever can see a case sees its whole timeline; there are no private comments.
 - A comment changes nothing about the case itself, not even its `version`.
@@ -996,7 +996,8 @@ is **right now** when that is somewhere else.
 - Withdrawn maintenance records are left out. Cancelled and withdrawn cases, transfers and
   incidents are listed with that stage, because they did name the asset, and so are problems.
   A procurement request is listed from the moment it is handed in, and stays if it is
-  cancelled afterwards.
+  cancelled or rejected afterwards. An asset that was bought under a request lists that
+  request as well, as `Bought under this request: …`.
 - A long account of the work is cut to 200 characters here; the record has all of it.
 - Within one day, what was written down last comes first, so a busy day still reads in order.
 - **Who sees it:** everyone who may see the register. It shows a case's number, title and
@@ -1500,8 +1501,9 @@ Error codes: `problem.not-found`, `problem.stale-version`, and those named above
 Under `/api/v1/institutions/{institutionId}/procurement-requests`. A procurement request asks
 for something to be bought: equipment, software or a licence, a repair by someone outside. It
 says what is wanted, item by item, why, and for which department, and it gathers the
-quotations suppliers gave. **CivicDesk follows the request; it does not replace procurement
-regulations or the accounts.** Approval, ordering and receiving come with the next part.
+quotations suppliers gave. Once handed in it is approved in two steps, ordered, received and
+closed, and what arrived is entered in the asset register. **CivicDesk follows the request; it
+does not replace procurement regulations or the accounts.**
 
 **Who has to do with requests**
 
@@ -1509,7 +1511,9 @@ regulations or the accounts.** Approval, ordering and receiving come with the ne
 |---|---|---|
 | `institution.procurement.request` | Institution Administrator, IT Officer, Asset Manager, Department Manager | Write requests, and see and work on their own |
 | `institution.procurement.view-department` | Department Manager | See the requests made for the department they are placed in |
-| `institution.procurement.manage` | Institution Administrator, IT Officer, Asset Manager | See every request and work on any of them |
+| `institution.procurement.manage` | Institution Administrator, IT Officer, Asset Manager | See every request and work on any of them; order, receive and close |
+| `institution.procurement.approve-department` | Department Manager | Approve or reject the requests made for the department they are placed in: the first step |
+| `institution.procurement.approve` | Institution Administrator | Give the final approval, or reject; stand in for the first step where the department has nobody else |
 
 - Ordinary staff get `403 auth.forbidden` on everything here. They report a case, and IT staff
   write the request when something has to be bought.
@@ -1518,6 +1522,8 @@ regulations or the accounts.** Approval, ordering and receiving come with the ne
 - **Seeing is not changing.** A Department Manager reads the requests of their department, but
   changes only those they wrote: anything else answers `403 procurement.change-not-allowed`.
   "Working on" a request below means: whoever wrote it, and those who look after procurement.
+- **Looking after procurement is not deciding it.** IT Officers and Asset Managers work on
+  every request and neither approve nor reject any.
 - Drafts are seen by the same people as any other request.
 
 | Method and path | Purpose |
@@ -1526,7 +1532,12 @@ regulations or the accounts.** Approval, ordering and receiving come with the ne
 | `GET /?status=&kind=&departmentId=&requestedBy=&mine=&caseId=&assetId=&q=&page=&size=&sort=` | List the requests the member may see, most recently written first. `mine=true` narrows to their own. `q` matches text in the request number or the title. Sortable by `createdAt`, `requestNumber`, `neededBy`. |
 | `GET /{id}` | Get one request, with its items. |
 | `PUT /{id}` | Change a draft. Body as for `POST`, plus `version`. |
-| `POST /{id}/status` | Hand it in, send it back or cancel it. Body: `status`; optional `note`. |
+| `POST /{id}/status` | Hand it in, send it back, cancel it or close it. Body: `status` (`SUBMITTED`, `DRAFT`, `CANCELLED` or `CLOSED`); optional `note`. |
+| `POST /{id}/approve` | Approve it at the step it is waiting for. Body: optional `note` (send `{}` for none). |
+| `POST /{id}/reject` | Reject it at the step it is waiting for. Body: `{"reason"}`. |
+| `POST /{id}/order` | Note that it was ordered. Body: `orderReference`, `orderedOn`; optional `expectedOn`. |
+| `POST /{id}/receipt` | Note that what was ordered arrived. Body: `receivedOn`; optional `reference`, `note`. |
+| `POST /{id}/assets` | Enter one piece of what arrived in the asset register. Body: `lineNumber`, `category`, `locationId`; optional `description`, `serialNumber`, `inventoryNumber`, `warrantyUntil`, `unitCost`, `notes`. Answers `201`. |
 | `GET /{id}/timeline?page=&size=&sort=` | Everything that has happened to the request, oldest first (`sort=occurredAt,desc` for newest first). Default `size` is 50. |
 | `GET /{id}/quotations` | The quotations of the request, in the order they were added, withdrawn ones included. A plain list. |
 | `POST /{id}/quotations` | Add what a supplier offered. Body: `supplier`, `quotedOn`, `amount`; optional `supplierReference`, `validUntil`, `note`. Answers `201`. |
@@ -1539,13 +1550,15 @@ regulations or the accounts.** Approval, ordering and receiving come with the ne
 | `GET /{id}/quotations/{quotationId}/files/{fileId}/content` | Download a file. |
 | `POST /{id}/quotations/{quotationId}/files/{fileId}/withdraw` | Mark a file as attached by mistake. Body: `{"reason"}`. |
 
-Reading needs any of the three permissions; writing needs `request` or `manage`.
+Reading needs `request`, `view-department` or `manage`; writing needs `request` or `manage`.
+Approving and rejecting need one of the two `approve` permissions; ordering, receiving and
+entering assets need `manage`.
 
 ```json
 {
   "id": "…",
   "requestNumber": "PR-2026-0003",
-  "status": "SUBMITTED",
+  "status": "RECEIVED",
   "kind": "EQUIPMENT",
   "title": "Replacement power supply",
   "justification": "The power supply of the core switch failed and cannot be repaired.",
@@ -1555,16 +1568,26 @@ Reading needs any of the three permissions; writing needs `request` or `manage`.
   "asset": { "id": "…", "assetNumber": "AST-0042", "description": "Cisco Catalyst 2960 switch" },
   "requestedBy": { "membershipId": "…", "displayName": "Nimal Silva" },
   "items": [
-    { "lineNumber": 1, "description": "Power supply PWR-C2-640WAC", "quantity": 2, "estimatedUnitPrice": 6250.50, "estimatedTotal": 12501.00 },
-    { "lineNumber": 2, "description": "Rack fan", "quantity": 3, "estimatedUnitPrice": 1500.00, "estimatedTotal": 4500.00 }
+    { "lineNumber": 1, "description": "Power supply PWR-C2-640WAC", "quantity": 2, "estimatedUnitPrice": 6250.50, "estimatedTotal": 12501.00, "registeredCount": 1 },
+    { "lineNumber": 2, "description": "Rack fan", "quantity": 3, "estimatedUnitPrice": 1500.00, "estimatedTotal": 4500.00, "registeredCount": 0 }
   ],
   "estimatedTotal": 17001.00,
   "quotationCount": 2,
   "recommendation": { "quotationId": "…", "supplier": "Lanka Computers", "amount": 12500.00, "reason": "They hold the part in stock.", "cheapest": false },
   "submittedAt": "…",
+  "departmentApproval": { "by": { "membershipId": "…", "displayName": "Chandra Bandara" }, "at": "…", "note": "The switch serves the whole floor." },
+  "approval": { "by": { "membershipId": "…", "displayName": "Kamala Perera" }, "at": "…", "note": null, "quotationId": "…", "supplier": "Lanka Computers", "amount": 12500.00 },
+  "rejection": null,
+  "order": { "reference": "PO/2026/118", "orderedOn": "2026-12-28", "expectedOn": "2027-01-11" },
+  "receipt": { "receivedOn": "2027-01-08", "reference": "GRN-0457" },
+  "registeredAssets": [
+    { "lineNumber": 1, "id": "…", "assetNumber": "AST-0107", "description": "Power supply PWR-C2-640WAC", "registeredBy": { "membershipId": "…", "displayName": "Padma Wijesinghe" }, "registeredAt": "…" }
+  ],
   "cancelledReason": null,
-  "nextStatuses": [ "DRAFT", "CANCELLED" ],
-  "version": 2,
+  "closingNote": null,
+  "nextStatuses": [ "CLOSED" ],
+  "canDecide": false,
+  "version": 7,
   "createdAt": "…",
   "updatedAt": "…"
 }
@@ -1598,24 +1621,128 @@ Reading needs any of the three permissions; writing needs `request` or `manage`.
 | Stage | Meaning | Can become |
 |---|---|---|
 | `DRAFT` | Being written. Nobody has been asked for anything yet | `SUBMITTED`, `CANCELLED` |
-| `SUBMITTED` | Handed in. What it asks for is fixed | `DRAFT` (sent back to be changed), `CANCELLED` |
+| `SUBMITTED` | Handed in. What it asks for is fixed. Waiting for the department | `DEPARTMENT_APPROVED`, `DRAFT` (sent back to be changed), `REJECTED`, `CANCELLED` |
+| `DEPARTMENT_APPROVED` | The department agrees. Waiting for the institution's final approval | `APPROVED`, `DRAFT`, `REJECTED`, `CANCELLED` |
+| `APPROVED` | Approved, on one quotation. To be ordered | `ORDERED`, `CANCELLED` |
+| `ORDERED` | Ordered from the supplier | `RECEIVED`, `CANCELLED` |
+| `RECEIVED` | What was ordered has arrived | `CLOSED` |
+| `CLOSED` | Finished. Final | - |
+| `REJECTED` | Refused by an approver. Final | - |
 | `CANCELLED` | Given up. Final | - |
 
-- `nextStatuses` lists where the request can go from where it is. Any other move answers
-  `409 procurement.invalid-status-transition`.
+- `nextStatuses` lists where the request can go from where it is, whoever is reading. Any
+  other move answers `409 procurement.invalid-status-transition`.
+- **`POST /{id}/status` hands in, sends back, cancels and closes.** The other stages are
+  reached through their own requests, because each says more than a note; asking for them
+  here answers `400 procurement.status-has-own-request`.
 - **Handing in needs at least one item** (`409 procurement.items-required`).
-- **Sending back and cancelling need `note`** saying why (`400 procurement.note-required`).
-  The note of a cancellation becomes `cancelledReason`.
+- **Sending back, cancelling and closing need `note`** (`400 procurement.note-required`).
+  The note of a cancellation becomes `cancelledReason`, that of closing `closingNote`.
 - **A submitted request is fixed**: `PUT /{id}` answers `409 procurement.not-draft`. To change
   it, send it back to `DRAFT`. Quotations are another matter: they can be added, corrected,
-  withdrawn and recommended while the request is a draft and after it is handed in.
+  withdrawn and recommended until the request has its final approval.
 - `submittedAt` says when it was handed in. Sending it back clears it. A cancelled request
   keeps it, so it shows whether it was ever handed in.
-- Nothing more can be done to a cancelled request (`409 procurement.cancelled`). It can still
-  be read, files and all. A request entered by mistake is cancelled with that reason; nothing
-  is deleted.
+- **Whoever works on a request may send it back, and so may whoever is to decide it.** A
+  request sent back loses the department's approval: handed in again, it is decided afresh.
+- **Cancelling** is for whoever works on the request until it has its final approval. From
+  then on only those who look after procurement cancel it, as an order may have to be called
+  off (`403 procurement.change-not-allowed`). Once it has arrived there is nothing to cancel.
+- **Closing** is for those who look after procurement, once the request is `RECEIVED`.
+- Nothing more can be done to a request that is cancelled, rejected or closed
+  (`409 procurement.cancelled`, `procurement.rejected`, `procurement.closed`). It can still be
+  read, files and all. A request entered by mistake is cancelled with that reason; nothing is
+  deleted.
 - **There is no fixed number of quotations.** How many are needed depends on the value and on
   the regulations. The request shows how many it has (`quotationCount`).
+
+**Approving and rejecting**
+
+A request is approved in two steps: first by its department, then finally by the institution.
+
+| Step | The request is | Who decides |
+|---|---|---|
+| 1 | `SUBMITTED` | A Department Manager placed in the department the request is for |
+| 2 | `DEPARTMENT_APPROVED` | An Institution Administrator |
+
+- `POST /{id}/approve` approves at the step the request is waiting for, and
+  `POST /{id}/reject` rejects at either. **A rejection needs `reason` and is final**: what is
+  still wanted is asked for again in a new request. To have something changed instead, send
+  the request back to `DRAFT` with a note.
+- **Nobody decides a request they wrote themselves** (`403 procurement.own-request`), at
+  either step, whatever roles they hold. The database holds this rule as well.
+- **An Institution Administrator stands in for the department** when nobody there can decide:
+  the department has no manager, or its only manager wrote the request. While another
+  manager of the department can decide, the Administrator waits
+  (`403 procurement.department-decides-first`).
+- **A request an Institution Administrator wrote needs another Administrator** for the final
+  approval. An institution whose only Administrator writes requests cannot have them approved
+  until it has a second one.
+- One person may take both steps, one after the other, if the request is not theirs and they
+  may decide each.
+- Anyone else who holds an approve permission and may see the request gets
+  `403 procurement.decision-not-allowed`: a manager of another department, a manager at the
+  final step, or anyone when the request is not waiting for a decision.
+- **`canDecide`** on a request says whether whoever is reading may approve or reject it now.
+  It is worked out for each reader, in lists as well.
+- **The department's approval asks only whether the department wants it.** It needs no
+  quotation.
+- **The final approval is given on one quotation: the recommended one.** It needs a
+  recommended quotation (`409 procurement.recommendation-required`) that is still valid
+  (`409 procurement.quotation-expired`) and is the cheapest or says why not
+  (`409 procurement.recommendation-unexplained`).
+- The request keeps both decisions: `departmentApproval` and `approval` say who, when and
+  what was said. `approval` also names the quotation and holds its amount as it was approved.
+  `rejection` says who rejected it, when and, as its `note`, why.
+- **Once finally approved, the quotations are fixed**: adding, correcting, withdrawing and
+  recommending one, and attaching or withdrawing its files, answer
+  `409 procurement.quotations-fixed`.
+
+**Ordering and receiving**
+
+For those who look after procurement (`institution.procurement.manage`).
+
+- `POST /{id}/order` notes that an `APPROVED` request was ordered: `orderReference` (the
+  number of the purchase order, required, up to 100 characters), `orderedOn` (not in the
+  future: `400 procurement.order-date-in-future`) and, if known, `expectedOn`, the day the
+  delivery is expected (not before `orderedOn`: `400 procurement.expected-before-order`).
+  The supplier is that of the approved quotation.
+- `POST /{id}/receipt` notes that what was ordered arrived: `receivedOn` (not in the future
+  and not before `orderedOn`: `400 procurement.receipt-date-in-future`,
+  `procurement.receipt-before-order`), optionally `reference` (the number of the delivery
+  note or invoice) and a `note`.
+- **Everything is received in one go.** Part deliveries are not followed.
+- An order or a receipt that was noted wrongly cannot be corrected afterwards. Before it has
+  arrived the request can be cancelled, with the reason, and asked for again.
+- The request shows them as `order` and `receipt`.
+
+**Entering what arrived in the asset register**
+
+- `POST /{id}/assets` enters **one piece** of an item line as an asset, once the request is
+  `RECEIVED` (`409 procurement.not-received` before, `409 procurement.closed` after). It is
+  for those who look after procurement, and the register is asked too: without
+  `institution.asset.manage` it answers `403 asset.register-not-allowed`.
+- The body names the line (`lineNumber`; `404 procurement.item-not-found`) and says what the
+  register cannot know: `category` and `locationId` (the store or place it was put), and where
+  there is one, `serialNumber`, `inventoryNumber`, `warrantyUntil` and `notes`. `description`
+  defaults to that of the line.
+- **The rest is taken from the request**: the supplier is that of the approved quotation, the
+  purchase date is the day it arrived, the purchase reference is the order reference. The
+  purchase cost is `unitCost` if sent, otherwise the line's estimated unit price.
+- The asset is registered like any other (see Assets): `IN_STORE`, in `GOOD` condition, with
+  the next asset number, and its history says which request it was bought under. From there
+  it is assigned and moved as usual. The rules of the register apply
+  (`409 asset.inventory-number-taken`, `404 location.not-found`, `409 location.inactive`).
+- **A line cannot give more assets than its quantity**
+  (`409 procurement.line-fully-registered`). An asset counts against its line even if its
+  register entry is withdrawn afterwards.
+- **Nothing is entered by itself.** Software, licences, repairs and consumables are bought
+  without becoming assets, so a request can be closed with nothing entered.
+- It answers `201` with
+  `{ "lineNumber", "id", "assetNumber", "description", "registeredBy", "registeredAt" }` and a
+  `Location` header pointing at the new asset. The request lists what was entered as
+  `registeredAssets`, and each item shows how many pieces of it were entered as
+  `registeredCount`. Entering an asset moves the request's `version`.
 
 **Changing a draft**
 
@@ -1703,8 +1830,9 @@ They follow the rules of the scans of letters (see Scanned copies under Letters)
   Files are always sent as a download.
 - A file attached by mistake is withdrawn with a reason. It stays listed and can no longer be
   downloaded (`409 procurement.file-withdrawn`); the same scan can then be attached again.
-- Nothing can be attached to a withdrawn quotation, and nothing attached or withdrawn on a
-  cancelled request. Files of a cancelled request can still be downloaded.
+- Nothing can be attached to a withdrawn quotation, and nothing attached or withdrawn once
+  the request has its final approval or is cancelled or rejected. The files can still be
+  downloaded at every stage.
 - An unknown file answers `404 procurement.file-not-found`.
 
 A file is
@@ -1713,14 +1841,18 @@ A file is
 **What the case and the asset are told**
 
 - **The case a request came from is told from the moment the request is handed in** (see
-  Cases): `PROCUREMENT_SUBMITTED`, `PROCUREMENT_RETURNED` and `PROCUREMENT_CANCELLED`, with
-  the request number, its title and what was said. Whoever follows the case reads there that
-  something is being bought for it, without being let into the request. A draft tells the
-  case nothing, and neither does cancelling a draft. The case is never moved.
+  Cases): `PROCUREMENT_SUBMITTED`, `PROCUREMENT_RETURNED`, `PROCUREMENT_APPROVED` (the final
+  approval, with the supplier and the amount), `PROCUREMENT_REJECTED`, `PROCUREMENT_ORDERED`,
+  `PROCUREMENT_RECEIVED` and `PROCUREMENT_CANCELLED`, with the request number, its title and
+  what was said. Whoever follows the case reads there how far the purchase is, without being
+  let into the request. A draft tells the case nothing, and neither does cancelling a draft.
+  The department's approval and closing are not told. The case is never moved.
 - `GET /?caseId=` lists the requests that came from a case, for those who may see them.
 - **A request that names an asset appears in that asset's service history** (kind
-  `PROCUREMENT`) once it is handed in, and stays there if it is cancelled afterwards. A draft
-  does not appear.
+  `PROCUREMENT`) once it is handed in, and stays there if it is cancelled or rejected
+  afterwards. A draft does not appear.
+- **An asset entered from a request shows that request in its service history** too, as
+  `Bought under this request: …`, on the day the request was handed in.
 
 **The timeline**
 
@@ -1731,13 +1863,14 @@ A timeline entry is
 |---|---|
 | `RECORDED` | `toStatus` (`DRAFT`) |
 | `DETAILS_CHANGED` | `note` lists what changed |
-| `STATUS_CHANGED` | `fromStatus`, `toStatus`; `note` holds what was said about the move |
+| `STATUS_CHANGED` | `fromStatus`, `toStatus`; `note` holds what was said about the move. A final approval names the quotation it was given on, an order the reference, the supplier and the days, a receipt the day and the delivery note |
 | `QUOTATION_ADDED` | `note` describes the quotation, for example `Lanka Computers, Rs 12,500.00 (ref Q-118)` |
 | `QUOTATION_CHANGED` | `note` names the supplier and what changed |
 | `QUOTATION_WITHDRAWN` | `note` describes the quotation and gives the reason |
 | `QUOTATION_RECOMMENDED` | `note` describes the quotation, says if it is the cheapest, and gives the reason if there is one |
 | `RECOMMENDATION_REMOVED` | `note` describes the quotation that is no longer recommended |
 | `FILE_ADDED`, `FILE_WITHDRAWN` | `note` names the supplier and the file, and the reason for a withdrawal |
+| `ASSET_REGISTERED` | `note` names the asset and the line, for example `AST-0107: Power supply PWR-C2-640WAC (line 1)` |
 
 Entries are only ever added.
 

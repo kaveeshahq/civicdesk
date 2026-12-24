@@ -4,7 +4,7 @@ package com.civicdesk.asset;
  * What kind of equipment an asset is. The list is the same for every institution; anything it
  * does not name is {@link #OTHER}, and the description says what it is.
  */
-enum AssetCategory {
+public enum AssetCategory {
 
 	DESKTOP("Desktop computer"),
 

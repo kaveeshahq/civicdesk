@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import com.civicdesk.accesscontrol.MemberDirectory;
 import com.civicdesk.accesscontrol.MemberRef;
@@ -48,7 +49,9 @@ import org.springframework.util.StringUtils;
 
 /**
  * Use cases for the procurement requests of the current institution: writing them, changing
- * drafts, handing them in, sending them back and cancelling them.
+ * drafts, handing them in, sending them back, cancelling and closing them. Deciding them is
+ * {@link ProcurementApprovalService}; ordering, receiving and what came of them is
+ * {@link ProcurementPurchaseService}.
  *
  * <p>The controller lets in everyone who may have anything to do with requests. Which request
  * a member may see, and which they may work on, is decided here, by
@@ -82,6 +85,10 @@ class ProcurementService {
 
 	private final AssetDirectory assets;
 
+	private final ProcurementAssetRepository boughtAssets;
+
+	private final ProcurementDecisions decisions;
+
 	private final EntityManager entityManager;
 
 	private final ZoneId timeZone;
@@ -90,7 +97,8 @@ class ProcurementService {
 	ProcurementService(ProcurementRequestRepository requests, ProcurementItemRepository items,
 			ProcurementQuotationRepository quotations, ProcurementActivityRepository activities,
 			ProcurementNumbers numbers, MemberDirectory members, OrganizationDirectory organization,
-			CaseDirectory cases, CaseTimeline caseTimeline, AssetDirectory assets, EntityManager entityManager,
+			CaseDirectory cases, CaseTimeline caseTimeline, AssetDirectory assets,
+			ProcurementAssetRepository boughtAssets, ProcurementDecisions decisions, EntityManager entityManager,
 			@Value("${civicdesk.time-zone:Asia/Colombo}") String timeZone) {
 		this.requests = requests;
 		this.items = items;
@@ -102,6 +110,8 @@ class ProcurementService {
 		this.cases = cases;
 		this.caseTimeline = caseTimeline;
 		this.assets = assets;
+		this.boughtAssets = boughtAssets;
+		this.decisions = decisions;
 		this.entityManager = entityManager;
 		this.timeZone = ZoneId.of(timeZone);
 	}
@@ -129,12 +139,12 @@ class ProcurementService {
 			this.items.save(ProcurementItem.of(request.getId(), i + 1, lines.get(i)));
 		}
 		this.items.flush();
-		return describe(request);
+		return describe(request, access);
 	}
 
 	@Transactional(readOnly = true)
 	RequestView get(UUID id, InstitutionAccess access) {
-		return describe(loadVisible(id, access));
+		return describe(loadVisible(id, access), access);
 	}
 
 	/** The requests the member may see, narrowed by what was asked for. */
@@ -148,7 +158,7 @@ class ProcurementService {
 		}
 		Page<ProcurementRequest> page = this.requests
 			.findAll(ProcurementVisibility.visibleTo(access).and(matching(filter, access)), pageable);
-		List<RequestView> views = describe(page.getContent());
+		List<RequestView> views = describe(page.getContent(), access);
 		return page.map((request) -> views.get(page.getContent().indexOf(request)));
 	}
 
@@ -187,7 +197,7 @@ class ProcurementService {
 			changes.add(itemsChanged);
 		}
 		if (changes.isEmpty()) {
-			return describe(request);
+			return describe(request, access);
 		}
 		if (saidOfItself) {
 			this.requests.saveAndFlush(request);
@@ -199,17 +209,23 @@ class ProcurementService {
 			this.entityManager.lock(request, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
 		}
 		note(request, ProcurementActivityType.DETAILS_CHANGED, access, String.join("; ", changes));
-		return describe(request);
+		return describe(request, access);
 	}
 
 	/**
-	 * Hands a request in, sends it back to be changed, or cancels it. A case the request came
-	 * from is told, from the moment the request is handed in.
-	 * @param note what there is to say about the move; needed to send back or cancel
+	 * Hands a request in, sends it back to be changed, cancels it or closes it. A case the
+	 * request came from is told, from the moment the request is handed in.
+	 *
+	 * <p>Whoever wrote a request, and those who look after procurement, hand it in, take it back
+	 * and cancel it. Whoever is to decide it may also send it back. Once it has its final
+	 * approval there is an order to answer for, so only those who look after procurement cancel
+	 * or close it.
+	 * @param note what there is to say about the move; needed for everything but handing in
 	 */
 	@Transactional
 	RequestView moveTo(UUID id, ProcurementStatus to, String note, InstitutionAccess access) {
-		ProcurementRequest request = loadToWorkOn(id, access);
+		ProcurementRequest request = loadVisible(id, access);
+		requireMayMove(request, to, access);
 		List<ProcurementItem> asked = this.items
 			.findByRequestIdAndRemovedAtIsNullOrderByLineNumberAsc(request.getId());
 		ProcurementStatus from = request.moveTo(to, note, asked.size(), now());
@@ -220,23 +236,55 @@ class ProcurementService {
 		String said = ProcurementRequest.tidy(note);
 		this.activities
 			.save(ProcurementActivity.statusChanged(request.getId(), access.membershipId(), from, to, said));
-		if (request.getCaseId() != null) {
-			switch (to) {
-				case SUBMITTED -> this.caseTimeline.recordProcurement(request.getCaseId(),
-						CaseProcurementEvent.SUBMITTED, access.membershipId(),
-						request.described() + " (estimated " + Money.rupees(total(asked)) + ")");
-				case DRAFT -> this.caseTimeline.recordProcurement(request.getCaseId(), CaseProcurementEvent.RETURNED,
-						access.membershipId(), request.described() + ". Sent back to be changed: " + said);
-				case CANCELLED -> {
-					// A draft that is given up was never anybody else's business.
-					if (from == ProcurementStatus.SUBMITTED) {
-						this.caseTimeline.recordProcurement(request.getCaseId(), CaseProcurementEvent.CANCELLED,
-								access.membershipId(), request.described() + ". Cancelled: " + said);
-					}
+		switch (to) {
+			case SUBMITTED -> tellCase(request, CaseProcurementEvent.SUBMITTED, access,
+					" (estimated " + Money.rupees(total(asked)) + ")");
+			case DRAFT -> tellCase(request, CaseProcurementEvent.RETURNED, access, ". Sent back to be changed: " + said);
+			case CANCELLED -> {
+				// A draft that is given up was never anybody else's business.
+				if (from != ProcurementStatus.DRAFT) {
+					tellCase(request, CaseProcurementEvent.CANCELLED, access, ". Cancelled: " + said);
 				}
 			}
+			default -> {
+			}
 		}
-		return describe(request);
+		return describe(request, access);
+	}
+
+	private void requireMayMove(ProcurementRequest request, ProcurementStatus to, InstitutionAccess access) {
+		boolean looksAfter = access.may(Authorities.INSTITUTION_PROCUREMENT_MANAGE);
+		boolean allowed = switch (to) {
+			case SUBMITTED -> ProcurementVisibility.canWorkOn(access, request);
+			case DRAFT -> ProcurementVisibility.canWorkOn(access, request)
+					|| this.decisions.readerFor(access).mayDecide(request);
+			case CANCELLED -> request.getStatus().isApproved() ? looksAfter
+					: ProcurementVisibility.canWorkOn(access, request);
+			case CLOSED -> looksAfter;
+			default -> throw new InvalidRequestException("procurement.status-has-own-request",
+					"A request becomes " + to + " through a request of its own: approving, rejecting, ordering and"
+							+ " receiving each say more than a note.");
+		};
+		if (!allowed) {
+			throw new ForbiddenException("procurement.change-not-allowed",
+					(request.getStatus().isApproved() || to == ProcurementStatus.CLOSED)
+							? "Once " + request.getRequestNumber()
+									+ " is approved, only those who look after procurement can cancel or close it."
+							: "Only whoever wrote " + request.getRequestNumber()
+									+ " and those who look after procurement can change it.");
+		}
+	}
+
+	/**
+	 * Notes on the timeline of the case a request came from what happened to the request. Does
+	 * nothing for a request that came from no case.
+	 * @param what what happened, as it follows the request's number and title
+	 */
+	void tellCase(ProcurementRequest request, CaseProcurementEvent event, InstitutionAccess access, String what) {
+		if (request.getCaseId() != null) {
+			this.caseTimeline.recordProcurement(request.getCaseId(), event, access.membershipId(),
+					request.described() + what);
+		}
 	}
 
 	/** Everything that has happened to a request, oldest first unless asked otherwise. */
@@ -323,7 +371,7 @@ class ProcurementService {
 	 * The rule is checked when the quotation is recommended; this catches a cheaper one that
 	 * was added afterwards.
 	 */
-	private void requireRecommendationExplained(ProcurementRequest request) {
+	void requireRecommendationExplained(ProcurementRequest request) {
 		List<ProcurementQuotation> current = this.quotations.findByRequestIdAndWithdrawnAtIsNull(request.getId());
 		Optional<ProcurementQuotation> recommended = current.stream()
 			.filter(ProcurementQuotation::isRecommended)
@@ -369,7 +417,7 @@ class ProcurementService {
 				: "Items changed";
 	}
 
-	private static BigDecimal total(Collection<ProcurementItem> lines) {
+	static BigDecimal total(Collection<ProcurementItem> lines) {
 		return lines.stream().map(ProcurementItem::total).reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2);
 	}
 
@@ -387,27 +435,44 @@ class ProcurementService {
 		return (asset != null) ? asset.assetNumber() : "(unknown asset)";
 	}
 
-	RequestView describe(ProcurementRequest request) {
-		return describe(List.of(request)).get(0);
+	RequestView describe(ProcurementRequest request, InstitutionAccess reader) {
+		return describe(List.of(request), reader).get(0);
 	}
 
 	/**
 	 * Gathers what is needed to show requests: the people's names, the department, case and
-	 * asset, the items and the quotations. Each is fetched once for the whole list.
+	 * asset, the items, the quotations and the assets that came of them. Each is fetched once
+	 * for the whole list.
+	 * @param reader who they are shown to, which decides whether they may decide them
 	 */
-	private List<RequestView> describe(List<ProcurementRequest> found) {
+	private List<RequestView> describe(List<ProcurementRequest> found, InstitutionAccess reader) {
 		if (found.isEmpty()) {
 			return List.of();
 		}
 		List<UUID> ids = found.stream().map(ProcurementRequest::getId).toList();
-		Map<UUID, MemberRef> names = this.members
-			.findByIds(found.stream().map(ProcurementRequest::getRequestedBy).distinct().toList());
+		Map<UUID, List<ProcurementAsset>> bought = this.boughtAssets
+			.findByRequestIdInOrderByRegisteredAtAscIdAsc(ids)
+			.stream()
+			.collect(Collectors.groupingBy(ProcurementAsset::getRequestId));
+		List<ProcurementAsset> allBought = bought.values().stream().flatMap(List::stream).toList();
+		Map<UUID, MemberRef> names = this.members.findByIds(Stream
+			.concat(found.stream()
+				.flatMap((request) -> Stream.of(request.getRequestedBy(), request.getDepartmentApprovedBy(),
+						request.getApprovedBy(), request.getRejectedBy())),
+					allBought.stream().map(ProcurementAsset::getRegisteredBy))
+			.filter(Objects::nonNull)
+			.distinct()
+			.toList());
 		Map<UUID, UnitRef> departments = this.organization
 			.findDepartments(found.stream().map(ProcurementRequest::getDepartmentId).distinct().toList());
 		Map<UUID, CaseRef> linked = this.cases.findByIds(
 				found.stream().map(ProcurementRequest::getCaseId).filter(Objects::nonNull).distinct().toList());
-		Map<UUID, AssetRef> named = this.assets.findByIds(
-				found.stream().map(ProcurementRequest::getAssetId).filter(Objects::nonNull).distinct().toList());
+		Map<UUID, AssetRef> named = this.assets.findByIds(Stream
+			.concat(found.stream().map(ProcurementRequest::getAssetId),
+					allBought.stream().map(ProcurementAsset::getAssetId))
+			.filter(Objects::nonNull)
+			.distinct()
+			.toList());
 		Map<UUID, List<ProcurementItem>> lines = this.items
 			.findByRequestIdInAndRemovedAtIsNullOrderByLineNumberAsc(ids)
 			.stream()
@@ -415,15 +480,28 @@ class ProcurementService {
 		Map<UUID, List<ProcurementQuotation>> offers = this.quotations.findByRequestIdInAndWithdrawnAtIsNull(ids)
 			.stream()
 			.collect(Collectors.groupingBy(ProcurementQuotation::getRequestId));
+		ProcurementDecisions.Reader deciding = this.decisions.readerFor(reader);
 		return found.stream().map((request) -> {
 			List<ProcurementItem> asked = lines.getOrDefault(request.getId(), List.of());
 			List<ProcurementQuotation> current = offers.getOrDefault(request.getId(), List.of());
+			List<ProcurementAsset> arrived = bought.getOrDefault(request.getId(), List.of());
+			Map<UUID, Integer> lineOf = asked.stream()
+				.collect(Collectors.toMap(ProcurementItem::getId, ProcurementItem::getLineNumber));
 			Recommendation recommendation = current.stream()
 				.filter(ProcurementQuotation::isRecommended)
 				.findFirst()
 				.map((quotation) -> new Recommendation(quotation.getId(), quotation.getSupplier(),
 						quotation.getAmount(), quotation.getRecommendedReason(), isCheapest(quotation, current)))
 				.orElse(null);
+			Approval approval = (request.getApprovedAt() == null) ? null
+					: new Approval(Person.of(names.get(request.getApprovedBy())), request.getApprovedAt(),
+							request.getApprovalNote(), request.getApprovedQuotationId(),
+							current.stream()
+								.filter((quotation) -> quotation.getId().equals(request.getApprovedQuotationId()))
+								.map(ProcurementQuotation::getSupplier)
+								.findFirst()
+								.orElse(null),
+							request.getApprovedAmount());
 			return new RequestView(request.getId(), request.getRequestNumber(), request.getStatus(),
 					request.getKind(), request.getTitle(), request.getJustification(),
 					DepartmentLink.of(departments.get(request.getDepartmentId())), request.getNeededBy(),
@@ -432,10 +510,27 @@ class ProcurementService {
 					Person.of(names.get(request.getRequestedBy())),
 					asked.stream()
 						.map((item) -> new ItemView(item.getLineNumber(), item.getDescription(), item.getQuantity(),
-								item.getEstimatedUnitPrice(), item.total().setScale(2)))
+								item.getEstimatedUnitPrice(), item.total().setScale(2),
+								arrived.stream().filter((asset) -> asset.getItemId().equals(item.getId())).count()))
 						.toList(),
 					total(asked), current.size(), recommendation, request.getSubmittedAt(),
-					request.getCancelledReason(), request.getStatus().next().stream().sorted().toList(),
+					(request.getDepartmentApprovedAt() != null)
+							? new Decision(Person.of(names.get(request.getDepartmentApprovedBy())),
+									request.getDepartmentApprovedAt(), request.getDepartmentApprovalNote())
+							: null,
+					approval,
+					(request.getRejectedAt() != null) ? new Decision(Person.of(names.get(request.getRejectedBy())),
+							request.getRejectedAt(), request.getRejectedReason()) : null,
+					(request.getOrderedOn() != null) ? new Order(request.getOrderReference(), request.getOrderedOn(),
+							request.getExpectedOn()) : null,
+					(request.getReceivedOn() != null)
+							? new Receipt(request.getReceivedOn(), request.getReceiptReference()) : null,
+					arrived.stream()
+						.map((asset) -> RegisteredAsset.of(asset, lineOf.get(asset.getItemId()),
+								named.get(asset.getAssetId()), names.get(asset.getRegisteredBy())))
+						.toList(),
+					request.getCancelledReason(), request.getClosingNote(),
+					request.getStatus().next().stream().sorted().toList(), deciding.mayDecide(request),
 					request.getVersion(), request.getCreatedAt(), request.getUpdatedAt());
 		}).toList();
 	}
@@ -536,9 +631,10 @@ class ProcurementService {
 	 * @param lineNumber where it stands on the request, from 1
 	 * @param estimatedUnitPrice what one is thought to cost, in rupees
 	 * @param estimatedTotal what the whole line is thought to cost
+	 * @param registeredCount how many assets were entered in the register from this line
 	 */
 	record ItemView(int lineNumber, String description, int quantity, BigDecimal estimatedUnitPrice,
-			BigDecimal estimatedTotal) {
+			BigDecimal estimatedTotal, long registeredCount) {
 	}
 
 	/**
@@ -551,6 +647,52 @@ class ProcurementService {
 	}
 
 	/**
+	 * What one of those who decide said of a request.
+	 *
+	 * @param note what they wrote; for a rejection, the reason
+	 */
+	record Decision(Person by, Instant at, String note) {
+	}
+
+	/**
+	 * A request's final approval.
+	 *
+	 * @param quotationId the quotation it was given on
+	 * @param supplier who that quotation is from
+	 * @param amount what the quotation said when the approval was given, in rupees
+	 */
+	record Approval(Person by, Instant at, String note, UUID quotationId, String supplier, BigDecimal amount) {
+	}
+
+	/**
+	 * The order placed for a request.
+	 *
+	 * @param reference the purchase order, as the institution numbers it
+	 * @param expectedOn when the supplier is to deliver, if that was said
+	 */
+	record Order(String reference, LocalDate orderedOn, LocalDate expectedOn) {
+	}
+
+	/** @param reference the delivery note, invoice or goods received note, if there was one */
+	record Receipt(LocalDate receivedOn, String reference) {
+	}
+
+	/**
+	 * An asset that came of a request, as the register describes it now.
+	 *
+	 * @param lineNumber the line it was bought under
+	 */
+	record RegisteredAsset(Integer lineNumber, UUID id, String assetNumber, String description, Person registeredBy,
+			Instant registeredAt) {
+
+		static RegisteredAsset of(ProcurementAsset bought, Integer lineNumber, AssetRef asset, MemberRef by) {
+			return new RegisteredAsset(lineNumber, bought.getAssetId(), (asset != null) ? asset.assetNumber() : null,
+					(asset != null) ? asset.description() : null, Person.of(by), bought.getRegisteredAt());
+		}
+
+	}
+
+	/**
 	 * A request as shown to those who may see it.
 	 *
 	 * @param linkedCase the case it came from, if any
@@ -559,13 +701,22 @@ class ProcurementService {
 	 * @param quotationCount how many quotations it has, not counting withdrawn ones
 	 * @param recommendation the quotation it recommends, if any
 	 * @param submittedAt when it was handed in; absent while it is a draft
+	 * @param departmentApproval the first step, once the department it is for agreed
+	 * @param approval the final step, once it was given
+	 * @param rejection who refused it and why, if it was rejected
+	 * @param registeredAssets what came of it, as far as it was entered in the asset register
+	 * @param closingNote what was said when it was closed
 	 * @param nextStatuses the stages it could be moved to from where it is
+	 * @param canDecide whether whoever is reading may approve or reject it now
 	 */
 	record RequestView(UUID id, String requestNumber, ProcurementStatus status, ProcurementKind kind, String title,
 			String justification, DepartmentLink department, LocalDate neededBy, CaseLink linkedCase,
 			AssetLink asset, Person requestedBy, List<ItemView> items, BigDecimal estimatedTotal,
-			long quotationCount, Recommendation recommendation, Instant submittedAt, String cancelledReason,
-			List<ProcurementStatus> nextStatuses, long version, Instant createdAt, Instant updatedAt) {
+			long quotationCount, Recommendation recommendation, Instant submittedAt, Decision departmentApproval,
+			Approval approval, Decision rejection, Order order, Receipt receipt,
+			List<RegisteredAsset> registeredAssets, String cancelledReason, String closingNote,
+			List<ProcurementStatus> nextStatuses, boolean canDecide, long version, Instant createdAt,
+			Instant updatedAt) {
 	}
 
 	/**

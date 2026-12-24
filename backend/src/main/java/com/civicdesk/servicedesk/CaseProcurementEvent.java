@@ -14,7 +14,18 @@ public enum CaseProcurementEvent {
 	RETURNED(CaseActivityType.PROCUREMENT_RETURNED),
 
 	/** The request was cancelled after it had been handed in. */
-	CANCELLED(CaseActivityType.PROCUREMENT_CANCELLED);
+	CANCELLED(CaseActivityType.PROCUREMENT_CANCELLED),
+
+	/** The request was given its final approval. */
+	APPROVED(CaseActivityType.PROCUREMENT_APPROVED),
+
+	REJECTED(CaseActivityType.PROCUREMENT_REJECTED),
+
+	/** What the request asks for was ordered from the supplier. */
+	ORDERED(CaseActivityType.PROCUREMENT_ORDERED),
+
+	/** What was ordered arrived. */
+	RECEIVED(CaseActivityType.PROCUREMENT_RECEIVED);
 
 	private final CaseActivityType activityType;
 

@@ -1,5 +1,6 @@
 package com.civicdesk.accesscontrol;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -22,5 +23,7 @@ interface InstitutionMembershipRepository
 	Optional<InstitutionMembership> findByUserId(UUID userId);
 
 	Optional<InstitutionMembership> findByInvitationTokenHash(String invitationTokenHash);
+
+	List<InstitutionMembership> findByDepartmentIdAndStatus(UUID departmentId, MembershipStatus status);
 
 }

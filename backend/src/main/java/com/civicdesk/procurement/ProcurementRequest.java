@@ -1,5 +1,6 @@
 package com.civicdesk.procurement;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -10,6 +11,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import com.civicdesk.shared.error.ConflictException;
+import com.civicdesk.shared.error.ForbiddenException;
 import com.civicdesk.shared.error.InvalidRequestException;
 import com.civicdesk.shared.tenancy.InstitutionScopedEntity;
 import jakarta.persistence.Column;
@@ -22,9 +24,12 @@ import jakarta.persistence.Table;
  * A request for something to be bought: what kind of thing, why, for which department, and by
  * when.
  *
- * <p>The rules of a request live here: it starts as a draft that can be changed freely, what
- * it asks for is fixed once it is handed in, sending it back or cancelling it needs a reason,
- * and a cancelled request is final. Its lines and its quotations are kept beside it, in
+ * <p>The rules of a request live here. It starts as a draft that can be changed freely, and
+ * what it asks for is fixed once it is handed in. It is then approved in two steps, first by
+ * the department it is for and then by the institution, and nobody decides a request they
+ * asked for themselves. Once approved it is ordered, received and closed. On the way it can be
+ * sent back to be changed, rejected or cancelled, each with a reason; a request that is
+ * rejected, cancelled or closed is final. Its lines and its quotations are kept beside it, in
  * records of their own.
  */
 @Entity
@@ -68,6 +73,57 @@ class ProcurementRequest extends InstitutionScopedEntity {
 
 	@Column(name = "cancelled_reason", length = 500)
 	private String cancelledReason;
+
+	@Column(name = "department_approved_by")
+	private UUID departmentApprovedBy;
+
+	@Column(name = "department_approved_at")
+	private Instant departmentApprovedAt;
+
+	@Column(name = "department_approval_note", length = 500)
+	private String departmentApprovalNote;
+
+	@Column(name = "approved_by")
+	private UUID approvedBy;
+
+	@Column(name = "approved_at")
+	private Instant approvedAt;
+
+	@Column(name = "approval_note", length = 500)
+	private String approvalNote;
+
+	@Column(name = "approved_quotation_id")
+	private UUID approvedQuotationId;
+
+	@Column(name = "approved_amount", precision = 14, scale = 2)
+	private BigDecimal approvedAmount;
+
+	@Column(name = "rejected_by")
+	private UUID rejectedBy;
+
+	@Column(name = "rejected_at")
+	private Instant rejectedAt;
+
+	@Column(name = "rejected_reason", length = 500)
+	private String rejectedReason;
+
+	@Column(name = "order_reference", length = 100)
+	private String orderReference;
+
+	@Column(name = "ordered_on")
+	private LocalDate orderedOn;
+
+	@Column(name = "expected_on")
+	private LocalDate expectedOn;
+
+	@Column(name = "received_on")
+	private LocalDate receivedOn;
+
+	@Column(name = "receipt_reference", length = 100)
+	private String receiptReference;
+
+	@Column(name = "closing_note", length = 500)
+	private String closingNote;
 
 	protected ProcurementRequest() {
 	}
@@ -156,15 +212,138 @@ class ProcurementRequest extends InstitutionScopedEntity {
 	}
 
 	/**
-	 * Moves the request to another stage.
+	 * Hands the request in, sends it back to be changed, cancels it or closes it. Approving,
+	 * rejecting, ordering and receiving say more than a note, and have requests of their own.
 	 *
-	 * <p>Handing it in needs at least one item. Sending it back to be changed, or cancelling
-	 * it, needs a note saying why.
+	 * <p>Handing it in needs at least one item. Everything else needs a note: why it is sent
+	 * back or cancelled, or what there is to say at the end. A request that is sent back is
+	 * decided afresh when it is handed in again.
 	 * @param note what there is to say about the move
 	 * @param lines how many items the request asks for
 	 * @return the stage it was at before
 	 */
 	ProcurementStatus moveTo(ProcurementStatus to, String note, long lines, Instant now) {
+		ProcurementStatus from = requireMove(to);
+		switch (to) {
+			case SUBMITTED -> {
+				if (lines < 1) {
+					throw new ConflictException("procurement.items-required",
+							this.requestNumber + " does not say what is to be bought. Add at least one item.");
+				}
+				this.submittedAt = now;
+			}
+			case DRAFT -> {
+				requireNote(note, "Say why the request is sent back to be changed.");
+				this.submittedAt = null;
+				this.departmentApprovedBy = null;
+				this.departmentApprovedAt = null;
+				this.departmentApprovalNote = null;
+			}
+			case CANCELLED -> this.cancelledReason = requireNote(note, "Say why the request is cancelled.");
+			case CLOSED -> this.closingNote = requireNote(note,
+					"Say what there is to say at the end, such as where what was bought went.");
+			default -> throw new IllegalArgumentException("A request becomes " + to + " through its own request.");
+		}
+		this.status = to;
+		return from;
+	}
+
+	/**
+	 * The first step: the department the request is for agrees to it.
+	 * @param by the membership of whoever decides; never whoever asked
+	 */
+	void approveForDepartment(UUID by, String note, Instant now) {
+		requireMove(ProcurementStatus.DEPARTMENT_APPROVED);
+		requireNotOwn(by);
+		this.departmentApprovedBy = by;
+		this.departmentApprovedAt = now;
+		this.departmentApprovalNote = tidy(note);
+		this.status = ProcurementStatus.DEPARTMENT_APPROVED;
+	}
+
+	/**
+	 * The final step: the institution approves buying from the supplier of one quotation, for
+	 * the amount that quotation says now. The amount is kept, whatever becomes of the quotation.
+	 * @param by the membership of whoever decides; never whoever asked
+	 * @param quotation the quotation the request recommends
+	 */
+	void approve(UUID by, String note, ProcurementQuotation quotation, Instant now) {
+		requireMove(ProcurementStatus.APPROVED);
+		requireNotOwn(by);
+		this.approvedBy = by;
+		this.approvedAt = now;
+		this.approvalNote = tidy(note);
+		this.approvedQuotationId = quotation.getId();
+		this.approvedAmount = quotation.getAmount();
+		this.status = ProcurementStatus.APPROVED;
+	}
+
+	/**
+	 * Refuses the request, at either step. It ends here; what is still wanted is asked for anew.
+	 * @param by the membership of whoever decides; never whoever asked
+	 * @return the stage it was at before
+	 */
+	ProcurementStatus reject(UUID by, String reason, Instant now) {
+		ProcurementStatus from = requireMove(ProcurementStatus.REJECTED);
+		requireNotOwn(by);
+		this.rejectedReason = requireNote(reason, "Say why the request is rejected.");
+		this.rejectedBy = by;
+		this.rejectedAt = now;
+		this.status = ProcurementStatus.REJECTED;
+		return from;
+	}
+
+	/**
+	 * Notes that what the request asks for was ordered.
+	 * @param reference the purchase order, as the institution numbers it
+	 * @param expectedOn when the supplier is to deliver, if that is known
+	 */
+	void order(String reference, LocalDate orderedOn, LocalDate expectedOn, LocalDate today) {
+		requireMove(ProcurementStatus.ORDERED);
+		if (tidy(reference) == null || orderedOn == null) {
+			throw new IllegalArgumentException("An order needs its reference and its day.");
+		}
+		if (orderedOn.isAfter(today)) {
+			throw new InvalidRequestException("procurement.order-date-in-future",
+					"An order cannot have been placed in the future. Record it once it is placed.");
+		}
+		if (expectedOn != null && expectedOn.isBefore(orderedOn)) {
+			throw new InvalidRequestException("procurement.expected-before-order", "The delivery is said to be due on "
+					+ expectedOn + ", before the order was placed on " + orderedOn + ". Correct whichever is wrong.");
+		}
+		this.orderReference = tidy(reference);
+		this.orderedOn = orderedOn;
+		this.expectedOn = expectedOn;
+		this.status = ProcurementStatus.ORDERED;
+	}
+
+	/**
+	 * Notes that what was ordered arrived, all of it.
+	 * @param reference the delivery note, invoice or goods received note, if there is one
+	 */
+	void receive(LocalDate receivedOn, String reference, LocalDate today) {
+		requireMove(ProcurementStatus.RECEIVED);
+		if (receivedOn == null) {
+			throw new IllegalArgumentException("A receipt needs its day.");
+		}
+		if (receivedOn.isAfter(today)) {
+			throw new InvalidRequestException("procurement.receipt-date-in-future",
+					"Nothing can have arrived in the future. Record it once it is here.");
+		}
+		if (receivedOn.isBefore(this.orderedOn)) {
+			throw new InvalidRequestException("procurement.receipt-before-order", "It is said to have arrived on "
+					+ receivedOn + ", before it was ordered on " + this.orderedOn + ". Correct whichever is wrong.");
+		}
+		this.receivedOn = receivedOn;
+		this.receiptReference = tidy(reference);
+		this.status = ProcurementStatus.RECEIVED;
+	}
+
+	/**
+	 * Refuses unless the request can become the given stage from where it is.
+	 * @return the stage it is at
+	 */
+	ProcurementStatus requireMove(ProcurementStatus to) {
 		ProcurementStatus from = this.status;
 		if (!from.next().contains(to)) {
 			throw new ConflictException("procurement.invalid-status-transition",
@@ -175,47 +354,58 @@ class ProcurementRequest extends InstitutionScopedEntity {
 										.map(ProcurementStatus::name)
 										.collect(Collectors.joining(", ")) + "."));
 		}
-		switch (to) {
-			case SUBMITTED -> {
-				if (lines < 1) {
-					throw new ConflictException("procurement.items-required",
-							this.requestNumber + " does not say what is to be bought. Add at least one item.");
-				}
-				this.submittedAt = now;
-			}
-			case DRAFT -> {
-				if (tidy(note) == null) {
-					throw new InvalidRequestException("procurement.note-required",
-							"Say why the request is sent back to be changed.");
-				}
-				this.submittedAt = null;
-			}
-			case CANCELLED -> {
-				if (tidy(note) == null) {
-					throw new InvalidRequestException("procurement.note-required",
-							"Say why the request is cancelled.");
-				}
-				this.cancelledReason = tidy(note);
-			}
-		}
-		this.status = to;
 		return from;
+	}
+
+	private void requireNotOwn(UUID by) {
+		if (this.requestedBy.equals(by)) {
+			throw new ForbiddenException("procurement.own-request",
+					"You asked for " + this.requestNumber + " yourself, so somebody else decides it.");
+		}
+	}
+
+	private static String requireNote(String note, String asking) {
+		String said = tidy(note);
+		if (said == null) {
+			throw new InvalidRequestException("procurement.note-required", asking);
+		}
+		return said;
 	}
 
 	/** Refuses unless the request is still a draft: only a draft says something else afterwards. */
 	void requireDraft() {
 		requireOpen();
 		if (this.status != ProcurementStatus.DRAFT) {
-			throw new ConflictException("procurement.not-draft", this.requestNumber
-					+ " has been handed in, so what it asks for is fixed. Send it back to DRAFT to change it.");
+			throw new ConflictException("procurement.not-draft",
+					this.requestNumber + (this.status.awaitsDecision()
+							? " has been handed in, so what it asks for is fixed. Send it back to DRAFT to change it."
+							: " is " + this.status.inWords() + ", so what it asks for is fixed."));
 		}
 	}
 
 	/** Refuses if nothing more can be done to the request. */
 	void requireOpen() {
-		if (this.status == ProcurementStatus.CANCELLED) {
-			throw new ConflictException("procurement.cancelled",
+		switch (this.status) {
+			case CANCELLED -> throw new ConflictException("procurement.cancelled",
 					this.requestNumber + " was cancelled. Nothing more can be changed on it.");
+			case REJECTED -> throw new ConflictException("procurement.rejected",
+					this.requestNumber + " was rejected. Nothing more can be changed on it.");
+			case CLOSED -> throw new ConflictException("procurement.closed",
+					this.requestNumber + " is closed. Nothing more can be changed on it.");
+			default -> {
+			}
+		}
+	}
+
+	/**
+	 * Refuses once the request has its final approval: it was given on the quotations as they
+	 * stood, so they stay as they are.
+	 */
+	void requireQuotationsOpen() {
+		requireOpen();
+		if (this.status.isApproved()) {
+			throw new ConflictException("procurement.quotations-fixed", this.requestNumber
+					+ " has been approved on its quotations as they stood, so they can no longer be changed.");
 		}
 	}
 
@@ -297,6 +487,74 @@ class ProcurementRequest extends InstitutionScopedEntity {
 
 	String getCancelledReason() {
 		return this.cancelledReason;
+	}
+
+	UUID getDepartmentApprovedBy() {
+		return this.departmentApprovedBy;
+	}
+
+	Instant getDepartmentApprovedAt() {
+		return this.departmentApprovedAt;
+	}
+
+	String getDepartmentApprovalNote() {
+		return this.departmentApprovalNote;
+	}
+
+	UUID getApprovedBy() {
+		return this.approvedBy;
+	}
+
+	Instant getApprovedAt() {
+		return this.approvedAt;
+	}
+
+	String getApprovalNote() {
+		return this.approvalNote;
+	}
+
+	UUID getApprovedQuotationId() {
+		return this.approvedQuotationId;
+	}
+
+	BigDecimal getApprovedAmount() {
+		return this.approvedAmount;
+	}
+
+	UUID getRejectedBy() {
+		return this.rejectedBy;
+	}
+
+	Instant getRejectedAt() {
+		return this.rejectedAt;
+	}
+
+	String getRejectedReason() {
+		return this.rejectedReason;
+	}
+
+	String getOrderReference() {
+		return this.orderReference;
+	}
+
+	LocalDate getOrderedOn() {
+		return this.orderedOn;
+	}
+
+	LocalDate getExpectedOn() {
+		return this.expectedOn;
+	}
+
+	LocalDate getReceivedOn() {
+		return this.receivedOn;
+	}
+
+	String getReceiptReference() {
+		return this.receiptReference;
+	}
+
+	String getClosingNote() {
+		return this.closingNote;
 	}
 
 }

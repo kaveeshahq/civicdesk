@@ -189,6 +189,19 @@ class InstitutionMembershipTest {
 	}
 
 	@Test
+	void procurementRequestsAreApprovedByDepartmentManagersAndFinallyByTheAdministrator() {
+		for (InstitutionRole role : InstitutionRole.values()) {
+			assertThat(role.permissions().contains(Authorities.INSTITUTION_PROCUREMENT_APPROVE_DEPARTMENT))
+				.as("%s approves for their department", role)
+				.isEqualTo(role == InstitutionRole.DEPARTMENT_MANAGER);
+			// Looking after procurement is not deciding it: IT staff and store keepers do not approve.
+			assertThat(role.permissions().contains(Authorities.INSTITUTION_PROCUREMENT_APPROVE))
+				.as("%s gives final approvals", role)
+				.isEqualTo(role == InstitutionRole.INSTITUTION_ADMIN);
+		}
+	}
+
+	@Test
 	void noInstitutionRoleCarriesAPlatformPermission() {
 		for (InstitutionRole role : InstitutionRole.values()) {
 			assertThat(role.permissions()).as("%s", role)

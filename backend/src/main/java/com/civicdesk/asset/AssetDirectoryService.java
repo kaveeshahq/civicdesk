@@ -113,7 +113,7 @@ class AssetDirectoryService implements AssetDirectory, AssetJourneys {
 		this.activities.save(AssetActivity.of(asset.getId(), type, access.membershipId(), note));
 	}
 
-	private static AssetRef toRef(Asset asset) {
+	static AssetRef toRef(Asset asset) {
 		return new AssetRef(asset.getId(), asset.getAssetNumber(), asset.getDescription(),
 				(asset.getInventoryNumber() != null) ? asset.getInventoryNumber() : asset.getSerialNumber(),
 				asset.getStatus().isOpen());

@@ -39,8 +39,8 @@ The project is built backend-first, one phase at a time.
 | 8A | Incidents: disruptions that affect many people, their stages, progress updates and downtime, the cases that are part of them, and "what is down right now" for every member | Done |
 | 8B | Problems: the cause behind repeated trouble, the incidents and cases it is behind, known issues with what to do meanwhile, corrective actions (what, who, by when), and where trouble repeats | Done |
 | 8C | Procurement requests: what is wanted item by item, why and for which department, the quotations suppliers gave with their scanned copies, the recommended quotation, drafts and handing in | Done |
-| 8D | Procurement approval and status, linking purchases to assets | Next |
-| 8E | Notifications and reminders | Planned |
+| 8D | Procurement approval in two steps (department, then institution; nobody approves their own request), rejecting and sending back, ordering, receiving and closing, and entering what arrived in the asset register | Done |
+| 8E | Notifications and reminders | Next |
 | 8F | Reporting | Planned |
 | 8G | Audit | Planned |
 

@@ -31,7 +31,7 @@ public record AssetRecord(Kind kind, UUID id, String reference, String summary, 
 		/** A problem about trouble the asset keeps having. */
 		PROBLEM,
 
-		/** A procurement request to repair or replace the asset. */
+		/** A procurement request to repair or replace the asset, or the one it was bought under. */
 		PROCUREMENT
 
 	}

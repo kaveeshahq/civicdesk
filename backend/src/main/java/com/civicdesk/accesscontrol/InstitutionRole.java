@@ -11,7 +11,10 @@ import com.civicdesk.shared.security.Authorities;
  */
 enum InstitutionRole {
 
-	/** Runs the institution's workspace: its people, roles, departments and locations. */
+	/**
+	 * Runs the institution's workspace: its people, roles, departments and locations. Gives
+	 * procurement requests their final approval.
+	 */
 	INSTITUTION_ADMIN("Institution Administrator",
 			Set.of(Authorities.INSTITUTION_MEMBER_VIEW, Authorities.INSTITUTION_MEMBER_MANAGE,
 					Authorities.INSTITUTION_STRUCTURE_VIEW, Authorities.INSTITUTION_STRUCTURE_MANAGE,
@@ -23,7 +26,8 @@ enum InstitutionRole {
 					Authorities.INSTITUTION_ASSET_VIEW_OWN, Authorities.INSTITUTION_INCIDENT_VIEW,
 					Authorities.INSTITUTION_INCIDENT_MANAGE, Authorities.INSTITUTION_INCIDENT_VIEW_CURRENT,
 					Authorities.INSTITUTION_PROBLEM_VIEW, Authorities.INSTITUTION_PROBLEM_MANAGE,
-					Authorities.INSTITUTION_PROCUREMENT_REQUEST, Authorities.INSTITUTION_PROCUREMENT_MANAGE)),
+					Authorities.INSTITUTION_PROCUREMENT_REQUEST, Authorities.INSTITUTION_PROCUREMENT_MANAGE,
+					Authorities.INSTITUTION_PROCUREMENT_APPROVE)),
 
 	/**
 	 * IT operations staff: sees every case and works on them, keeps the correspondence register
@@ -57,15 +61,16 @@ enum InstitutionRole {
 
 	/**
 	 * Follows the cases of their own department and decides those waiting for approval, and sees
-	 * the equipment their department has. Asks for things to be bought for their department and
-	 * follows what was asked for it.
+	 * the equipment their department has. Asks for things to be bought for their department,
+	 * follows what was asked for it, and approves or rejects what others asked for it.
 	 */
 	DEPARTMENT_MANAGER("Department Manager",
 			Set.of(Authorities.INSTITUTION_MEMBER_VIEW, Authorities.INSTITUTION_STRUCTURE_VIEW,
 					Authorities.INSTITUTION_CASE_REPORT, Authorities.INSTITUTION_CASE_VIEW_DEPARTMENT,
 					Authorities.INSTITUTION_CASE_APPROVE, Authorities.INSTITUTION_ASSET_VIEW_OWN,
 					Authorities.INSTITUTION_ASSET_VIEW_DEPARTMENT, Authorities.INSTITUTION_INCIDENT_VIEW_CURRENT,
-					Authorities.INSTITUTION_PROCUREMENT_REQUEST, Authorities.INSTITUTION_PROCUREMENT_VIEW_DEPARTMENT)),
+					Authorities.INSTITUTION_PROCUREMENT_REQUEST, Authorities.INSTITUTION_PROCUREMENT_VIEW_DEPARTMENT,
+					Authorities.INSTITUTION_PROCUREMENT_APPROVE_DEPARTMENT)),
 
 	/**
 	 * Any other member of staff: reports cases, follows their own, sees the equipment they hold

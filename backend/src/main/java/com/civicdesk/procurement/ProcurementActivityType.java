@@ -9,7 +9,10 @@ enum ProcurementActivityType {
 	/** What the request says was changed, its lines included. */
 	DETAILS_CHANGED,
 
-	/** The request was handed in, sent back to be changed, or cancelled. */
+	/**
+	 * The request moved to another stage: handed in, approved, rejected, ordered, received and
+	 * so on. The entry says from which stage to which.
+	 */
 	STATUS_CHANGED,
 
 	QUOTATION_ADDED,
@@ -28,6 +31,9 @@ enum ProcurementActivityType {
 	/** A scanned copy was attached to a quotation. */
 	FILE_ADDED,
 
-	FILE_WITHDRAWN
+	FILE_WITHDRAWN,
+
+	/** Something that arrived was entered in the asset register. */
+	ASSET_REGISTERED
 
 }

@@ -9,8 +9,26 @@ enum ProcurementStatus {
 	/** Being written. Its writer changes it freely; nobody has been asked for anything yet. */
 	DRAFT("a draft"),
 
-	/** Handed in. What it asks for is fixed; quotations can still be added. */
+	/** Handed in, and waiting for the department it is for. Quotations can still be added. */
 	SUBMITTED("submitted"),
+
+	/** The department it is for agreed. Waiting for the institution's final approval. */
+	DEPARTMENT_APPROVED("approved by its department"),
+
+	/** Finally approved, on one quotation. Its quotations are fixed from here on. */
+	APPROVED("approved"),
+
+	/** Ordered from the supplier. */
+	ORDERED("ordered"),
+
+	/** What was ordered arrived. What is equipment can now be entered in the asset register. */
+	RECEIVED("received"),
+
+	/** Finished. Stays on record as it is. */
+	CLOSED("closed"),
+
+	/** Refused by one of those who decide. Stays on record with the reason. */
+	REJECTED("rejected"),
 
 	/** Given up. Stays on record with the reason. */
 	CANCELLED("cancelled");
@@ -30,10 +48,30 @@ enum ProcurementStatus {
 	Set<ProcurementStatus> next() {
 		return switch (this) {
 			case DRAFT -> EnumSet.of(SUBMITTED, CANCELLED);
-			// A submitted request that needs changing goes back to being a draft.
-			case SUBMITTED -> EnumSet.of(DRAFT, CANCELLED);
-			case CANCELLED -> EnumSet.noneOf(ProcurementStatus.class);
+			// A request that needs changing goes back to being a draft, and is decided afresh.
+			case SUBMITTED -> EnumSet.of(DEPARTMENT_APPROVED, DRAFT, REJECTED, CANCELLED);
+			case DEPARTMENT_APPROVED -> EnumSet.of(APPROVED, DRAFT, REJECTED, CANCELLED);
+			case APPROVED -> EnumSet.of(ORDERED, CANCELLED);
+			case ORDERED -> EnumSet.of(RECEIVED, CANCELLED);
+			// What has arrived cannot be given up any more.
+			case RECEIVED -> EnumSet.of(CLOSED);
+			case CLOSED, REJECTED, CANCELLED -> EnumSet.noneOf(ProcurementStatus.class);
 		};
+	}
+
+	/** Whether the request is waiting for somebody to approve or reject it. */
+	boolean awaitsDecision() {
+		return this == SUBMITTED || this == DEPARTMENT_APPROVED;
+	}
+
+	/** Whether the request has its final approval, whatever became of it since. */
+	boolean isApproved() {
+		return this == APPROVED || this == ORDERED || this == RECEIVED || this == CLOSED;
+	}
+
+	/** Whether nothing more can be done to the request. */
+	boolean isFinal() {
+		return next().isEmpty();
 	}
 
 }

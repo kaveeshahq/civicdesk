@@ -57,7 +57,7 @@ class ProcurementFileService {
 	@Transactional
 	FileView attach(UUID requestId, UUID quotationId, String uploadedAs, byte[] content, InstitutionAccess access) {
 		ProcurementRequest request = this.requests.loadToWorkOn(requestId, access);
-		request.requireOpen();
+		request.requireQuotationsOpen();
 		ProcurementQuotation quotation = this.quotations.load(request, quotationId);
 		quotation.requireNotWithdrawn();
 		ProcurementQuotationFile file = ProcurementQuotationFile.of(quotation.getId(), uploadedAs, content,
@@ -117,7 +117,7 @@ class ProcurementFileService {
 	@Transactional
 	FileView withdraw(UUID requestId, UUID quotationId, UUID fileId, String reason, InstitutionAccess access) {
 		ProcurementRequest request = this.requests.loadToWorkOn(requestId, access);
-		request.requireOpen();
+		request.requireQuotationsOpen();
 		ProcurementQuotation quotation = this.quotations.load(request, quotationId);
 		ProcurementQuotationFile file = this.files.findByIdAndQuotationId(fileId, quotation.getId())
 			.orElseThrow(() -> fileNotFound(fileId));

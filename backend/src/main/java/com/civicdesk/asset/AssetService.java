@@ -21,8 +21,10 @@ import com.civicdesk.accesscontrol.MemberRef;
 import com.civicdesk.organization.OrganizationDirectory;
 import com.civicdesk.organization.UnitRef;
 import com.civicdesk.shared.error.ConflictException;
+import com.civicdesk.shared.error.ForbiddenException;
 import com.civicdesk.shared.error.InvalidRequestException;
 import com.civicdesk.shared.error.NotFoundException;
+import com.civicdesk.shared.security.Authorities;
 import com.civicdesk.shared.security.InstitutionAccess;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
@@ -38,6 +40,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
@@ -49,7 +52,7 @@ import org.springframework.util.StringUtils;
  * transaction, so the history can never disagree with the entry.
  */
 @Service
-class AssetService {
+class AssetService implements AssetIntake {
 
 	static final Set<String> SORTABLE_FIELDS = Set.of("createdAt", "assetNumber", "description", "purchasedOn",
 			"warrantyUntil");
@@ -96,13 +99,38 @@ class AssetService {
 	@Transactional
 	AssetView register(AssetDetails details, AssetStatus status, AssetCondition condition, UUID locationId,
 			InstitutionAccess access) {
+		return describe(enter(details, (status != null) ? status : AssetStatus.IN_STORE,
+				(condition != null) ? condition : AssetCondition.GOOD, locationId, access, null));
+	}
+
+	/**
+	 * The register's own door stays shut to everyone who does not keep it, whichever module
+	 * they come through.
+	 */
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public AssetRef registerPurchased(PurchasedAsset purchased, InstitutionAccess access) {
+		if (!access.may(Authorities.INSTITUTION_ASSET_MANAGE)) {
+			throw new ForbiddenException("asset.register-not-allowed",
+					"Only those who keep the asset register can enter what was bought in it.");
+		}
+		AssetDetails details = new AssetDetails(purchased.category(), purchased.description(),
+				purchased.inventoryNumber(), purchased.serialNumber(), purchased.purchasedOn(), purchased.supplier(),
+				purchased.purchaseCost(), purchased.purchaseReference(), purchased.warrantyUntil(), purchased.notes());
+		Asset asset = enter(details, AssetStatus.IN_STORE, AssetCondition.GOOD, purchased.locationId(), access,
+				"Bought under " + purchased.boughtUnder());
+		return AssetDirectoryService.toRef(asset);
+	}
+
+	private Asset enter(AssetDetails details, AssetStatus status, AssetCondition condition, UUID locationId,
+			InstitutionAccess access, String note) {
 		this.organization.requireUsableLocation(locationId);
 		requireInventoryNumberFree(details.inventoryNumber(), null);
-		Asset asset = Asset.register(this.numbers.next(), details, (status != null) ? status : AssetStatus.IN_STORE,
-				(condition != null) ? condition : AssetCondition.GOOD, locationId, access.membershipId(), today());
+		Asset asset = Asset.register(this.numbers.next(), details, status, condition, locationId,
+				access.membershipId(), today());
 		save(asset);
-		record(asset, AssetActivityType.REGISTERED, access, null);
-		return describe(asset);
+		record(asset, AssetActivityType.REGISTERED, access, note);
+		return asset;
 	}
 
 	@Transactional(readOnly = true)

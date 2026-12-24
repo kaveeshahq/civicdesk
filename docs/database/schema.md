@@ -843,7 +843,7 @@ erDiagram
     }
 ```
 
-All six follow the pattern for institution-owned tables below: `institution_id`, row-level
+All seven follow the pattern for institution-owned tables below: `institution_id`, row-level
 security, and foreign keys paired with `institution_id`.
 
 - **The stage and what it needs are held together.** A problem that is `IDENTIFIED`,
@@ -888,7 +888,7 @@ security, and foreign keys paired with `institution_id`.
 
 ## Procurement tables (institution-owned)
 
-Added in Phase 8 (`V0020`).
+Added in Phase 8 (`V0020`); approval, ordering, receiving and `procurement_asset` in `V0021`.
 
 ```mermaid
 erDiagram
@@ -901,12 +901,16 @@ erDiagram
     procurement_request ||--o{ procurement_quotation : "was offered"
     procurement_quotation ||--o{ procurement_quotation_file : "scanned as"
     procurement_request ||--o{ procurement_activity : "timeline"
+    procurement_quotation ||--o{ procurement_request : "approved on"
+    procurement_request ||--o{ procurement_asset : "brought"
+    procurement_item ||--o{ procurement_asset : "bought as"
+    asset ||--o| procurement_asset : "came from"
 
     procurement_request {
         uuid id PK
         uuid institution_id FK
         varchar request_number "PR-2026-0003, unique per institution"
-        varchar status "DRAFT, SUBMITTED, CANCELLED"
+        varchar status "DRAFT, SUBMITTED, DEPARTMENT_APPROVED, APPROVED, ORDERED, RECEIVED, CLOSED, REJECTED, CANCELLED"
         varchar kind "EQUIPMENT, SOFTWARE, REPAIR_SERVICE, OTHER"
         varchar title
         varchar justification "why it is needed"
@@ -917,7 +921,33 @@ erDiagram
         uuid requested_by FK "membership of whoever asks"
         timestamptz submitted_at "empty while it is a draft"
         varchar cancelled_reason
+        uuid department_approved_by FK "membership, first step"
+        timestamptz department_approved_at
+        varchar department_approval_note
+        uuid approved_by FK "membership, final step"
+        timestamptz approved_at
+        varchar approval_note
+        uuid approved_quotation_id FK "the quotation it was approved on"
+        numeric approved_amount "that quotation's amount when approved"
+        uuid rejected_by FK
+        timestamptz rejected_at
+        varchar rejected_reason
+        varchar order_reference
+        date ordered_on
+        date expected_on "when the delivery is expected"
+        date received_on
+        varchar receipt_reference "delivery note or invoice"
+        varchar closing_note
         bigint version
+    }
+    procurement_asset {
+        uuid id PK
+        uuid institution_id FK
+        uuid request_id FK
+        uuid item_id FK "the line it was bought as"
+        uuid asset_id FK "unique: an asset comes from one request"
+        uuid registered_by FK "membership"
+        timestamptz registered_at
     }
     procurement_item {
         uuid id PK
@@ -966,7 +996,7 @@ erDiagram
         uuid id PK
         uuid institution_id FK
         uuid request_id FK
-        varchar activity_type "RECORDED, DETAILS_CHANGED, STATUS_CHANGED, QUOTATION_ADDED, …, FILE_WITHDRAWN"
+        varchar activity_type "RECORDED, DETAILS_CHANGED, STATUS_CHANGED, QUOTATION_ADDED, …, FILE_WITHDRAWN, ASSET_REGISTERED"
         uuid actor FK "membership"
         timestamptz occurred_at
         varchar from_status
@@ -983,10 +1013,37 @@ erDiagram
 All six follow the pattern for institution-owned tables below: `institution_id`, row-level
 security, and foreign keys paired with `institution_id`.
 
-- **The stage and what it needs are held together.** A draft has not been handed in and a
-  submitted request says when it was (`ck_procurement_request_submitted`); a cancelled one
-  keeps whatever it said, so it shows whether it was ever handed in. Exactly the cancelled
+- **The stage and what it needs are held together.** A draft has not been handed in and
+  everything further on says when it was (`ck_procurement_request_submitted`); a cancelled
+  request keeps whatever it said, so it shows how far it had come. Exactly the cancelled
   requests say why (`ck_procurement_request_cancelled_reason`).
+- **Each step leaves its mark, and a stage cannot be reached without the marks before it.**
+  From `DEPARTMENT_APPROVED` on, the request says who approved it for the department and
+  when; a draft or submitted request does not, so one that was sent back starts afresh
+  (`ck_procurement_request_department_approval`). From `APPROVED` on it says who gave the
+  final approval, on which quotation and for what amount, and that comes only after the
+  department's (`ck_procurement_request_final_approval`). From `ORDERED` on it has an order
+  reference and day (`ck_procurement_request_order`); exactly the received and closed
+  requests say when it arrived, not before it was ordered
+  (`ck_procurement_request_receipt`); exactly the closed ones have a closing note
+  (`ck_procurement_request_closing`); exactly the rejected ones say who, when and why
+  (`ck_procurement_request_rejection`).
+- **Nobody decides their own request, in the database too.** Whoever approved for the
+  department, gave the final approval or rejected is never whoever asked
+  (`ck_procurement_request_not_own_decision`).
+- **A request is approved only on a quotation of its own.**
+  `fk_procurement_request_approved_quotation` pairs the request's `id` with
+  `approved_quotation_id` against the quotation's `request_id` and `id`
+  (`uq_procurement_quotation_request`). `approved_amount` is a copy on purpose: it is what
+  was approved, whatever happens to the quotation's row afterwards.
+- **`procurement_asset` says which asset came from which line of which request.** It is
+  written once and never changed (the application may only read it and add to it). The line
+  must belong to the same request (`fk_procurement_asset_item` against
+  `uq_procurement_item_request`), and an asset comes from one request
+  (`uq_procurement_asset_asset`). **That a line gives no more assets than its quantity is
+  held by the application**, which locks the request while it counts. What becomes of the
+  asset afterwards is the register's business; the supplier, cost and dates are copied into
+  the asset's own row when it is entered.
 - The status and kind are ones the application knows (`ck_procurement_request_status`,
   `ck_procurement_request_kind`); the title is trimmed and not empty, the justification not
   empty (`ck_procurement_request_title`, `ck_procurement_request_justification`).
@@ -1025,7 +1082,9 @@ security, and foreign keys paired with `institution_id`.
   names it. **A request shows in the service history of its asset** without a table of its
   own: it is read from `asset_id` (`ix_procurement_request_asset`).
 - `V0020` also adds `PROCUREMENT_SUBMITTED`, `PROCUREMENT_RETURNED` and `PROCUREMENT_CANCELLED`
-  to the kinds of entry a case's timeline can hold (`ck_case_activity_type`).
+  to the kinds of entry a case's timeline can hold (`ck_case_activity_type`), and `V0021`
+  adds `PROCUREMENT_APPROVED`, `PROCUREMENT_REJECTED`, `PROCUREMENT_ORDERED` and
+  `PROCUREMENT_RECEIVED`.
 
 ## The pattern for institution-owned tables
 
