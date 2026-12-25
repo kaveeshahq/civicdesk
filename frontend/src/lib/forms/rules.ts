@@ -56,5 +56,7 @@ export function codeRule(t: Messages, requiredMessage: string) {
  * stays typed as text, because that is what a form holds; whoever sends it narrows it.
  */
 export function requiredChoice(choices: readonly string[], requiredMessage: string) {
-  return z.string().refine((value) => choices.includes(value), requiredMessage);
+  // A group of radio buttons with none picked holds no text at all, not empty text: that
+  // is "nothing chosen yet" too, and is told the same way.
+  return z.string({ error: requiredMessage }).refine((value) => choices.includes(value), requiredMessage);
 }

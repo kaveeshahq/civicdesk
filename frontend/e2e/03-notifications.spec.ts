@@ -23,7 +23,8 @@ test.describe("the notification bell", () => {
     await popup.getByRole("link").first().click();
 
     await expect(page).toHaveURL(new RegExp(`/i/${seed.institution.id}/cases/[0-9a-f-]{36}$`));
-    await expect(page.getByRole("heading", { name: "Cases is on its way" })).toBeVisible();
+    // The notification leads to the case itself.
+    await expect(page.getByRole("heading", { level: 1, name: seed.caseTitle })).toBeVisible();
     await expect(popup).toBeHidden();
     await expect(bell).toHaveAccessibleName("Notifications");
     await expect(page.getByTestId("unread-count")).toHaveCount(0);

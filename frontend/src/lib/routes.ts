@@ -14,6 +14,11 @@ export const routes = {
   members: (institutionId: string) => `/i/${institutionId}/members`,
   departments: (institutionId: string) => `/i/${institutionId}/departments`,
   locations: (institutionId: string) => `/i/${institutionId}/locations`,
+  cases: (institutionId: string) => `/i/${institutionId}/cases`,
+  /** The list of cases, already narrowed: `{ view: "unassigned" }` and the like. */
+  casesWith: (institutionId: string, params: Record<string, string>) =>
+    `/i/${institutionId}/cases?${new URLSearchParams(params).toString()}`,
+  case: (institutionId: string, caseId: string) => `/i/${institutionId}/cases/${caseId}`,
 };
 
 /**

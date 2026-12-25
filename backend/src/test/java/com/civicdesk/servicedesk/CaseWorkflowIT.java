@@ -326,6 +326,44 @@ class CaseWorkflowIT {
 			.contains("Reinstalled the driver.", "Fault came back", "Replaced the printer cable.");
 	}
 
+	@Test
+	void theListCanLeaveOutTheCasesThatAreFinished() throws Exception {
+		String waitingToStart = report(this.staff.session(), "SERVICE_REQUEST");
+		String resolved = report(this.staff.session(), "SERVICE_REQUEST");
+		String closed = report(this.staff.session(), "SERVICE_REQUEST");
+		String withdrawn = report(this.staff.session(), "SERVICE_REQUEST");
+		String repair = report(this.staff.session(), "EQUIPMENT_REPAIR");
+		advance(resolved, "IN_PROGRESS");
+		move(this.officer.session(), resolved, "RESOLVED", "\"resolution\": \"Reset the password.\"")
+			.andExpect(status().isOk());
+		advance(closed, "IN_PROGRESS");
+		move(this.officer.session(), closed, "RESOLVED", "\"resolution\": \"Replaced the cable.\"")
+			.andExpect(status().isOk());
+		advance(closed, "CLOSED");
+		move(this.staff.session(), withdrawn, "CANCELLED", "\"note\": \"It works again\"").andExpect(status().isOk());
+		advance(repair, "UNDER_INSPECTION");
+
+		// A resolved case is still open: it is waiting to be confirmed and closed.
+		as(this.officer.session(), get(cases()).param("open", "true"))
+			.andExpect(jsonPath("$.content[*].id", containsInAnyOrder(waitingToStart, resolved, repair)))
+			.andExpect(jsonPath("$.page.totalElements").value(3));
+		// Without it, and with open=false, nothing is left out.
+		as(this.officer.session(), get(cases())).andExpect(jsonPath("$.page.totalElements").value(5));
+		as(this.officer.session(), get(cases()).param("open", "false"))
+			.andExpect(jsonPath("$.page.totalElements").value(5));
+		// It narrows together with the other filters, and only within what the reader may see.
+		as(this.officer.session(), get(cases()).param("open", "true").param("type", "EQUIPMENT_REPAIR"))
+			.andExpect(jsonPath("$.content[*].id", contains(repair)));
+		as(this.officer.session(), get(cases()).param("open", "true").param("unassigned", "true"))
+			.andExpect(jsonPath("$.content[*].id", contains(waitingToStart)));
+		as(this.officer.session(), get(cases()).param("open", "true").param("status", "CLOSED"))
+			.andExpect(jsonPath("$.content", empty()));
+		as(this.staff.session(), get(cases()).param("open", "true").param("mine", "true"))
+			.andExpect(jsonPath("$.page.totalElements").value(3));
+		JoinedMember colleague = TestInstitutions.join(this.mockMvc, this.a, "STAFF");
+		as(colleague.session(), get(cases()).param("open", "true")).andExpect(jsonPath("$.content", empty()));
+	}
+
 	// --- who may move a case ----------------------------------------------------------------
 
 	@Test

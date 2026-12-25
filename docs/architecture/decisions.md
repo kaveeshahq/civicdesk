@@ -1209,3 +1209,79 @@ Worked out while building 9B:
 - **Known limits:** people can be filtered by status, role, department and location but not
   searched by name (the backend has no such search); the department and location choosers
   list the first 100 in use; the platform audit log screen comes with 9G.
+
+Approved before building 9C (cases and the home page):
+
+- **The list opens on the open cases.** Closed and cancelled ones are one click away, under
+  "All".
+- **One small addition to the backend:** the case list accepts `open=true`, which leaves out
+  closed and cancelled cases. Without it the app would have had to ask for every stage
+  separately. This is the one exception to "the backend did not change".
+- **Quick views instead of a wall of filters:** "Assigned to me", "Unassigned", "Waiting for
+  approval", "Reported by me". Finer filters sit behind "More filters".
+- **Reporting takes about a minute:** what it is about, a few words, what happened, and a
+  category. Priority starts at Normal; department and location start as the reporter's own.
+- **"Which equipment?" offers the equipment in the person's care.** IT staff can also search
+  the register. Anything else can simply be described.
+- **A line of steps on the case page shows how far it is.**
+- **Only the next sensible steps are buttons:** the usual one first, the rest under "More
+  actions".
+- **Steps that need words ask for them:** resolving and closing ask what was done, cancelling
+  and refusing ask why.
+- **Approving is a box of its own** that says what "Approve" and "Refuse" lead to.
+- **The history is told in sentences, oldest first,** with comments in between and the
+  comment box at the bottom. What letters, transfers, incidents and procurement did to a case
+  is shown as text for now; the links come with their screens (9D, 9F).
+- **Assigning:** "Take this case" is one click; otherwise pick from the active IT Officers and
+  Institution Administrators.
+- **Staff see a simpler case page:** they can comment, and correct or withdraw their own case
+  until IT staff start on it.
+- **The home page fits the role.** Staff: a big "Report a problem" and their open cases. IT
+  staff: numbers that lead to the matching list, what is assigned to them, and what nobody
+  has taken. Department Managers: their department's numbers and what waits for their
+  decision. Everyone: "New for you".
+
+Worked out while building 9C:
+
+- **Simple steps of a request are one click; every step of a repair asks first.** "Start
+  work" and "Resume work" lose nothing. A repair never moves backwards, so each of its steps
+  says what it means before it is taken.
+- **The line of steps groups the twelve repair stages into six** (Reported, Sent for repair,
+  Inspection, Repair, Returned, Closed). For a repair done on the spot the travelling steps
+  are marked "Not needed" rather than left looking unfinished. A cancelled case shows a
+  notice instead of a line.
+- **The stage filter belongs to "All".** The other views choose the stage themselves, and say
+  so, instead of showing a filter that fights with the view.
+- **The list can be ordered three ways** (newest, oldest, last changed), which is what the
+  backend can sort by. Search covers the title and the case number only.
+- **A request for help hides the equipment questions behind one button;** a repair shows
+  them at once.
+- **The kind of a case cannot be changed after it was reported** (the backend does not allow
+  it); the correction form says so.
+- **A view that is not a person's to use, or nonsense in the address, falls back to their
+  open cases** rather than showing an error.
+- **The home page shows only the numbers of cases for now.** The other numbers of the
+  overview appear with their own screens. An Asset Manager gets the same home page as staff
+  until the asset screens exist (9E). The "Where to go" shortcuts were removed: the menu
+  already does that.
+- **Department Managers cannot pick equipment of their department from a list** when
+  reporting; they can describe it. Only a person's own equipment, or the register for those
+  who may read it, is offered.
+- **"Next step" is edited in the same small question as everything else,** not in a form of
+  its own.
+- **A refusal that says more than one thing keeps the backend's own sentence.**
+  `case.change-not-allowed` has several causes; the app shows what the backend wrote instead
+  of one sentence that would be wrong half the time.
+- **A choice nobody made is reported as "Choose…", not as a programming error.** An untouched
+  group of radio buttons hands the form nothing at all; the shared rule now covers that.
+- **Hovering over a red button draws a border instead of darkening it.** The darker tint left
+  the red words too faint to read. Found by the automatic accessibility check.
+- **A dialog whose first field takes the focus still gives the focus back.** Such a field is
+  quicker than the dialog's own bookkeeping, so the app now also remembers what had the focus
+  just before. Found by the keyboard test; it also repairs the "reason" questions of 9B.
+- **The browser tests got an institution of their own for cases,** with six people in the
+  roles a case passes through, so they do not disturb the tests of 9A and 9B.
+- **Known limits:** a case shows 100 history entries at a time, with "Show later entries" for
+  more; the equipment search offers the first matches only; letters, transfers and files of
+  a case come with 9D, the asset's own page with 9E, incidents and procurement from a case
+  with 9F.

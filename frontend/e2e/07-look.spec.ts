@@ -42,7 +42,7 @@ test.describe("usable by everyone", () => {
       expect(await seriousProblems(page), "sign-in").toEqual([]);
 
       await signInFromStart(page, seed.admin.email);
-      await expect(page.getByRole("heading", { name: "Where to go" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Assigned to you" })).toBeVisible();
       await expect(page.getByRole("heading", { name: "Nothing new" })).toBeVisible();
       expect(await seriousProblems(page), "home").toEqual([]);
       await snap(page, `home-admin-${colorScheme}`);
@@ -64,7 +64,7 @@ test.describe("usable by everyone", () => {
 
   test("the keyboard alone is enough to get around", async ({ page }) => {
     await signInFromStart(page, seed.admin.email);
-    await expect(page.getByRole("heading", { name: "Where to go" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Assigned to you" })).toBeVisible();
 
     await page.keyboard.press("Tab");
     const skip = page.getByRole("button", { name: "Skip to content" });

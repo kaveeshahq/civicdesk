@@ -173,3 +173,97 @@ export interface Location extends Department {
   district: string | null;
   contactPhone: string | null;
 }
+
+/** A person on a record, by their membership of the institution. */
+export interface PersonRef {
+  membershipId: string;
+  displayName: string;
+}
+
+export type CaseType = "SERVICE_REQUEST" | "EQUIPMENT_REPAIR";
+
+export type CaseCategory = "COMPUTER" | "PRINTER" | "NETWORK" | "SOFTWARE" | "EMAIL_ACCOUNT" | "OTHER";
+
+export type CasePriority = "LOW" | "NORMAL" | "HIGH" | "URGENT";
+
+export type CaseStatus =
+  | "REPORTED"
+  | "IN_PROGRESS"
+  | "WAITING"
+  | "RESOLVED"
+  | "LETTER_PREPARED"
+  | "AWAITING_TRANSFER"
+  | "DISPATCHED"
+  | "RECEIVED"
+  | "UNDER_INSPECTION"
+  | "AWAITING_APPROVAL"
+  | "REPAIRING"
+  | "RETURNED"
+  | "CLOSED"
+  | "CANCELLED";
+
+/** A case as shown to someone who may see it. */
+export interface Case {
+  id: string;
+  caseNumber: string;
+  type: CaseType;
+  category: CaseCategory;
+  priority: CasePriority;
+  status: CaseStatus;
+  /** The stages the case could move to from here; empty once it is finished. */
+  nextStatuses: CaseStatus[];
+  title: string;
+  description: string;
+  equipmentDescription: string | null;
+  equipmentIdentifier: string | null;
+  /** The asset in the register the case is about, if it names one. */
+  asset: { id: string; assetNumber: string } | null;
+  reportedBy: PersonRef | null;
+  assignedTo: PersonRef | null;
+  department: UnitRef | null;
+  location: UnitRef | null;
+  nextAction: string | null;
+  resolution: string | null;
+  closedAt: string | null;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One entry of a case's history. Which parts are filled in depends on the kind of entry. */
+export interface CaseTimelineEntry {
+  id: string;
+  /** REPORTED, STATUS_CHANGED, COMMENT and so on. Other modules add kinds of their own. */
+  type: string;
+  actor: PersonRef | null;
+  occurredAt: string;
+  fromStatus: CaseStatus | null;
+  toStatus: CaseStatus | null;
+  fromAssignee: PersonRef | null;
+  toAssignee: PersonRef | null;
+  /** The comment itself, what was written about a move, or the new next action. */
+  note: string | null;
+}
+
+/** A piece of equipment, as much as is needed to choose it. */
+export interface EquipmentChoice {
+  id: string;
+  assetNumber: string;
+  description: string;
+  category: string;
+  status: string;
+  serialNumber: string | null;
+  inventoryNumber: string | null;
+}
+
+/** The headline numbers. A part is absent for a reader who may not see that kind of record. */
+export interface Overview {
+  asOf: string;
+  cases: {
+    /** Set when the numbers are those of one department only. */
+    department: { id: string; code: string; name: string } | null;
+    open: number;
+    unassigned: number;
+    awaitingApproval: number;
+  } | null;
+}

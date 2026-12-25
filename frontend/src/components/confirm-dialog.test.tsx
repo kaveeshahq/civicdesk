@@ -1,5 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { en } from "@/lib/messages/en";
@@ -94,5 +95,50 @@ describe("matching the typed word", () => {
     expect(matchesConfirmText("BO", "BOR")).toBe(false);
     expect(matchesConfirmText("", "BOR")).toBe(false);
     expect(matchesConfirmText("B O R", "BOR")).toBe(false);
+  });
+});
+
+describe("giving the focus back", () => {
+  function Page({ reason }: { reason: boolean }) {
+    const [open, setOpen] = useState(false);
+    return (
+      <main>
+        <button type="button">Something else</button>
+        <button type="button" onClick={() => setOpen(true)}>
+          Withdraw this case
+        </button>
+        <ConfirmDialog
+          open={open}
+          onClose={() => setOpen(false)}
+          title="Withdraw IT-2026-0001?"
+          confirmLabel="Withdraw the case"
+          busyLabel="Working…"
+          pending={false}
+          reason={reason ? { label: "Why?" } : undefined}
+          onConfirm={() => setOpen(false)}
+        >
+          It cannot be opened again.
+        </ConfirmDialog>
+      </main>
+    );
+  }
+
+  it("returns to the button that asked, after a plain question", async () => {
+    render(<Page reason={false} />);
+    await userEvent.click(screen.getByRole("button", { name: "Withdraw this case" }));
+    expect(screen.getByRole("alertdialog")).toBeVisible();
+
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Withdraw this case" })).toHaveFocus());
+  });
+
+  it("returns there too when the question starts in its own text field", async () => {
+    render(<Page reason />);
+    await userEvent.click(screen.getByRole("button", { name: "Withdraw this case" }));
+    // The field is where the typing goes, at once.
+    expect(screen.getByLabelText("Why?")).toHaveFocus();
+
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Withdraw this case" })).toHaveFocus());
   });
 });

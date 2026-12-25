@@ -1,6 +1,6 @@
 "use client";
 
-import { MoreHorizontal, type LucideIcon } from "lucide-react";
+import { ChevronDown, MoreHorizontal, type LucideIcon } from "lucide-react";
 import { useRef } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -23,8 +23,20 @@ export interface RowAction {
   onSelect: () => void;
 }
 
-/** The "…" button at the end of a row, with everything that can be done to that row. */
-export function RowActions({ name, actions }: { name: string; actions: readonly RowAction[] }) {
+/**
+ * The "…" button at the end of a row, with everything that can be done to that row. Given a
+ * `label`, it is a button with those words instead, for the menu of a whole page.
+ */
+export function RowActions({
+  name,
+  label,
+  actions,
+}: {
+  /** What the actions are for; read out with the "…" button. */
+  name: string;
+  label?: string;
+  actions: readonly RowAction[];
+}) {
   const t = useT();
   const trigger = useRef<HTMLButtonElement>(null);
   const picked = useRef(false);
@@ -36,9 +48,16 @@ export function RowActions({ name, actions }: { name: string; actions: readonly 
     // open, and a panel or question opened from an entry gets the focus cleanly.
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <Button ref={trigger} variant="ghost" size="icon" aria-label={fill(t.common.actionsFor, { name })}>
-          <MoreHorizontal aria-hidden="true" />
-        </Button>
+        {label ? (
+          <Button ref={trigger} variant="outline">
+            {label}
+            <ChevronDown aria-hidden="true" />
+          </Button>
+        ) : (
+          <Button ref={trigger} variant="ghost" size="icon" aria-label={fill(t.common.actionsFor, { name })}>
+            <MoreHorizontal aria-hidden="true" />
+          </Button>
+        )}
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"

@@ -199,7 +199,7 @@ A case a person may not see answers `404 case.not-found`, exactly as if it did n
 | Method and path | Purpose |
 |---|---|
 | `POST /` | Report a case. Body: `type` (`SERVICE_REQUEST` or `EQUIPMENT_REPAIR`), `category`, `title`, `description`; optional `priority` (default `NORMAL`), `equipmentDescription`, `equipmentIdentifier`, `assetId`, `departmentId`, `locationId`. If no department or location is given, the reporter's own is used. |
-| `GET /?status=&type=&category=&priority=&departmentId=&locationId=&assetId=&mine=&q=&page=&size=&sort=` | List the cases the caller may see, newest first. `mine=true` narrows to cases the caller reported; `q` matches text in the title or case number. Sortable by `createdAt`, `updatedAt`, `caseNumber`, `status`. |
+| `GET /?status=&open=&type=&category=&priority=&departmentId=&locationId=&assetId=&mine=&q=&page=&size=&sort=` | List the cases the caller may see, newest first. `open=true` leaves out the closed and cancelled ones (a resolved case still counts as open: it has not been closed yet). `mine=true` narrows to cases the caller reported; `q` matches text in the title or case number. Sortable by `createdAt`, `updatedAt`, `caseNumber`, `status`. |
 | `GET /{id}` | Get one case. |
 | `PUT /{id}` | Correct the details. Needs `version`. |
 

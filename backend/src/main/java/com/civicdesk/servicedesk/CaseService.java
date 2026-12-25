@@ -479,6 +479,9 @@ class CaseService {
 			if (filter.mine()) {
 				predicates.add(builder.equal(root.get("reportedBy"), access.membershipId()));
 			}
+			if (filter.open()) {
+				predicates.add(builder.not(root.get("status").in(CaseStatus.CLOSED, CaseStatus.CANCELLED)));
+			}
 			if (StringUtils.hasText(filter.search())) {
 				String pattern = "%" + escapeLike(filter.search().strip().toLowerCase(Locale.ROOT)) + "%";
 				predicates.add(builder.or(builder.like(builder.lower(root.get("title")), pattern, '\\'),
@@ -499,12 +502,13 @@ class CaseService {
 	 * @param assignedTo only cases given to this member
 	 * @param unassigned only cases nobody has been given yet
 	 * @param mine only cases the caller reported
+	 * @param open only cases that are not finished: neither closed nor cancelled
 	 * @param assetId only cases that name this asset
 	 * @param search text to find in the title or the case number
 	 */
 	record CaseFilter(CaseStatus status, CaseType type, CaseCategory category, CasePriority priority,
-			UUID departmentId, UUID locationId, UUID assignedTo, boolean unassigned, boolean mine, UUID assetId,
-			String search) {
+			UUID departmentId, UUID locationId, UUID assignedTo, boolean unassigned, boolean mine, boolean open,
+			UUID assetId, String search) {
 	}
 
 	/**

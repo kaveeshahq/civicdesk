@@ -4,7 +4,7 @@ The web application people use: a Next.js app that talks to the CivicDesk backen
 no data and no rules of its own. Every permission is decided by the backend; the app only
 avoids showing what a person may not do.
 
-## What is here so far (Phases 9A and 9B)
+## What is here so far (Phases 9A to 9C)
 
 - Signing in and out
 - Accepting an invitation (choosing a password, or joining with an account you already have)
@@ -20,8 +20,19 @@ avoids showing what a person may not do.
 - **Departments and locations:** lists with search, adding, editing, marking as no longer in
   use and bringing back
 
+- **Cases:** reporting a problem or a request in a short form (your own equipment is offered
+  to pick from); the list with quick views ("Open", "Assigned to me", "Unassigned", "Waiting
+  for approval", "Reported by me", "All"), search and filters; the page of a case with a line
+  showing how far it is, buttons for the next sensible steps, approving or refusing a repair,
+  taking or handing over a case, the next step in a few words, comments, and its history told
+  in sentences
+- **A home page that fits the role:** staff get one big "Report a problem" and their own open
+  cases; IT staff get the numbers, what is assigned to them and what nobody has taken yet;
+  Department Managers get their department's numbers and what waits for their decision
+
 People who may only look (an IT Officer at the people, everyone at the departments and
-locations) get the same screens without the buttons.
+locations) get the same screens without the buttons. A member of staff sees a simpler case
+page: they can comment, and correct or withdraw their own case until IT staff start on it.
 
 Sections that are not built yet say "is on its way" instead of leading nowhere.
 
@@ -93,6 +104,11 @@ npm run e2e
   click through the whole chain: create an institution, invite its administrator, switch it
   on, the administrator adds departments and invites a member, the member joins; then roles,
   suspending, removing, two people editing the same record, paging, and closing an institution.
+  For cases they follow one from the report to the end with five different people: reporting
+  with equipment from the register, correcting, withdrawing, a colleague who may not see it,
+  taking and handing over, a repair done on the spot, the manager's approval, closing with
+  "what was done"; then a request that pauses and resumes, equipment that is sent away and
+  comes back, the list's views and filters, and two people correcting the same case.
 - They wait patiently (up to 25 seconds for one thing to appear). Everything runs on one
   computer next to the browser, and when memory is short any part can freeze for a few seconds.
 
@@ -102,6 +118,8 @@ npm run e2e
 src/app/                  the pages (addresses), kept thin
 src/components/screens/   what each page shows
 src/components/shell/     the frame: menu, top bar, institution switcher, account menu
+src/components/cases/     the pieces of the case screens: report form, equipment chooser,
+                          progress line, history, assigning
 src/components/forms/     the side panel for forms, labelled fields, "someone else changed this"
 src/components/lists/     search box, filter, pager, the "…" menu of a row
 src/components/ui/        buttons, inputs, dialogs (shadcn/ui)
@@ -109,6 +127,7 @@ src/lib/api/              the one place that talks to the backend, and its error
 src/lib/platform/         institutions: requests, rules, form checks
 src/lib/members/          people: requests, what can be done to whom, form checks
 src/lib/structure/        departments and locations: requests, form checks
+src/lib/cases/            cases: requests, form checks, and the rules of what is shown to whom
 src/lib/messages/en.ts    every text a person can read
 src/lib/navigation.ts     which menu entries a set of permissions gives
 e2e/                      browser tests
@@ -140,6 +159,10 @@ A few things worth knowing before changing something:
   and stays open to say why if it could not be done.
 - **Panels and dialogs give the keyboard focus back** to whatever opened them
   (`useReturnFocus`). Use it on any new dialog that has no button of its own.
+- **What a case page offers is decided in one file,** `src/lib/cases/rules.ts`: which steps
+  come next for whom, which of them ask for words, how the progress line is drawn, and how a
+  history entry is said in a sentence. It mirrors the backend's rules so that people are not
+  offered what would be refused; the backend still decides. Change the two together.
 - **An invitation link is shown once** (`InvitationLinkDialog`): the backend sends no email and
   keeps only a fingerprint of the token, so the app cannot show it again either.
 

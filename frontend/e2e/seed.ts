@@ -37,6 +37,27 @@ export interface Seed {
   /** Administrator of an institution that has not been switched on yet. */
   pendingAdmin: Person;
   caseTitle: string;
+  /** An institution of its own for the tests about cases, so they do not disturb the others. */
+  desk: Desk;
+}
+
+export interface Desk {
+  institution: { id: string; code: string; name: string };
+  admin: Person;
+  officer: Person;
+  secondOfficer: Person;
+  /** Department Manager of Finance. */
+  manager: Person;
+  /** Staff, placed in Finance at the head office, with a laptop in their care. */
+  reporter: Person;
+  /** Staff of another department. */
+  colleague: Person;
+  finance: { id: string; name: string };
+  records: { id: string; name: string };
+  headOffice: { id: string; name: string };
+  laptop: { assetNumber: string; description: string };
+  /** In store, held by nobody: only found by searching the register. */
+  projector: { assetNumber: string; description: string };
 }
 
 export function loadSeed(): Seed {
@@ -179,6 +200,8 @@ export async function seed(baseUrl: string): Promise<Seed> {
     description: "It shows a paper jam, but there is no paper stuck inside.",
   });
 
+  const desk = await seedDesk(baseUrl, tag, institution, accept, person);
+
   const result: Seed = {
     tag,
     platformAdmin,
@@ -194,8 +217,91 @@ export async function seed(baseUrl: string): Promise<Seed> {
     officerSecondToken: officerSecond.token,
     pendingAdmin,
     caseTitle,
+    desk,
   };
   mkdirSync(path.dirname(STATE_FILE), { recursive: true });
   writeFileSync(STATE_FILE, JSON.stringify(result, null, 2));
   return result;
+}
+
+interface Asset {
+  id: string;
+  assetNumber: string;
+  description: string;
+}
+
+/** A small institution with every role that has a part in a case. */
+async function seedDesk(
+  baseUrl: string,
+  tag: string,
+  institution: (code: string, name: string, administrator: Person) => Promise<{ id: string; code: string; name: string }>,
+  accept: (token: string) => Promise<unknown>,
+  person: (name: string, displayName: string) => Person,
+): Promise<Desk> {
+  const admin = person("desk.admin", "Chandani Wijesinghe");
+  const officer = person("desk.officer", "Tharindu Gunasekara");
+  const secondOfficer = person("desk.officer2", "Dilani Karunaratne");
+  const manager = person("desk.manager", "Priyantha Herath");
+  const reporter = person("desk.reporter", "Sanduni Weerasinghe");
+  const colleague = person("desk.colleague", "Lahiru Senanayake");
+
+  const created = await institution(`E2C${tag}`, `Provincial Health Office ${tag}`, admin);
+  const base = `/institutions/${created.id}`;
+  const asAdmin = new Session(baseUrl);
+  await asAdmin.signIn(admin.email, PASSWORD);
+
+  const finance = await asAdmin.call<Created>("POST", `${base}/departments`, { code: "FIN", name: "Finance Division" });
+  const records = await asAdmin.call<Created>("POST", `${base}/departments`, { code: "REC", name: "Records Room" });
+  const headOffice = await asAdmin.call<Created>("POST", `${base}/locations`, {
+    code: "HQ",
+    name: "Head Office",
+    type: "HEAD_OFFICE",
+  });
+
+  const join = async (who: Person, role: string, placement: { departmentId?: string; locationId?: string } = {}) => {
+    const invited = await asAdmin.call<Invited>("POST", `${base}/members/invitations`, {
+      email: who.email,
+      displayName: who.displayName,
+      roles: [role],
+      ...placement,
+    });
+    await accept(invited.token);
+    return invited.membershipId;
+  };
+  await join(officer, "IT_OFFICER");
+  await join(secondOfficer, "IT_OFFICER");
+  await join(manager, "DEPARTMENT_MANAGER", { departmentId: finance.id });
+  const reporterId = await join(reporter, "STAFF", { departmentId: finance.id, locationId: headOffice.id });
+  await join(colleague, "STAFF", { departmentId: records.id });
+
+  const asOfficer = new Session(baseUrl);
+  await asOfficer.signIn(officer.email, PASSWORD);
+  const laptop = await asOfficer.call<Asset>("POST", `${base}/assets`, {
+    category: "LAPTOP",
+    description: `Dell Latitude laptop ${tag}`,
+    serialNumber: `SN-LAP-${tag}`,
+    locationId: headOffice.id,
+  });
+  await asOfficer.call("PUT", `${base}/assets/${laptop.id}/assignment`, { holderMembershipId: reporterId });
+  const projector = await asOfficer.call<Asset>("POST", `${base}/assets`, {
+    category: "PROJECTOR",
+    description: `Epson projector ${tag}`,
+    serialNumber: `SN-PRO-${tag}`,
+    locationId: headOffice.id,
+  });
+
+  return {
+    institution: created,
+    admin,
+    officer,
+    secondOfficer,
+    manager,
+    reporter,
+    colleague,
+    finance: { id: finance.id, name: "Finance Division" },
+    records: { id: records.id, name: "Records Room" },
+    headOffice: { id: headOffice.id, name: "Head Office" },
+    laptop: { assetNumber: laptop.assetNumber, description: laptop.description },
+    projector: { assetNumber: projector.assetNumber, description: projector.description },
+  };
 }

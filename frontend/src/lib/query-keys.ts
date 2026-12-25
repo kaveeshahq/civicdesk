@@ -22,6 +22,20 @@ export const queryKeys = {
   unitChoices: (institutionId: string, kind: "departments" | "locations") =>
     ["institution", institutionId, kind, "choices"] as const,
 
+  cases: (institutionId: string) => ["institution", institutionId, "cases"] as const,
+  caseList: (institutionId: string, filters: object) => ["institution", institutionId, "cases", "list", filters] as const,
+  /** A short list for the home page, such as "assigned to me". */
+  casePreview: (institutionId: string, name: string) =>
+    ["institution", institutionId, "cases", "list", "preview", name] as const,
+  case: (institutionId: string, caseId: string) => ["institution", institutionId, "cases", "one", caseId] as const,
+  caseTimeline: (institutionId: string, caseId: string) =>
+    ["institution", institutionId, "cases", "one", caseId, "timeline"] as const,
+  /** Under "members", so a change to somebody's roles refreshes it too. */
+  caseAssignees: (institutionId: string) => ["institution", institutionId, "members", "case-assignees"] as const,
+  myEquipment: (institutionId: string) => ["institution", institutionId, "assets", "mine"] as const,
+  assetSearch: (institutionId: string, text: string) => ["institution", institutionId, "assets", "search", text] as const,
+  overview: (institutionId: string) => ["institution", institutionId, "overview"] as const,
+
   platformInstitutions: ["platform", "institutions"] as const,
   platformInstitutionList: (filters: object) => ["platform", "institutions", "list", filters] as const,
   platformInstitution: (institutionId: string) => ["platform", "institutions", "one", institutionId] as const,

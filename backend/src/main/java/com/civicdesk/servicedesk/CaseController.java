@@ -65,18 +65,19 @@ class CaseController {
 
 	@GetMapping
 	@Operation(summary = "List the cases you may see: your own, your department's if you manage one, or all of"
-			+ " them if you are IT staff. Newest first.")
+			+ " them if you are IT staff. Newest first. open=true leaves out the closed and cancelled ones.")
 	public PagedModel<CaseView> list(@RequestParam(required = false) CaseStatus status,
 			@RequestParam(required = false) CaseType type, @RequestParam(required = false) CaseCategory category,
 			@RequestParam(required = false) CasePriority priority, @RequestParam(required = false) UUID departmentId,
 			@RequestParam(required = false) UUID locationId, @RequestParam(required = false) UUID assignedTo,
 			@RequestParam(defaultValue = "false") boolean unassigned,
-			@RequestParam(defaultValue = "false") boolean mine, @RequestParam(required = false) UUID assetId,
+			@RequestParam(defaultValue = "false") boolean mine,
+			@RequestParam(defaultValue = "false") boolean open, @RequestParam(required = false) UUID assetId,
 			@RequestParam(required = false) String q,
 			@PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable,
 			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
 		CaseFilter filter = new CaseFilter(status, type, category, priority, departmentId, locationId, assignedTo,
-				unassigned, mine, assetId, q);
+				unassigned, mine, open, assetId, q);
 		return new PagedModel<>(this.cases.search(filter, access, pageable));
 	}
 

@@ -23,6 +23,21 @@ import { useReturnFocus } from "@/lib/use-return-focus";
 
 export const REASON_MAX = 500;
 
+/** What the question asks the person to write, if anything. */
+export interface ConfirmWords {
+  label: string;
+  hint?: string;
+  /** Asked for but not insisted on: a remark, as against a reason. */
+  optional?: boolean;
+  /** The longest text accepted; 500 unless said otherwise. */
+  max?: number;
+  /** Said when it is left empty, in place of the usual "please say why". */
+  requiredMessage?: string;
+  /** What the field starts with, for changing something that was written before. */
+  initial?: string;
+  placeholder?: string;
+}
+
 /** Whether what was typed is the word asked for. Capitals and spaces around it do not matter. */
 export function matchesConfirmText(typed: string, expected: string): boolean {
   return typed.trim().toUpperCase() === expected.trim().toUpperCase();
@@ -58,8 +73,8 @@ export function ConfirmDialog({
   pending: boolean;
   /** Why the action failed, if it did. */
   error?: string | null;
-  /** Asks for a reason, which is then required. */
-  reason?: { label: string; hint?: string };
+  /** Asks for a reason, which is required unless it says otherwise. */
+  reason?: ConfirmWords;
   /** For what cannot be undone: the person types this word to show they mean it. */
   typeToConfirm?: string;
   onConfirm: (reason: string) => void;
@@ -111,22 +126,25 @@ function Body({
   destructive: boolean;
   pending: boolean;
   error?: string | null;
-  reason?: { label: string; hint?: string };
+  reason?: ConfirmWords;
   typeToConfirm?: string;
   onConfirm: (reason: string) => void;
 }) {
   const t = useT();
   const id = useId();
-  const [reasonText, setReasonText] = useState("");
+  const [reasonText, setReasonText] = useState(reason?.initial ?? "");
+  const reasonMax = reason?.max ?? REASON_MAX;
   const [typed, setTyped] = useState("");
   const [tried, setTried] = useState(false);
 
   const reasonError = !reason
     ? null
     : reasonText.trim().length === 0
-      ? t.common.reasonRequired
-      : reasonText.trim().length > REASON_MAX
-        ? fill(t.common.reasonTooLong, { max: REASON_MAX })
+      ? reason.optional
+        ? null
+        : (reason.requiredMessage ?? t.common.reasonRequired)
+      : reasonText.trim().length > reasonMax
+        ? fill(t.common.reasonTooLong, { max: reasonMax })
         : null;
   const typedError =
     typeToConfirm && !matchesConfirmText(typed, typeToConfirm)
@@ -156,12 +174,18 @@ function Body({
 
       {reason && (
         <Field data-invalid={tried && reasonError ? true : undefined}>
-          <FieldLabel htmlFor={`${id}-reason`}>{reason.label}</FieldLabel>
+          <FieldLabel htmlFor={`${id}-reason`}>
+            <span>
+              {reason.label}
+              {reason.optional && <span className="font-normal text-muted-foreground"> ({t.common.optional})</span>}
+            </span>
+          </FieldLabel>
           <Textarea
             id={`${id}-reason`}
             value={reasonText}
             onChange={(event) => setReasonText(event.target.value)}
             rows={3}
+            placeholder={reason.placeholder}
             autoFocus
             className="bg-card px-3"
             aria-invalid={tried && reasonError ? true : undefined}
