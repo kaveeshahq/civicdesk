@@ -1,6 +1,6 @@
 import { expect, test, type Locator } from "@playwright/test";
 
-import { fitsTheScreen, invitationUrl, PASSWORD, signInFromStart, snap } from "./helpers";
+import { callApi, fitsTheScreen, invitationUrl, PASSWORD, signInFromStart, snap } from "./helpers";
 import { loadSeed } from "./seed";
 
 const seed = loadSeed();
@@ -173,5 +173,161 @@ test.describe("cases on a phone", () => {
     await expect(page.getByRole("alertdialog", { name: "Send the equipment away for repair?" })).toBeVisible();
     expect(await fitsTheScreen(page)).toBe(true);
     await snap(page, "mobile-case-question");
+  });
+});
+
+test.describe("letters and transfers on a phone", () => {
+  const post = seed.post;
+  const base = `/i/${post.institution.id}`;
+  const api = `/institutions/${post.institution.id}`;
+  const seen = (locator: Locator) => locator.filter({ visible: true });
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Colombo" }).format(new Date());
+  const PNG = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+    "base64",
+  );
+
+  test.describe.configure({ mode: "serial" });
+
+  test("IT staff enter a letter, attach a photograph of it and record that another was sent", async ({ page }) => {
+    await signInFromStart(page, post.officer.email);
+    await page.goto(`${base}/letters`);
+    await expect(seen(page.getByRole("heading", { level: 1, name: "Letters" }))).toBeVisible();
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-letters-empty");
+
+    const subject = `Request to repair a desktop computer (phone ${seed.tag})`;
+    await seen(page.getByRole("button", { name: "Enter a letter" })).first().click();
+    const form = page.getByRole("dialog", { name: "Enter a letter" });
+    await form.getByRole("radio", { name: "It came in" }).check();
+    await form.getByLabel("Subject").fill(subject);
+    await form.getByLabel("Who is it from?").fill("Officer in Charge, Kandy District Office");
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-letter-form");
+    // The buttons stay in reach under a long form.
+    await expect(form.getByRole("button", { name: "Enter letter" })).toBeInViewport();
+    await form.getByRole("button", { name: "Enter letter" }).click();
+
+    await expect(seen(page.getByRole("heading", { level: 1, name: subject }))).toBeVisible();
+    const letterId = new URL(page.url()).pathname.split("/").pop() ?? "";
+    await seen(page.getByTestId("file-drop")).getByTestId("file-input").setInputFiles({
+      name: "photo-of-the-letter.png",
+      mimeType: "image/png",
+      buffer: PNG,
+    });
+    await expect(seen(page.getByTestId("file-row"))).toHaveCount(1);
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-letter");
+
+    await seen(page.getByRole("button", { name: "Open photo-of-the-letter.png" })).click();
+    const viewer = page.getByRole("dialog", { name: "photo-of-the-letter.png" });
+    await expect(viewer.getByRole("img", { name: "photo-of-the-letter.png" })).toBeVisible();
+    await expect(viewer.getByRole("button", { name: "Download" })).toBeInViewport();
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-file-open");
+    await viewer.getByRole("button", { name: "Close" }).click();
+    await expect(viewer).toBeHidden();
+
+    await seen(page.getByTestId("letter-cases")).getByRole("button", { name: "Link to a case" }).click();
+    const picker = page.getByRole("dialog", { name: /Which case is IN-.* about\?/ });
+    await picker.getByLabel("Find a case").fill("will not start");
+    await expect(picker.getByRole("button", { name: new RegExp(post.repair.caseNumber) })).toBeVisible();
+    expect(await fitsTheScreen(page)).toBe(true);
+    await picker.getByRole("button", { name: new RegExp(post.repair.caseNumber) }).click();
+    await expect(picker).toBeHidden();
+    await expect(seen(page.getByTestId("letter-cases")).getByTestId("case-ref")).toContainText(post.repair.caseNumber);
+    expect(letterId).not.toBe("");
+
+    // A letter that is going out, with its one big next step.
+    const outgoing = await callApi<{ id: string }>(page, "POST", `${api}/letters`, {
+      direction: "OUTGOING",
+      referenceNumber: `DS/IT/phone/${seed.tag}`,
+      subject: `Covering letter for a repair (phone ${seed.tag})`,
+      letterDate: today,
+      correspondent: "Director (IT), Head Office",
+    });
+    await page.goto(`${base}/letters/${outgoing.id}`);
+    await expect(seen(page.getByRole("button", { name: "Record that it was sent" }))).toBeVisible();
+    expect(await fitsTheScreen(page)).toBe(true);
+    await seen(page.getByRole("button", { name: "Record that it was sent" })).click();
+    const sending = page.getByRole("dialog", { name: /Record that OUT-.* was sent/ });
+    await expect(sending.getByRole("button", { name: "Record as sent" })).toBeInViewport();
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-letter-send");
+    await sending.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(sending).toBeHidden();
+
+    await page.goto(`${base}/letters`);
+    await expect(seen(page.getByTestId("letter-row"))).toHaveCount(2);
+    await seen(page.getByRole("button", { name: "More filters" })).click();
+    await expect(seen(page.getByLabel("Dated from"))).toBeVisible();
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-letters");
+  });
+
+  test("IT staff ask for a transfer, record that it left, and see it on the case", async ({ page }) => {
+    await signInFromStart(page, post.officer.email);
+    await expect(page.getByTestId("number-transfers-waiting")).not.toHaveText("");
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-home-officer-transfers");
+
+    // From the case: the equipment is filled in already.
+    await page.goto(`${base}/cases/${post.repair.id}`);
+    const transfers = seen(page.getByTestId("case-transfers"));
+    await transfers.getByRole("button", { name: "Ask for a transfer" }).click();
+    const form = page.getByRole("dialog", { name: "Ask for a transfer" });
+    await expect(form.getByTestId("chosen-equipment")).toContainText(post.desktop.assetNumber);
+    await form.getByLabel("Why is it being moved?").fill("To be repaired at head office.");
+    const to = form.getByRole("group", { name: "Where is it going?" });
+    await to.getByRole("combobox", { name: "Location" }).selectOption({ label: post.headOffice.name });
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-transfer-form");
+    await expect(form.getByRole("button", { name: "Ask for transfer" })).toBeInViewport();
+    await form.getByRole("button", { name: "Ask for transfer" }).click();
+    await expect(form).toBeHidden();
+    await expect(transfers.getByTestId("case-transfer")).toHaveCount(1);
+    await expect(seen(page.getByTestId("case-letters")).getByTestId("case-letter")).toHaveCount(1);
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-case-letters-transfers");
+
+    await transfers.getByTestId("case-transfer").getByRole("link").first().click();
+    await expect(seen(page.getByTestId("whereabouts"))).toContainText("It has not left yet");
+    await expect(seen(page.getByTestId("transfer-progress"))).toBeVisible();
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-transfer-waiting");
+
+    await seen(page.getByRole("button", { name: "Record that it left" })).click();
+    const leaving = page.getByRole("dialog", { name: /Record that TR-.* left/ });
+    await leaving.getByLabel("Who handed it over?").fill("S. Perera (Kandy)");
+    await leaving.getByLabel("Who or what is carrying it?").fill("Office vehicle");
+    expect(await fitsTheScreen(page)).toBe(true);
+    await expect(leaving.getByRole("button", { name: "Record as left" })).toBeInViewport();
+    await leaving.getByRole("button", { name: "Record as left" }).click();
+    await expect(leaving).toBeHidden();
+    await expect(seen(page.getByTestId("whereabouts"))).toContainText("On its way from");
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-transfer-on-the-way");
+
+    await seen(page.getByRole("button", { name: "More actions" })).click();
+    await expect(page.getByRole("menuitem", { name: "Correct details" })).toBeVisible();
+    expect(await fitsTheScreen(page)).toBe(true);
+    await page.keyboard.press("Escape");
+
+    await page.goto(`${base}/transfers`);
+    await expect(seen(page.getByTestId("transfer-row"))).toHaveCount(1);
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-transfers");
+  });
+
+  test("the person who reported the case sees where their equipment is", async ({ page }) => {
+    await signInFromStart(page, post.reporter.email);
+    await page.goto(`${base}/cases/${post.repair.id}`);
+    await expect(seen(page.getByTestId("case-transfers")).getByTestId("case-transfer-where")).toContainText("On its way");
+    await expect(seen(page.getByTestId("case-letters")).getByTestId("case-letter")).toHaveCount(1);
+    // Basic facts only: nothing to open, nothing to do.
+    await expect(seen(page.getByTestId("case-transfers")).getByRole("link")).toHaveCount(0);
+    await expect(seen(page.getByRole("button", { name: "Ask for a transfer" }))).toHaveCount(0);
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-case-staff-transfers");
   });
 });

@@ -271,6 +271,20 @@ export function useAssetSearch(institutionId: string, text: string, enabled = tr
   });
 }
 
+export const CASE_SEARCH_MIN = 2;
+
+/** Looks cases up by number or title, to link a letter or a transfer to one. */
+export function useCaseSearch(institutionId: string, text: string, enabled = true) {
+  const wanted = text.trim();
+  return useQuery({
+    queryKey: queryKeys.caseSearch(institutionId, wanted),
+    queryFn: async () => (await api.get<Page<Case>>(base(institutionId), { query: { q: wanted, page: 0, size: 8 } })).content,
+    enabled: enabled && wanted.length >= CASE_SEARCH_MIN,
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+  });
+}
+
 /** The headline numbers, for those who may open the reports. */
 export function useOverview(institutionId: string, enabled = true) {
   return useQuery({

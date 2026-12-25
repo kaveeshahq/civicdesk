@@ -36,6 +36,26 @@ export const queryKeys = {
   assetSearch: (institutionId: string, text: string) => ["institution", institutionId, "assets", "search", text] as const,
   overview: (institutionId: string) => ["institution", institutionId, "overview"] as const,
 
+  /** Under "cases", so that anything that touches a case refreshes them too. */
+  caseLetters: (institutionId: string, caseId: string) =>
+    ["institution", institutionId, "cases", "one", caseId, "letters"] as const,
+  caseTransfers: (institutionId: string, caseId: string) =>
+    ["institution", institutionId, "cases", "one", caseId, "transfers"] as const,
+  caseSearch: (institutionId: string, text: string) => ["institution", institutionId, "cases", "search", text] as const,
+
+  /** Letters and transfers are kept the same way: a list, one record, its history, its files. */
+  records: (institutionId: string, kind: "letters" | "transfers") => ["institution", institutionId, kind] as const,
+  recordList: (institutionId: string, kind: "letters" | "transfers", filters: object) =>
+    ["institution", institutionId, kind, "list", filters] as const,
+  record: (institutionId: string, kind: "letters" | "transfers", id: string) =>
+    ["institution", institutionId, kind, "one", id] as const,
+  recordHistory: (institutionId: string, kind: "letters" | "transfers", id: string) =>
+    ["institution", institutionId, kind, "one", id, "history"] as const,
+  recordFiles: (institutionId: string, kind: "letters" | "transfers", id: string) =>
+    ["institution", institutionId, kind, "one", id, "files"] as const,
+  recordSearch: (institutionId: string, kind: "letters" | "transfers", text: string) =>
+    ["institution", institutionId, kind, "search", text] as const,
+
   platformInstitutions: ["platform", "institutions"] as const,
   platformInstitutionList: (filters: object) => ["platform", "institutions", "list", filters] as const,
   platformInstitution: (institutionId: string) => ["platform", "institutions", "one", institutionId] as const,

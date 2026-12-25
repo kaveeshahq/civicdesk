@@ -4,7 +4,7 @@ The web application people use: a Next.js app that talks to the CivicDesk backen
 no data and no rules of its own. Every permission is decided by the backend; the app only
 avoids showing what a person may not do.
 
-## What is here so far (Phases 9A to 9C)
+## What is here so far (Phases 9A to 9D)
 
 - Signing in and out
 - Accepting an invitation (choosing a password, or joining with an account you already have)
@@ -29,10 +29,29 @@ avoids showing what a person may not do.
 - **A home page that fits the role:** staff get one big "Report a problem" and their own open
   cases; IT staff get the numbers, what is assigned to them and what nobody has taken yet;
   Department Managers get their department's numbers and what waits for their decision
+- **Letters:** the register of letters that came in and went out. CivicDesk records a letter,
+  it does not write it. Entering one starts with "Did it come in, or is it going out?" and
+  then asks only what that kind needs. The list has the views "All", "Incoming", "Outgoing"
+  and "Waiting to be sent", search and a date range. An outgoing letter has one next step,
+  "Record that it was sent". A wrong entry is withdrawn with a reason, never deleted
+- **Scanned copies and papers:** PDF, JPG or PNG up to 10 MB, dragged in, chosen, or
+  photographed with a phone. A file opens on the screen and can be downloaded. A wrong file
+  is withdrawn with a reason and stays in the list, greyed out
+- **Equipment transfers:** the page of a transfer answers "Where is it now?" in one sentence,
+  above the steps Asked for, Left, Arrived. The next step is a button ("Record that it left",
+  "Record that it arrived", "Send it back"). Each end is one of the institution's locations
+  or a place outside, in words. Sending back makes a second transfer, and the two point at
+  each other
+- **Letters and transfers on the case:** everyone who sees a case sees which letters belong
+  to it and where its equipment is. IT staff can open them, link a letter, enter a letter for
+  the case and ask for a transfer with the equipment filled in. When the equipment leaves or
+  arrives, the case moves on by itself and the screen says so
 
 People who may only look (an IT Officer at the people, everyone at the departments and
 locations) get the same screens without the buttons. A member of staff sees a simpler case
 page: they can comment, and correct or withdraw their own case until IT staff start on it.
+They see the basic facts of the letters and transfers of their case, but cannot open them or
+their files.
 
 Sections that are not built yet say "is on its way" instead of leading nowhere.
 
@@ -109,6 +128,11 @@ npm run e2e
   taking and handing over, a repair done on the spot, the manager's approval, closing with
   "what was done"; then a request that pauses and resumes, equipment that is sent away and
   comes back, the list's views and filters, and two people correcting the same case.
+  For letters and transfers they enter a letter from a case, attach, open, download and
+  withdraw a scan (including one just under the size limit and one over it), send an
+  outgoing letter, ask for a transfer from the case, record leaving and arriving and watch
+  the case follow, send the equipment back, and check that staff and another institution
+  cannot reach any of it.
 - They wait patiently (up to 25 seconds for one thing to appear). Everything runs on one
   computer next to the browser, and when memory is short any part can freeze for a few seconds.
 
@@ -119,7 +143,11 @@ src/app/                  the pages (addresses), kept thin
 src/components/screens/   what each page shows
 src/components/shell/     the frame: menu, top bar, institution switcher, account menu
 src/components/cases/     the pieces of the case screens: report form, equipment chooser,
-                          progress line, history, assigning
+                          progress line, history, assigning, its letters and transfers
+src/components/letters/   the letter form, "record that it was sent", a row, the letter finder
+src/components/transfers/ the transfer form, the steps line, leaving, arriving, sending back
+src/components/files/     the box of attached files and the viewer, used by both
+src/components/detail.tsx the pieces every record's page is made of
 src/components/forms/     the side panel for forms, labelled fields, "someone else changed this"
 src/components/lists/     search box, filter, pager, the "…" menu of a row
 src/components/ui/        buttons, inputs, dialogs (shadcn/ui)
@@ -128,6 +156,9 @@ src/lib/platform/         institutions: requests, rules, form checks
 src/lib/members/          people: requests, what can be done to whom, form checks
 src/lib/structure/        departments and locations: requests, form checks
 src/lib/cases/            cases: requests, form checks, and the rules of what is shown to whom
+src/lib/letters/          letters: requests, form checks, rules
+src/lib/transfers/        transfers: requests, form checks, rules, the "where is it" sentence
+src/lib/files/            attached files: requests, and what may be attached
 src/lib/messages/en.ts    every text a person can read
 src/lib/navigation.ts     which menu entries a set of permissions gives
 e2e/                      browser tests
@@ -163,6 +194,18 @@ A few things worth knowing before changing something:
   come next for whom, which of them ask for words, how the progress line is drawn, and how a
   history entry is said in a sentence. It mirrors the backend's rules so that people are not
   offered what would be refused; the backend still decides. Change the two together.
+- **Letters and transfers share their building blocks:** the files box (`FilesCard`), the
+  history (`RecordHistory`), the finder (`RecordPicker`) and the cache keys take the kind of
+  record as a setting. The next kind of record with files or a history should use them too.
+- **What a letter or transfer page offers is decided in `src/lib/letters/rules.ts` and
+  `src/lib/transfers/rules.ts`,** the same way as for cases. What can no longer be changed is
+  shown with its reason, not hidden.
+- **A file is fetched when the person opens it, never linked to directly,** so it passes the
+  same sign-in and permission check as everything else.
+- **A form that changes its words with the record's state decides them when it opens.** After
+  saving, the record changes at once, and the panel must not change its title while it closes.
+- **A select whose choices arrive later must be controlled** (`Controller`). Left to the
+  browser, it jumps to the first choice when the list arrives.
 - **An invitation link is shown once** (`InvitationLinkDialog`): the backend sends no email and
   keeps only a fingerprint of the token, so the app cannot show it again either.
 

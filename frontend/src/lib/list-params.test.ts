@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { readChoice, readId, readPage, readText, shownRange, withListParams } from "./list-params";
+import { readChoice, readDay, readId, readPage, readText, shownRange, withListParams } from "./list-params";
 
 describe("reading a list's filters from the address", () => {
   it("takes the page as people count it, and falls back to the first", () => {
@@ -74,5 +74,14 @@ describe("saying how much of a list is on screen", () => {
   it("says nothing when there is nothing", () => {
     expect(shownRange({ number: 0, size: 20, totalElements: 0 }, 0)).toBeNull();
     expect(shownRange({ number: 5, size: 20, totalElements: 40 }, 0)).toBeNull();
+  });
+});
+
+describe("reading a day from the address", () => {
+  it("takes a real day and drops anything else", () => {
+    expect(readDay("2026-12-19")).toBe("2026-12-19");
+    expect(readDay("2026-02-31")).toBeNull();
+    expect(readDay("yesterday")).toBeNull();
+    expect(readDay(null)).toBeNull();
   });
 });

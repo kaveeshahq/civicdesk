@@ -2,6 +2,7 @@
 
 import { useId, useState, type FormEvent } from "react";
 import type { UseInfiniteQueryResult, InfiniteData } from "@tanstack/react-query";
+import Link from "next/link";
 import { toast } from "sonner";
 
 import { Notice } from "@/components/notice";
@@ -15,6 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { describeError } from "@/lib/api/error-messages";
 import type { CaseTimelineEntry, Page } from "@/lib/api/types";
 import { COMMENT_MAX } from "@/lib/cases/case-schema";
+import { mentionIn } from "@/lib/cases/mentions";
 import { useAddComment } from "@/lib/cases/queries";
 import { describeEntry } from "@/lib/cases/rules";
 import { formatDateTime, initials } from "@/lib/format";
@@ -31,10 +33,13 @@ export function CaseHistory({
   institutionId,
   caseId,
   timeline,
+  links,
 }: {
   institutionId: string;
   caseId: string;
   timeline: Timeline;
+  /** Where the letters and transfers this person may open are, by their number. */
+  links?: ReadonlyMap<string, string>;
 }) {
   const t = useT();
   const text = t.cases.history;
@@ -65,7 +70,7 @@ export function CaseHistory({
           <>
             <ol className="space-y-5" data-testid="case-history">
               {entries.map((entry) => (
-                <Entry key={entry.id} entry={entry} />
+                <Entry key={entry.id} entry={entry} links={links} />
               ))}
             </ol>
             {timeline.hasNextPage && (
@@ -87,9 +92,12 @@ export function CaseHistory({
   );
 }
 
-function Entry({ entry }: { entry: CaseTimelineEntry }) {
+function Entry({ entry, links }: { entry: CaseTimelineEntry; links?: ReadonlyMap<string, string> }) {
   const t = useT();
   const line = describeEntry(entry, t);
+  // An entry about a letter or a transfer starts with its number: that becomes the way to it.
+  const mention = line.kind === "event" ? mentionIn(entry.type, line.note) : null;
+  const href = mention ? links?.get(mention.number) : undefined;
   const when = (
     <time dateTime={entry.occurredAt} className="text-xs text-muted-foreground">
       {formatDateTime(entry.occurredAt)}
@@ -125,7 +133,19 @@ function Entry({ entry }: { entry: CaseTimelineEntry }) {
         </p>
         {line.note && (
           <p className="border-l-2 border-border pl-3 text-sm leading-relaxed break-words whitespace-pre-wrap text-muted-foreground">
-            {line.note}
+            {mention && href ? (
+              <>
+                <Link
+                  href={href}
+                  className="rounded-sm font-medium text-foreground underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                  {mention.number}
+                </Link>
+                {mention.rest}
+              </>
+            ) : (
+              line.note
+            )}
           </p>
         )}
       </div>

@@ -39,6 +39,21 @@ export interface Seed {
   caseTitle: string;
   /** An institution of its own for the tests about cases, so they do not disturb the others. */
   desk: Desk;
+  /** And one for the tests about letters and equipment transfers. */
+  post: Post;
+}
+
+export interface Post {
+  institution: { id: string; code: string; name: string };
+  admin: Person;
+  officer: Person;
+  /** Staff at the district office, with a desktop computer in their care that needs repair. */
+  reporter: Person;
+  headOffice: { id: string; name: string };
+  branch: { id: string; name: string };
+  desktop: { assetNumber: string; description: string };
+  /** A repair of that desktop, reported by the reporter and ready for transport. */
+  repair: { id: string; caseNumber: string; title: string };
 }
 
 export interface Desk {
@@ -201,6 +216,7 @@ export async function seed(baseUrl: string): Promise<Seed> {
   });
 
   const desk = await seedDesk(baseUrl, tag, institution, accept, person);
+  const post = await seedPost(baseUrl, tag, institution, accept, person);
 
   const result: Seed = {
     tag,
@@ -218,6 +234,7 @@ export async function seed(baseUrl: string): Promise<Seed> {
     pendingAdmin,
     caseTitle,
     desk,
+    post,
   };
   mkdirSync(path.dirname(STATE_FILE), { recursive: true });
   writeFileSync(STATE_FILE, JSON.stringify(result, null, 2));
@@ -303,5 +320,87 @@ async function seedDesk(
     headOffice: { id: headOffice.id, name: "Head Office" },
     laptop: { assetNumber: laptop.assetNumber, description: laptop.description },
     projector: { assetNumber: projector.assetNumber, description: projector.description },
+  };
+}
+
+/**
+ * A small institution with two locations and a repair that is ready to travel: what the
+ * tests about letters and equipment transfers start from.
+ */
+async function seedPost(
+  baseUrl: string,
+  tag: string,
+  institution: (code: string, name: string, administrator: Person) => Promise<{ id: string; code: string; name: string }>,
+  accept: (token: string) => Promise<unknown>,
+  person: (name: string, displayName: string) => Person,
+): Promise<Post> {
+  const admin = person("post.admin", "Gayani Abeysekara");
+  const officer = person("post.officer", "Kasun Jayawardena");
+  const reporter = person("post.reporter", "Menaka Rajapaksha");
+
+  const created = await institution(`E2L${tag}`, `District Secretariat ${tag}`, admin);
+  const base = `/institutions/${created.id}`;
+  const asAdmin = new Session(baseUrl);
+  await asAdmin.signIn(admin.email, PASSWORD);
+
+  const headOffice = await asAdmin.call<Created>("POST", `${base}/locations`, {
+    code: "HQ",
+    name: "Head Office",
+    type: "HEAD_OFFICE",
+  });
+  const branch = await asAdmin.call<Created>("POST", `${base}/locations`, {
+    code: "KDY",
+    name: "Kandy District Office",
+    type: "DISTRICT_OFFICE",
+  });
+
+  const join = async (who: Person, role: string, placement: { locationId?: string } = {}) => {
+    const invited = await asAdmin.call<Invited>("POST", `${base}/members/invitations`, {
+      email: who.email,
+      displayName: who.displayName,
+      roles: [role],
+      ...placement,
+    });
+    await accept(invited.token);
+    return invited.membershipId;
+  };
+  await join(officer, "IT_OFFICER", { locationId: headOffice.id });
+  const reporterId = await join(reporter, "STAFF", { locationId: branch.id });
+
+  const asOfficer = new Session(baseUrl);
+  await asOfficer.signIn(officer.email, PASSWORD);
+  const desktop = await asOfficer.call<Asset>("POST", `${base}/assets`, {
+    category: "DESKTOP",
+    description: `Dell OptiPlex desktop ${tag}`,
+    serialNumber: `SN-DSK-${tag}`,
+    locationId: branch.id,
+  });
+  await asOfficer.call("PUT", `${base}/assets/${desktop.id}/assignment`, { holderMembershipId: reporterId });
+
+  const asReporter = new Session(baseUrl);
+  await asReporter.signIn(reporter.email, PASSWORD);
+  const title = `Desktop computer will not start (${tag})`;
+  const repair = await asReporter.call<{ id: string; caseNumber: string }>("POST", `${base}/cases`, {
+    type: "EQUIPMENT_REPAIR",
+    category: "COMPUTER",
+    title,
+    description: "The power light comes on, but the screen stays black.",
+    assetId: desktop.id,
+    locationId: branch.id,
+  });
+  // IT decides to send it to head office: the letter is prepared, the equipment is packed.
+  for (const status of ["LETTER_PREPARED", "AWAITING_TRANSFER"]) {
+    await asOfficer.call("POST", `${base}/cases/${repair.id}/status`, { status });
+  }
+
+  return {
+    institution: created,
+    admin,
+    officer,
+    reporter,
+    headOffice: { id: headOffice.id, name: "Head Office" },
+    branch: { id: branch.id, name: "Kandy District Office" },
+    desktop: { assetNumber: desktop.assetNumber, description: desktop.description },
+    repair: { id: repair.id, caseNumber: repair.caseNumber, title },
   };
 }

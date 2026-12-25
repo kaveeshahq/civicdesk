@@ -94,3 +94,27 @@ export async function joinWithNewAccount(page: Page, link: string, institutionNa
   await page.getByLabel("Type it once more").fill(PASSWORD);
   await page.getByRole("button", { name: "Set password and join" }).click();
 }
+
+/**
+ * Asks the backend for something as the person signed in on this page, the way the app
+ * itself would. For preparing what a test starts from, when clicking it together is not
+ * what the test is about.
+ */
+export async function callApi<T>(page: Page, method: "GET" | "POST" | "PUT", apiPath: string, body?: unknown): Promise<T> {
+  const cookies = await page.context().cookies();
+  const token = cookies.find((cookie) => cookie.name === "XSRF-TOKEN")?.value ?? "";
+  const headers: Record<string, string> = { Accept: "application/json", "X-XSRF-TOKEN": decodeURIComponent(token) };
+  if (method !== "GET") {
+    // The backend wants to know what is coming even when nothing is: a PUT without a body
+    // and without this is answered with 415.
+    headers["Content-Type"] = "application/json";
+  }
+  const response = await page.request.fetch(`/api/v1${apiPath}`, {
+    method,
+    data: body === undefined ? undefined : JSON.stringify(body),
+    headers,
+  });
+  const text = await response.text();
+  expect(response.ok(), `${method} ${apiPath} answered ${response.status()}: ${text}`).toBe(true);
+  return (text ? JSON.parse(text) : undefined) as T;
+}

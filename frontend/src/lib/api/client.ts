@@ -101,8 +101,14 @@ export function lastBackendRequestAt(): number {
   return lastRequestAt;
 }
 
-async function send(method: string, path: string, options: RequestOptions, csrf?: string): Promise<Response> {
-  const headers: Record<string, string> = { Accept: "application/json" };
+async function send(
+  method: string,
+  path: string,
+  options: RequestOptions,
+  csrf?: string,
+  accept = "application/json",
+): Promise<Response> {
+  const headers: Record<string, string> = { Accept: accept };
   let body: BodyInit | undefined;
   if (method !== "GET") {
     if (options.body instanceof FormData) {
@@ -206,7 +212,48 @@ async function request<T>(method: string, path: string, options: RequestOptions 
   return (text ? JSON.parse(text) : undefined) as T;
 }
 
+/**
+ * The name a download asks to be saved under. The backend sends it twice: plainly, and in
+ * the form that can carry any script ("filename*"), which is the one to prefer.
+ */
+export function fileNameFrom(disposition: string | null): string | null {
+  if (!disposition) {
+    return null;
+  }
+  const encoded = /filename\*\s*=\s*(?:UTF-8|utf-8)''([^;]+)/.exec(disposition);
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded[1].trim());
+    } catch {
+      // Not decodable: fall through to the plain form.
+    }
+  }
+  const plain = /filename\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;]+))/.exec(disposition);
+  if (!plain) {
+    return null;
+  }
+  const name = (plain[1] !== undefined ? plain[1].replace(/\\(.)/g, "$1") : plain[2]).trim();
+  return name === "" ? null : name;
+}
+
+export interface Download {
+  blob: Blob;
+  /** The name the backend stored the file under, if it said. */
+  fileName: string | null;
+}
+
+/** Fetches a file as it was stored. A refusal is a problem document, as everywhere else. */
+async function download(path: string, options: Omit<RequestOptions, "body"> = {}): Promise<Download> {
+  // Whatever kind of file it is; a refusal still comes as a problem document.
+  const response = await send("GET", path, options, undefined, "*/*");
+  if (!response.ok) {
+    throw await readProblem(response);
+  }
+  return { blob: await response.blob(), fileName: fileNameFrom(response.headers.get("Content-Disposition")) };
+}
+
 export const api = {
+  download,
   get: <T>(path: string, options?: Omit<RequestOptions, "body">) => request<T>("GET", path, options),
   post: <T>(path: string, body?: unknown, options?: Omit<RequestOptions, "body">) =>
     request<T>("POST", path, { ...options, body }),

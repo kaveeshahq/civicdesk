@@ -1,3 +1,5 @@
+import { isDay } from "@/lib/format";
+
 /**
  * A list's filters and page live in the address bar (`?q=finance&status=ACTIVE&page=2`).
  * The Back button then undoes a filter, a reload keeps it, and a link to a filtered list can
@@ -58,4 +60,9 @@ export function shownRange(page: { number: number; size: number; totalElements: 
   }
   const from = page.number * page.size + 1;
   return { from, to: from + shown - 1, total: page.totalElements };
+}
+
+/** A day such as `2026-12-19`, or nothing: a mistyped date in the address simply means "no filter". */
+export function readDay(value: string | null | undefined): string | null {
+  return value && isDay(value) ? value : null;
 }

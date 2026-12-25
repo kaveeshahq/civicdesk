@@ -87,3 +87,36 @@ export function badgeCount(count: number): string | null {
   }
   return count > 99 ? "99+" : String(count);
 }
+
+const DAY_SHAPE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** Whether text is a real calendar day written as `2026-12-19`. */
+export function isDay(value: string): boolean {
+  const parts = DAY_SHAPE.exec(value);
+  if (!parts) {
+    return false;
+  }
+  const [year, month, day] = [Number(parts[1]), Number(parts[2]), Number(parts[3])];
+  const date = new Date(year, month - 1, day);
+  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
+}
+
+/**
+ * A day in full, such as "19 December 2026". The day is taken as written: it is a date on a
+ * letter, not a moment, so no time zone may move it to the day before.
+ */
+export function formatDay(day: string | null | undefined, locale = "en"): string {
+  if (!day || !isDay(day)) {
+    return "";
+  }
+  const [year, month, date] = day.split("-").map(Number);
+  return new Intl.DateTimeFormat(locale === "en" ? "en-GB" : locale, { dateStyle: "long" }).format(
+    new Date(year, month - 1, date),
+  );
+}
+
+/** Today as `2026-12-19`, by the clock of the person's own computer. */
+export function todayAsDay(now: Date = new Date()): string {
+  const two = (value: number) => String(value).padStart(2, "0");
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+}

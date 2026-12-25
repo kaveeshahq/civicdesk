@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { api, ApiError, buildUrl, isSignedOut, lastBackendRequestAt, readCookie } from "./client";
+import { api, ApiError, buildUrl, fileNameFrom, isSignedOut, lastBackendRequestAt, readCookie } from "./client";
 
 type FetchCall = [string, RequestInit];
 
@@ -192,5 +192,54 @@ describe("readCookie", () => {
 
   it("is not fooled by a cookie whose name merely ends the same", () => {
     expect(readCookie("TOKEN", "XSRF-TOKEN=abc")).toBeNull();
+  });
+});
+
+describe("the name a download asks to be saved under", () => {
+  it("prefers the form that can carry any script", () => {
+    expect(fileNameFrom("attachment; filename=\"_____.pdf\"; filename*=UTF-8''%E0%B6%BD%E0%B7%92%E0%B6%B4%E0%B7%92%E0%B6%BA.pdf")).toBe("ලිපිය.pdf");
+    expect(fileNameFrom("attachment; filename*=utf-8''scan%20of%20letter.pdf")).toBe("scan of letter.pdf");
+  });
+
+  it("falls back to the plain name, quoted or not", () => {
+    expect(fileNameFrom("attachment; filename=\"gate pass.jpg\"")).toBe("gate pass.jpg");
+    expect(fileNameFrom("attachment; filename=\"a \\\"quoted\\\" name.png\"")).toBe("a \"quoted\" name.png");
+    expect(fileNameFrom("attachment; filename=scan.pdf")).toBe("scan.pdf");
+    expect(fileNameFrom("attachment; filename=\"plain.pdf\"; filename*=UTF-8''%E0%A4%A")).toBe("plain.pdf");
+  });
+
+  it("says nothing when no name was sent", () => {
+    expect(fileNameFrom(null)).toBeNull();
+    expect(fileNameFrom("attachment")).toBeNull();
+    expect(fileNameFrom("attachment; filename=\"\"")).toBeNull();
+  });
+});
+
+describe("downloading a file", () => {
+  it("asks for any kind of content and hands back the bytes with their name", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response("%PDF-1.7", {
+        status: 200,
+        headers: { "Content-Type": "application/pdf", "Content-Disposition": "attachment; filename=\"scan.pdf\"" },
+      }),
+    );
+
+    const file = await api.download("/institutions/i1/letters/l1/files/f1/content");
+
+    const [, init] = fetchMock.mock.calls[0] as FetchCall;
+    expect(new Headers(init.headers).get("Accept")).toBe("*/*");
+    expect(file.fileName).toBe("scan.pdf");
+    expect(await file.blob.text()).toBe("%PDF-1.7");
+  });
+
+  it("turns a refusal into the same kind of error as any other request", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ status: 404, code: "letter.file-not-found", detail: "No such file." }), {
+        status: 404,
+        headers: { "Content-Type": "application/problem+json" },
+      }),
+    );
+
+    await expect(api.download("/x")).rejects.toMatchObject({ status: 404, code: "letter.file-not-found" });
   });
 });

@@ -1285,3 +1285,93 @@ Worked out while building 9C:
   more; the equipment search offers the first matches only; letters, transfers and files of
   a case come with 9D, the asset's own page with 9E, incidents and procurement from a case
   with 9F.
+
+Approved before building 9D (letters and equipment transfers, with files):
+
+- **CivicDesk records letters, it does not write them.** The form says so. Generating,
+  printing or emailing letters is not planned.
+- **Entering a letter starts with "Did it come in, or is it going out?"** and then shows only
+  the fields that kind needs.
+- **The register lists the newest first,** with the views "Incoming", "Outgoing" and "Waiting
+  to be sent", search over the subject, both numbers and the correspondent, and a date range
+  behind "More filters".
+- **An outgoing letter has one big next step, "Record that it was sent"** (the day, which
+  starts as today, and how it went). Until then it is "Prepared".
+- **A mistake is withdrawn, never deleted.** It asks why, and the entry stays, marked.
+- **Files are dragged in or chosen:** PDF, JPG or PNG up to 10 MB, checked before uploading.
+  A phone can photograph the paper.
+- **A file opens on the screen, with Download.** A wrong file is withdrawn with a reason and
+  stays listed, greyed out.
+- **A transfer's page starts with "Where is it now?"** in one sentence, above the steps Asked
+  for, Left, Arrived.
+- **Each end of a transfer is one of the institution's locations or a place outside, in
+  words.** The form explains what cannot be done (both ends outside, both the same).
+- **Asking for a transfer from a case fills in the equipment.** A transfer can also be asked
+  for on its own, with equipment from the register or described in words.
+- **The next steps are buttons:** "Record that it left", "Record that it arrived", "Send it
+  back". Cancelling and withdrawing sit under "More actions". Names are typed in words,
+  because the people who carry equipment are often not users of CivicDesk.
+- **Sending back makes a second transfer, the return.** The two pages point at each other.
+- **What can no longer be changed is explained, not hidden.**
+- **The transfers list has the views "Waiting to leave", "On the way", "Arrived" and "All",**
+  with search and a filter by place.
+- **The case page gets two sections, "Letters" and "Equipment transfers".** Everyone who sees
+  the case sees the basic facts. IT staff get the links and the buttons "Link a letter",
+  "Enter a letter for this case" and "Ask for a transfer".
+- **The case follows its equipment by itself** (the backend does this); the screen says that
+  it happened.
+- **History entries about letters and transfers become links** for those who may open them.
+- **The home page of IT staff gets two more numbers:** "Waiting to leave" and "On the way".
+- **The backend stays unchanged.** It did.
+- **Tests:** unit tests for the helper code; browser tests of the whole chain, of what staff
+  and another institution cannot reach, and of accessibility, keyboard and phone.
+
+Worked out while building 9D:
+
+- **Letters and transfers share one files box, one history, one finder and one set of cache
+  keys.** They are told which kind of record they serve. The pieces every record's page is
+  made of moved to one file, and the case page uses them too.
+- **The letter form shows nothing but the first question until it is answered.** A new letter
+  starts dated today (and, if it came in, received today).
+- **The status filter offers only what the chosen view can contain,** as in the cases list.
+- **A file is fetched when it is opened and shown from memory.** Where a browser cannot show
+  a PDF inside a page, the viewer says so and offers the download. The type is checked before
+  the size, and several files go up one after another, each with its own result.
+- **A letter entered for a case is linked right after it is saved.** If the linking fails, the
+  letter is kept and the person is told to link it by hand.
+- **After entering a letter or asking for a transfer from a case, the person stays on the
+  case.** That is where they were working.
+- **The "Where is it now?" sentence is built by the app** from the state, place, holder and
+  day the backend gives, so that days read the same as everywhere else. For a state the app
+  does not know it shows the backend's own sentence.
+- **Only a history entry that starts with a letter or transfer number gets a link,** and only
+  on entries about letters and transfers. A number somewhere inside a comment stays text.
+- **The transfers list opens on "All".** The status filter belongs to "All" only.
+- **A new transfer starts between two of the institution's own locations.** Asked for from a
+  case, it starts where the case's equipment is.
+- **With equipment from the register, its description and number are used** and the text
+  fields are hidden. Once the equipment has left, the route and the equipment are shown as
+  fixed, with the reason.
+- **Withdrawing a transfer that has a return under way is shown but switched off,** with the
+  reason. On a return that has arrived, the next step becomes "Record who it was handed back
+  to".
+- **The two case sections are hidden when empty for people who cannot add to them.**
+- **The transfer numbers on the home page are a section of their own,** "Equipment on the
+  move right now", shown to those who may see both transfers and reports.
+- **A form whose wording depends on the record's state fixes it when it opens.** "Record that
+  it left" turned into "Correct…" while the panel was sliding shut. Found by the
+  accessibility test.
+- **The location chooser of a transfer end is controlled by the form.** Left to the browser
+  it jumped to the first location when the list arrived, and a transfer asked for from a case
+  started in the wrong place. Found by the browser test.
+- **A list of facts holds only label-and-value pairs.** One pair was wrapped in an extra box
+  to make it wide, which screen readers no longer read as a list. Found by the automatic
+  accessibility check.
+- **The files box is told separately whether the person may manage files and whether the
+  record is closed,** so that a closed record can say why nothing can be attached.
+- **The browser tests got an institution of their own for letters and transfers,** with a
+  second location, equipment in the register and a repair that waits for transport.
+- **Known limits:** the letter and case finders offer the first matches only; a transfer
+  moves one item; the location filter and choosers list the first 100 locations in use; a
+  transfer cannot be asked for from an asset's page yet (9E); letters are not generated,
+  printed or emailed.

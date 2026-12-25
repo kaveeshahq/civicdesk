@@ -96,6 +96,7 @@ export function HomeScreen() {
       )}
 
       {mayReport && reader.seesOthers && can("institution.report.view") && <CaseNumbers />}
+      {can("institution.transfer.view") && can("institution.report.view") && <TransferNumbers />}
 
       {mayReport && (
         <div className="grid items-start gap-5 xl:grid-cols-2">
@@ -174,7 +175,7 @@ function CaseNumbers() {
     // Somebody who manages a department but is placed in none has nothing to count.
     return null;
   }
-  const tiles: { key: string; label: string; value: number | undefined; href: string | null }[] = [
+  const tiles: Tile[] = [
     { key: "open", label: t.home.open, value: numbers?.open, href: routes.cases(institutionId) },
     {
       key: "unassigned",
@@ -203,33 +204,84 @@ function CaseNumbers() {
           </Button>
         </p>
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-3">
-          {tiles.map((tile) => {
-            const body = (
-              <>
-                <span className="block text-3xl font-semibold tabular-nums" data-testid={`number-${tile.key}`}>
-                  {tile.value === undefined ? <Skeleton className="h-9 w-12" /> : tile.value}
-                </span>
-                <span className="mt-1 block text-sm text-muted-foreground">{tile.label}</span>
-              </>
-            );
-            return (
-              <li key={tile.key}>
-                {tile.href ? (
-                  <Link
-                    href={tile.href}
-                    className="block h-full rounded-xl border bg-card p-4 outline-none transition-colors hover:border-primary/40 hover:bg-accent/40 focus-visible:ring-3 focus-visible:ring-ring/50"
-                  >
-                    {body}
-                  </Link>
-                ) : (
-                  <div className="h-full rounded-xl border bg-card p-4">{body}</div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+        <Tiles tiles={tiles} />
       )}
+    </section>
+  );
+}
+
+interface Tile {
+  key: string;
+  label: string;
+  value: number | undefined;
+  /** Where the number leads: exactly the records it counts. None when this person has no such list. */
+  href: string | null;
+}
+
+function Tiles({ tiles }: { tiles: readonly Tile[] }) {
+  return (
+    <ul className="grid gap-3 sm:grid-cols-3">
+      {tiles.map((tile) => {
+        const body = (
+          <>
+            <span className="block text-3xl font-semibold tabular-nums" data-testid={`number-${tile.key}`}>
+              {tile.value === undefined ? <Skeleton className="h-9 w-12" /> : tile.value}
+            </span>
+            <span className="mt-1 block text-sm text-muted-foreground">{tile.label}</span>
+          </>
+        );
+        return (
+          <li key={tile.key}>
+            {tile.href ? (
+              <Link
+                href={tile.href}
+                className="block h-full rounded-xl border bg-card p-4 outline-none transition-colors hover:border-primary/40 hover:bg-accent/40 focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                {body}
+              </Link>
+            ) : (
+              <div className="h-full rounded-xl border bg-card p-4">{body}</div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Equipment on the move, for those who look after transfers. Each number leads to its list. */
+function TransferNumbers() {
+  const t = useT();
+  const id = useId();
+  const { institutionId } = useWorkspace();
+  const overview = useOverview(institutionId);
+  const numbers = overview.data?.transfers;
+
+  // When the numbers cannot be loaded at all, the cases above already say so.
+  if (overview.isError || (overview.isSuccess && !numbers)) {
+    return null;
+  }
+  return (
+    <section aria-labelledby={`${id}-transfers`} className="space-y-3">
+      <h2 id={`${id}-transfers`} className="text-base font-semibold">
+        {t.home.transferNumbers}
+      </h2>
+      <Tiles
+        tiles={[
+          {
+            key: "transfers-waiting",
+            label: t.home.transfersWaiting,
+            value: numbers?.waitingToLeave,
+            href: routes.transfersWith(institutionId, { view: "waiting" }),
+          },
+          {
+            key: "transfers-on-the-way",
+            label: t.home.transfersOnTheWay,
+            value: numbers?.onTheWay,
+            href: routes.transfersWith(institutionId, { view: "onTheWay" }),
+          },
+        ]}
+      />
     </section>
   );
 }

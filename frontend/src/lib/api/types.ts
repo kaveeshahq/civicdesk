@@ -266,4 +266,158 @@ export interface Overview {
     unassigned: number;
     awaitingApproval: number;
   } | null;
+  transfers?: { waitingToLeave: number; onTheWay: number } | null;
+}
+
+/** A case as other records name it. */
+export interface CaseRef {
+  id: string;
+  caseNumber: string;
+  title: string;
+  status: CaseStatus;
+}
+
+/** One entry of the history of a letter or a transfer. */
+export interface RecordHistoryEntry {
+  id: string;
+  type: string;
+  actor: PersonRef | null;
+  occurredAt: string;
+  /** What changed, or the reason given; absent when the kind of entry says it all. */
+  note: string | null;
+}
+
+/** A scanned copy or other paper kept with a letter or a transfer. */
+export interface StoredFile {
+  id: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  sha256: string;
+  uploadedBy: PersonRef | null;
+  uploadedAt: string;
+  withdrawn: boolean;
+  withdrawnReason: string | null;
+  withdrawnBy: PersonRef | null;
+  withdrawnAt: string | null;
+}
+
+export type LetterDirection = "INCOMING" | "OUTGOING";
+
+export type LetterStatus = "RECEIVED" | "PREPARED" | "SENT" | "WITHDRAWN";
+
+export type DeliveryMethod = "POST" | "BY_HAND" | "EMAIL" | "FAX" | "OTHER";
+
+/** An entry in the correspondence register. Dates are days (`2026-12-19`), not moments. */
+export interface Letter {
+  id: string;
+  registerNumber: string;
+  direction: LetterDirection;
+  status: LetterStatus;
+  /** The official reference written on the letter itself. */
+  referenceNumber: string | null;
+  subject: string;
+  letterDate: string;
+  /** Who it is from (incoming) or to (outgoing), in words. */
+  correspondent: string;
+  receivedOn: string | null;
+  sentOn: string | null;
+  deliveryMethod: DeliveryMethod | null;
+  summary: string | null;
+  withdrawnReason: string | null;
+  recordedBy: PersonRef | null;
+  cases: CaseRef[];
+  /** Files not withdrawn. */
+  fileCount: number;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** What someone who can see a case is shown of a letter linked to it. */
+export type CaseLetter = Pick<
+  Letter,
+  | "id"
+  | "registerNumber"
+  | "direction"
+  | "status"
+  | "referenceNumber"
+  | "subject"
+  | "letterDate"
+  | "correspondent"
+  | "receivedOn"
+  | "sentOn"
+>;
+
+export type TransferStatus = "REQUESTED" | "DISPATCHED" | "RECEIVED" | "CANCELLED" | "WITHDRAWN";
+
+/** One end of a journey: a location of the institution, or an outside place in words. */
+export interface TransferPlace {
+  locationId: string | null;
+  code: string | null;
+  name: string;
+  outside: boolean;
+}
+
+export type WhereaboutsState = "AT_ORIGIN" | "IN_TRANSIT" | "AT_DESTINATION" | "RETURNING" | "RETURNED";
+
+/** Where the item of a transfer is right now, worked out by the backend. */
+export interface Whereabouts {
+  state: WhereaboutsState;
+  place: TransferPlace | null;
+  heldBy: string | null;
+  since: string | null;
+  summary: string;
+}
+
+export interface TransferRef {
+  id: string;
+  transferNumber: string;
+  status: TransferStatus;
+}
+
+/** One piece of equipment moving from one place to another. */
+export interface Transfer {
+  id: string;
+  transferNumber: string;
+  status: TransferStatus;
+  itemDescription: string;
+  itemIdentifier: string | null;
+  asset: { id: string; assetNumber: string } | null;
+  accessories: string | null;
+  reason: string;
+  from: TransferPlace;
+  to: TransferPlace;
+  requestedBy: PersonRef | null;
+  dispatch: { dispatchedOn: string; handedOverBy: string; carriedBy: string | null; note: string | null } | null;
+  receipt: { receivedOn: string; receivedBy: string; handedBackTo: string | null; note: string | null } | null;
+  /** Why it was cancelled or withdrawn. */
+  closedReason: string | null;
+  linkedCase: CaseRef | null;
+  /** Set on a return: the transfer whose item it takes back. */
+  returnOf: TransferRef | null;
+  /** Set on a transfer whose item is being sent back. */
+  returnTransfer: TransferRef | null;
+  /** Absent for a withdrawn transfer. */
+  whereabouts: Whereabouts | null;
+  fileCount: number;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** What someone following a case is shown of one of its transfers. */
+export interface CaseTransfer {
+  id: string;
+  transferNumber: string;
+  status: TransferStatus;
+  itemDescription: string;
+  itemIdentifier: string | null;
+  asset: { id: string; assetNumber: string } | null;
+  from: TransferPlace;
+  to: TransferPlace;
+  dispatchedOn: string | null;
+  receivedOn: string | null;
+  returnOf: TransferRef | null;
+  whereabouts: Whereabouts | null;
 }

@@ -27,16 +27,22 @@ const WAIT_MS = 300;
 export function EquipmentPicker({
   chosen,
   onChoose,
+  offerOwn = true,
+  locked = false,
 }: {
   chosen: ChosenEquipment | null;
   onChoose: (equipment: ChosenEquipment | null) => void;
+  /** Offer the equipment in the person’s own care first. Not where they act for somebody else’s. */
+  offerOwn?: boolean;
+  /** The choice can no longer be changed: it is shown, with no way to pick another. */
+  locked?: boolean;
 }) {
   const t = useT();
   const f = t.cases.form;
   const id = useId();
   const { institutionId, can } = useWorkspace();
   const maySearch = can("institution.asset.view");
-  const mine = useMyEquipment(institutionId, can("institution.asset.view-own"));
+  const mine = useMyEquipment(institutionId, offerOwn && can("institution.asset.view-own"));
   const [text, setText] = useState("");
   const [wanted, setWanted] = useState("");
   useEffect(() => {
@@ -63,14 +69,19 @@ export function EquipmentPicker({
             </p>
           </div>
         </div>
-        <Button type="button" variant="outline" size="sm" className="h-8" onClick={() => onChoose(null)}>
-          {f.removeAsset}
-        </Button>
+        {!locked && (
+          <Button type="button" variant="outline" size="sm" className="h-8" onClick={() => onChoose(null)}>
+            {f.removeAsset}
+          </Button>
+        )}
       </div>
     );
   }
 
-  const own = (mine.data ?? []).filter((asset) => asset.status !== "DISPOSED" && asset.status !== "WITHDRAWN");
+  if (locked) {
+    return null;
+  }
+  const own = (offerOwn ? (mine.data ?? []) : []).filter((asset) => asset.status !== "DISPOSED" && asset.status !== "WITHDRAWN");
   const searching = wanted.length >= ASSET_SEARCH_MIN;
   const found = searching ? (search.data ?? []) : [];
   if (own.length === 0 && !maySearch) {

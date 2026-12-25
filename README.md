@@ -47,7 +47,8 @@ frontend is being built on top of it, part by part.
 | 9A | Frontend foundation: the look, signing in and out, accepting an invitation, choosing and switching institution, a menu that fits each role, the notification bell and inbox, light and dark, phone screens | Done |
 | 9B | Admin console: the Platform Administrator creates institutions, invites their administrators, switches them on, suspends, reinstates and closes them; an institution's administrator manages people (invite, roles and placement, suspend, reinstate, remove), departments and locations | Done |
 | 9C | Cases and the home page: reporting a problem in a minute, the list with quick views and filters, the page of a case with its progress line, next steps, approval, assigning, comments and history; a home page that fits each role | Done |
-| 9D to 9G | The screens for letters and transfers, assets, incidents, problems and procurement, reports and the audit log | Next |
+| 9D | Letters and equipment transfers: the register of letters that came in and went out, with scanned copies; recording that a letter was sent; transfers with "Where is it now?" and the steps asked for, left, arrived, sent back; both shown on the case they belong to, which follows its equipment by itself | Done |
+| 9E to 9G | The screens for assets, incidents, problems and procurement, reports and the audit log | Next |
 
 ## Technology
 

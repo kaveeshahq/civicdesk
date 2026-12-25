@@ -67,4 +67,12 @@ describe("routes", () => {
     expect(routes.workspaceSection("abc", "cases")).toBe("/i/abc/cases");
     expect(routes.notifications("abc")).toBe("/i/abc/notifications");
   });
+
+  it("builds the addresses of letters and transfers", () => {
+    expect(routes.letters("abc")).toBe("/i/abc/letters");
+    expect(routes.letter("abc", "l1")).toBe("/i/abc/letters/l1");
+    expect(routes.transfers("abc")).toBe("/i/abc/transfers");
+    expect(routes.transfer("abc", "t1")).toBe("/i/abc/transfers/t1");
+    expect(routes.transfersWith("abc", { view: "onTheWay" })).toBe("/i/abc/transfers?view=onTheWay");
+  });
 });

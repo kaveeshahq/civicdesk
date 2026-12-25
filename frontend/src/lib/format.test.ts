@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 
-import { badgeCount, firstName, formatDate, formatDateTime, initials, partOfDay, timeAgo } from "./format";
+import {
+  badgeCount,
+  firstName,
+  formatDate,
+  formatDateTime,
+  formatDay,
+  initials,
+  isDay,
+  partOfDay,
+  timeAgo,
+  todayAsDay,
+} from "./format";
 
 describe("initials", () => {
   it("takes the first letters of the first and last name", () => {
@@ -76,5 +87,31 @@ describe("badgeCount", () => {
     expect(badgeCount(1)).toBe("1");
     expect(badgeCount(99)).toBe("99");
     expect(badgeCount(100)).toBe("99+");
+  });
+});
+
+describe("days without a time", () => {
+  it("knows a real day from something that only looks like one", () => {
+    expect(isDay("2026-12-19")).toBe(true);
+    expect(isDay("2028-02-29")).toBe(true);
+    expect(isDay("2026-02-30")).toBe(false);
+    expect(isDay("2026-13-01")).toBe(false);
+    expect(isDay("19/12/2026")).toBe(false);
+    expect(isDay("")).toBe(false);
+  });
+
+  it("writes a day in full, exactly as it was entered", () => {
+    expect(formatDay("2026-12-19")).toBe("19 December 2026");
+    expect(formatDay("2026-01-01")).toBe("1 January 2026");
+  });
+
+  it("writes nothing for no day or a broken one", () => {
+    expect(formatDay(null)).toBe("");
+    expect(formatDay("2026-02-30")).toBe("");
+  });
+
+  it("takes today from the clock of the person, not from another time zone", () => {
+    expect(todayAsDay(new Date(2026, 11, 5, 0, 30))).toBe("2026-12-05");
+    expect(todayAsDay(new Date(2027, 0, 1, 23, 59))).toBe("2027-01-01");
   });
 });

@@ -1,9 +1,8 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
-import Link from "next/link";
+import { useState } from "react";
 import { useParams } from "next/navigation";
-import { ArrowLeft, Ban, CircleCheck, Pencil, UserCheck, UserPlus, type LucideIcon } from "lucide-react";
+import { Ban, CircleCheck, Pencil, UserCheck, UserPlus, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "cn";
 
@@ -11,14 +10,16 @@ import { AssignDialog } from "@/components/cases/assign-dialog";
 import { CasePriorityBadge, CaseStatusBadge } from "@/components/cases/case-badges";
 import { CaseFormSheet } from "@/components/cases/case-form-sheet";
 import { CaseHistory } from "@/components/cases/case-history";
+import { CaseLetters } from "@/components/cases/case-letters";
 import { CaseProgress } from "@/components/cases/case-progress";
+import { CaseTransfers } from "@/components/cases/case-transfers";
 import { ConfirmDialog, type ConfirmWords } from "@/components/confirm-dialog";
+import { BackLink, DetailCard, DetailSkeleton, Fact } from "@/components/detail";
 import { RowActions, type RowAction } from "@/components/lists/row-actions";
 import { Notice } from "@/components/notice";
 import { ErrorState } from "@/components/states/error-state";
 import { SectionNotFound } from "@/components/states/section-not-found";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { isApiError } from "@/lib/api/client";
 import { describeError } from "@/lib/api/error-messages";
@@ -45,9 +46,11 @@ import {
 } from "@/lib/cases/rules";
 import { formatDateTime } from "@/lib/format";
 import { useWorkspace } from "@/lib/institutions/workspace";
+import { useCaseLetters } from "@/lib/letters/queries";
 import { useT } from "@/lib/messages";
 import { fill } from "@/lib/messages/fill";
 import { routes } from "@/lib/routes";
+import { useCaseTransfers } from "@/lib/transfers/queries";
 import { useCloseOnLeave } from "@/lib/use-close-on-leave";
 import { usePanel } from "@/lib/use-panel";
 
@@ -64,26 +67,13 @@ export function CaseDetailScreen() {
     return <SectionNotFound home={routes.workspace(institutionId)} />;
   }
 
-  const back = (
-    <Link
-      href={routes.cases(institutionId)}
-      className="mb-4 inline-flex items-center gap-1.5 rounded-md text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
-    >
-      <ArrowLeft aria-hidden="true" className="size-4" />
-      {seesOthers ? text.back : text.backOwn}
-    </Link>
-  );
+  const back = <BackLink href={routes.cases(institutionId)}>{seesOthers ? text.back : text.backOwn}</BackLink>;
 
   if (found.isPending) {
     return (
       <>
         {back}
-        <div role="status" aria-label={t.app.loading} className="space-y-4">
-          <Skeleton className="h-4 w-1/4" />
-          <Skeleton className="h-8 w-2/3" />
-          <Skeleton className="mt-6 h-16 w-full rounded-xl" />
-          <Skeleton className="h-56 w-full rounded-xl" />
-        </div>
+        <DetailSkeleton />
       </>
     );
   }
@@ -127,6 +117,22 @@ function Loaded({ item }: { item: Case }) {
   const timeline = useCaseTimeline(institutionId, item.id);
   const entries = timeline.data?.pages.flatMap((page) => page.content) ?? [];
   const reached = stagesReached(entries, timeline.isSuccess && !timeline.hasNextPage);
+
+  // What belongs to the case: its letters and the transfers of its equipment. Their numbers
+  // in the history lead to them, for those who may open them.
+  const letters = useCaseLetters(institutionId, item.id);
+  const transfers = useCaseTransfers(institutionId, item.id);
+  const links = new Map<string, string>();
+  if (can("institution.correspondence.view")) {
+    for (const letter of letters.data ?? []) {
+      links.set(letter.registerNumber, routes.letter(institutionId, letter.id));
+    }
+  }
+  if (can("institution.transfer.view")) {
+    for (const transfer of transfers.data ?? []) {
+      links.set(transfer.transferNumber, routes.transfer(institutionId, transfer.id));
+    }
+  }
 
   const move = useMoveCase(institutionId, item.id);
   const decide = useDecideApproval(institutionId, item.id);
@@ -405,18 +411,32 @@ function Loaded({ item }: { item: Case }) {
 
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <div className="min-w-0 space-y-5">
-            <Card title={text.description}>
+            <DetailCard title={text.description}>
               <p className="text-sm leading-relaxed break-words whitespace-pre-wrap">{item.description}</p>
-            </Card>
+            </DetailCard>
             {item.resolution && (
-              <Card title={text.resolution} accent>
+              <DetailCard title={text.resolution} accent>
                 <p className="text-sm leading-relaxed break-words whitespace-pre-wrap">{item.resolution}</p>
-              </Card>
+              </DetailCard>
             )}
-            <CaseHistory institutionId={institutionId} caseId={item.id} timeline={timeline} />
+            <CaseTransfers
+              item={item}
+              transfers={transfers.data ?? []}
+              pending={transfers.isPending}
+              failed={transfers.isError}
+              onRetry={() => void transfers.refetch()}
+            />
+            <CaseLetters
+              item={item}
+              letters={letters.data ?? []}
+              pending={letters.isPending}
+              failed={letters.isError}
+              onRetry={() => void letters.refetch()}
+            />
+            <CaseHistory institutionId={institutionId} caseId={item.id} timeline={timeline} links={links} />
           </div>
 
-          <Card title={text.facts}>
+          <DetailCard title={text.facts}>
             <dl className="space-y-4" data-testid="case-facts">
               <Fact label={text.assignedTo}>
                 <span className={item.assignedTo ? undefined : "text-muted-foreground"}>
@@ -496,7 +516,7 @@ function Loaded({ item }: { item: Case }) {
               )}
               <Fact label={text.updated}>{formatDateTime(item.updatedAt)}</Fact>
             </dl>
-          </Card>
+          </DetailCard>
         </div>
       </div>
 
@@ -549,29 +569,5 @@ function Loaded({ item }: { item: Case }) {
         }
       />
     </>
-  );
-}
-
-function Card({ title, accent = false, children }: { title: string; accent?: boolean; children: ReactNode }) {
-  const id = useId();
-  return (
-    <section
-      aria-labelledby={id}
-      className={cn("rounded-xl border bg-card", accent && "border-emerald-300 dark:border-emerald-900")}
-    >
-      <h2 id={id} className="border-b px-4 py-3 text-base font-semibold sm:px-5">
-        {title}
-      </h2>
-      <div className="p-4 sm:p-5">{children}</div>
-    </section>
-  );
-}
-
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="space-y-0.5">
-      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
-      <dd className="text-sm break-words">{children}</dd>
-    </div>
   );
 }

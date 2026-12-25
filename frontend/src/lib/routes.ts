@@ -19,6 +19,13 @@ export const routes = {
   casesWith: (institutionId: string, params: Record<string, string>) =>
     `/i/${institutionId}/cases?${new URLSearchParams(params).toString()}`,
   case: (institutionId: string, caseId: string) => `/i/${institutionId}/cases/${caseId}`,
+  letters: (institutionId: string) => `/i/${institutionId}/letters`,
+  letter: (institutionId: string, letterId: string) => `/i/${institutionId}/letters/${letterId}`,
+  transfers: (institutionId: string) => `/i/${institutionId}/transfers`,
+  /** The list of transfers, already narrowed: `{ view: "onTheWay" }` and the like. */
+  transfersWith: (institutionId: string, params: Record<string, string>) =>
+    `/i/${institutionId}/transfers?${new URLSearchParams(params).toString()}`,
+  transfer: (institutionId: string, transferId: string) => `/i/${institutionId}/transfers/${transferId}`,
 };
 
 /**
