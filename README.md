@@ -45,7 +45,8 @@ frontend is being built on top of it, part by part.
 | 8F | Reporting: an overview, pending and completed cases, repair turnaround, breakdowns, the asset inventory, maintenance and IT workload, each for the whole institution or one department as the reader may see, and each as a CSV download | Done |
 | 8G | Audit: one log per institution of who did what and when (every record's history, members and roles, departments and locations, files and reports taken out), searchable and downloadable by the administrator and changeable by nobody; and a platform log of sign-ins and platform actions | Done |
 | 9A | Frontend foundation: the look, signing in and out, accepting an invitation, choosing and switching institution, a menu that fits each role, the notification bell and inbox, light and dark, phone screens | Done |
-| 9B to 9G | The screens for administration, cases, letters and transfers, assets, incidents, problems and procurement, reports and the audit log | Next |
+| 9B | Admin console: the Platform Administrator creates institutions, invites their administrators, switches them on, suspends, reinstates and closes them; an institution's administrator manages people (invite, roles and placement, suspend, reinstate, remove), departments and locations | Done |
+| 9C to 9G | The screens for cases, letters and transfers, assets, incidents, problems and procurement, reports and the audit log | Next |
 
 ## Technology
 

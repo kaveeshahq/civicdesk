@@ -1152,3 +1152,60 @@ Worked out while building 9A (the foundation):
   are known; behind the app's proxy the backend sees the app's address, so the platform log's
   IP address needs the forwarded-header setting at deployment; the backend address is fixed
   when the app is built; the font is downloaded at build time.
+
+Approved before building 9B (the admin console):
+
+- **An invitation link is shown once, with a "Copy link" button.** The backend sends no email
+  and stores only a fingerprint of the token, so the screen says plainly that the link will
+  not be shown again.
+- **A lost link is solved by "Invite again":** a new link is made and the old one stops working.
+- **Creating and editing happen in a panel at the side,** so the list stays in view.
+- **Dangerous actions ask first, in plain words.** Suspending or closing an institution needs
+  a reason, which goes into its history; closing also asks for the institution's code to be
+  typed, because it cannot be undone.
+- **What cannot be done is explained, not hidden** (nobody suspends or removes themselves).
+- **Roles are picked with checkboxes that say what each role allows.**
+- **People who may only look get the same screens without the buttons.**
+- **Two people editing the same record:** the second is told, loads the other's change, and
+  makes their own on top of it. Nothing is overwritten silently.
+- **Lists come in pages of twenty, with search, filters and page number in the address bar.**
+- **The Sinhala and Tamil names of an institution, department or location can be entered**
+  already, although the app itself is English only for now.
+
+Worked out while building 9B:
+
+- **Departments and locations are in the menu of everyone who sees People.** Staff keep their
+  short menu; the pages still open for them, read-only, since the backend lets every member
+  read them.
+- **Setting up an institution is shown as two steps** (invite its administrator, switch it
+  on). The backend does not tell the console whether an administrator was invited, so "Switch
+  on" stays clickable and a refusal is explained in the question itself. The platform console
+  cannot list an institution's people at all: the platform has no view into an institution.
+- **"Invite again" reopens the form with the person's roles and placement,** so they can be
+  corrected before the new link is made. Cancelling an invitation is "remove" on somebody who
+  has not accepted yet, and is worded that way.
+- **Warnings before a mistake, not after:** a Department Manager without a department (they
+  would see nothing), an administrator taking away their own administrator role, an invitation
+  that has run out.
+- **A member's department that is no longer in use stays selectable for that member,** so
+  editing their roles does not silently move them.
+- **The history of an institution shows what happened, when and why, but not who:** the
+  backend returns only an internal id there. Who did it is in the platform audit log (9G).
+- **Marking a department or location as no longer in use asks first; bringing it back does
+  not,** because it loses nothing.
+- **Closing a panel or dialog puts the keyboard focus back where it was.** The dialogs here
+  are opened from menus and page buttons rather than a button of their own, so the app
+  remembers what opened them. The "…" menu of a row leaves the rest of the page readable to
+  screen readers while it is open.
+- **A role's checkbox is named by the role alone;** what the role allows is read out after it,
+  once.
+- **The red used for dangerous actions is lighter in dark mode,** so it stays readable on the
+  shaded strip at the bottom of a dialog. Found by the automatic accessibility check.
+- **`npm test` runs through a small launcher.** From a Windows folder whose drive letter is
+  written small, Vitest loads itself twice and every test fails; the launcher corrects it.
+- **The browser tests wait longer** (25 seconds for one thing, two minutes for a test). The
+  whole stack shares one laptop with the browser, and under memory pressure any part can
+  freeze for seconds.
+- **Known limits:** people can be filtered by status, role, department and location but not
+  searched by name (the backend has no such search); the department and location choosers
+  list the first 100 in use; the platform audit log screen comes with 9G.

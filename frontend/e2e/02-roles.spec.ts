@@ -16,13 +16,15 @@ const OFFICER_MENU = [
   "Problems",
   "Reports",
   "People",
+  "Departments",
+  "Locations",
 ];
 
 test.describe("the menu shows only what a person may do", () => {
   test("an Institution Administrator sees everything, with the administration", async ({ page }) => {
     await signInFromStart(page, seed.admin.email);
 
-    expect(await menuLabels(page)).toEqual([...OFFICER_MENU, "Departments", "Locations", "Audit log"]);
+    expect(await menuLabels(page)).toEqual([...OFFICER_MENU, "Audit log"]);
     await expect(page.getByText("Institution Administrator").first()).toBeVisible();
     await snap(page, "home-admin");
   });

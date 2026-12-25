@@ -83,3 +83,93 @@ export interface Notification {
   read: boolean;
   readAt: string | null;
 }
+
+export type InstitutionType =
+  | "MINISTRY"
+  | "DEPARTMENT"
+  | "STATUTORY_BODY"
+  | "DISTRICT_SECRETARIAT"
+  | "HOSPITAL"
+  | "EDUCATION"
+  | "OTHER";
+
+/** An institution as the Platform Administrator sees it. */
+export interface Institution {
+  id: string;
+  code: string;
+  name: string;
+  nameSi: string | null;
+  nameTa: string | null;
+  type: InstitutionType;
+  status: InstitutionStatus;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  address: string | null;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface InstitutionStatusChange {
+  id: string;
+  fromStatus: InstitutionStatus | null;
+  toStatus: InstitutionStatus;
+  reason: string | null;
+  changedAt: string;
+  changedBy: string | null;
+}
+
+/** What comes back when somebody is invited. The token is given this once and never again. */
+export interface IssuedInvitation {
+  membershipId: string;
+  email: string;
+  roles: InstitutionRole[];
+  token: string;
+  expiresAt: string;
+}
+
+export type MembershipStatus = "INVITED" | "ACTIVE" | "SUSPENDED" | "REMOVED";
+
+/** The few facts about a department or location that travel with other records. */
+export interface UnitRef {
+  id: string;
+  code: string;
+  name: string;
+  active: boolean;
+}
+
+export interface Member {
+  /** The membership, not the person: one person has one of these per institution. */
+  id: string;
+  userId: string;
+  email: string;
+  displayName: string;
+  status: MembershipStatus;
+  roles: InstitutionRole[];
+  department: UnitRef | null;
+  location: UnitRef | null;
+  invitationExpiresAt: string | null;
+  acceptedAt: string | null;
+  createdAt: string;
+}
+
+export interface Department {
+  id: string;
+  code: string;
+  name: string;
+  nameSi: string | null;
+  nameTa: string | null;
+  active: boolean;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type LocationType = "HEAD_OFFICE" | "DISTRICT_OFFICE" | "CENTRE" | "OTHER";
+
+export interface Location extends Department {
+  type: LocationType;
+  address: string | null;
+  district: string | null;
+  contactPhone: string | null;
+}

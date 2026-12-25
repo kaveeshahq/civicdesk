@@ -100,6 +100,8 @@ describe("the menu of an institution", () => {
       "Service status",
       "Reports",
       "People",
+      "Departments",
+      "Locations",
     ]);
   });
 
@@ -112,6 +114,8 @@ describe("the menu of an institution", () => {
       "Service status",
       "Reports",
       "People",
+      "Departments",
+      "Locations",
     ]);
   });
 
@@ -127,16 +131,25 @@ describe("the menu of an institution", () => {
       "Problems",
       "Reports",
       "People",
+      "Departments",
+      "Locations",
     ]);
   });
 
-  it("adds the administration of the institution for its administrator, and for nobody else", () => {
-    const adminOnly = ["Departments", "Locations", "Audit log"];
-    expect(labels(INSTITUTION_ADMIN)).toEqual([...labels(IT_OFFICER), ...adminOnly]);
+  it("adds the audit log for the administrator, and for nobody else", () => {
+    expect(labels(INSTITUTION_ADMIN)).toEqual([...labels(IT_OFFICER), "Audit log"]);
     for (const role of [STAFF, DEPARTMENT_MANAGER, ASSET_MANAGER, IT_OFFICER]) {
-      expect(labels(role)).not.toEqual(expect.arrayContaining(adminOnly.slice(0, 1)));
       expect(labels(role)).not.toContain("Audit log");
     }
+  });
+
+  it("lists departments and locations for whoever sees the people, and keeps them out of the staff menu", () => {
+    for (const role of [DEPARTMENT_MANAGER, ASSET_MANAGER, IT_OFFICER, INSTITUTION_ADMIN]) {
+      expect(labels(role)).toEqual(expect.arrayContaining(["People", "Departments", "Locations"]));
+    }
+    expect(labels(STAFF)).not.toContain("Departments");
+    expect(labels(STAFF)).not.toContain("Locations");
+    expect(labels(["institution.structure.manage"])).toEqual(["Home", "Departments", "Locations"]);
   });
 
   it("shows only Home to someone with no permissions at all", () => {

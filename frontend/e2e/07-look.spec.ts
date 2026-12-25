@@ -1,18 +1,9 @@
-import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
-import { signInFromStart, snap } from "./helpers";
+import { seriousProblems, signInFromStart, snap } from "./helpers";
 import { loadSeed } from "./seed";
 
 const seed = loadSeed();
-
-/** Problems a person with a disability would actually run into. */
-async function seriousProblems(page: Page) {
-  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-  return results.violations
-    .filter((violation) => violation.impact === "serious" || violation.impact === "critical")
-    .map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`);
-}
 
 test.describe("light and dark", () => {
   test("the choice is applied at once and remembered", async ({ page }) => {

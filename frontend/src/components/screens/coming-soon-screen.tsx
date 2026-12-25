@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { Hammer, SearchX } from "lucide-react";
+import { Hammer } from "lucide-react";
 
 import { EmptyState } from "@/components/states/empty-state";
+import { SectionNotFound } from "@/components/states/section-not-found";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/lib/messages";
 import { fill } from "@/lib/messages/fill";
@@ -28,11 +29,7 @@ export function ComingSoonScreen({ nav, home }: { nav: NavGroup[]; home: string 
   );
 
   if (!known) {
-    return (
-      <EmptyState icon={SearchX} title={t.errors.notFoundTitle} action={back} className="py-20">
-        {t.errors.notFoundBody}
-      </EmptyState>
-    );
+    return <SectionNotFound home={home} />;
   }
   return (
     <EmptyState

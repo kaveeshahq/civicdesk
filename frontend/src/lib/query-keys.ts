@@ -12,4 +12,19 @@ export const queryKeys = {
   notificationList: (institutionId: string, filter: "all" | "unread", size: number) =>
     ["institution", institutionId, "notifications", "list", filter, size] as const,
   invitation: (token: string) => ["invitation", token] as const,
+
+  members: (institutionId: string) => ["institution", institutionId, "members"] as const,
+  memberList: (institutionId: string, filters: object) =>
+    ["institution", institutionId, "members", "list", filters] as const,
+  units: (institutionId: string, kind: "departments" | "locations") => ["institution", institutionId, kind] as const,
+  unitList: (institutionId: string, kind: "departments" | "locations", filters: object) =>
+    ["institution", institutionId, kind, "list", filters] as const,
+  unitChoices: (institutionId: string, kind: "departments" | "locations") =>
+    ["institution", institutionId, kind, "choices"] as const,
+
+  platformInstitutions: ["platform", "institutions"] as const,
+  platformInstitutionList: (filters: object) => ["platform", "institutions", "list", filters] as const,
+  platformInstitution: (institutionId: string) => ["platform", "institutions", "one", institutionId] as const,
+  platformInstitutionHistory: (institutionId: string) =>
+    ["platform", "institutions", "one", institutionId, "history"] as const,
 };

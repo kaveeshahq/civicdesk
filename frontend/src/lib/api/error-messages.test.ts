@@ -96,7 +96,7 @@ describe("applyServerErrors", () => {
   });
 
   it("describes a failure that has no field messages at all", () => {
-    const conflict = new ApiError({ status: 409, code: "institution.code-already-exists", detail: "Code taken." });
+    const conflict = new ApiError({ status: 409, code: "asset.tag-already-exists", detail: "Code taken." });
     const setError = vi.fn();
     expect(applyServerErrors<{ name: string }>(conflict, setError, ["name"], en)).toBe("Code taken.");
     expect(setError).not.toHaveBeenCalled();

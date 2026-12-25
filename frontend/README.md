@@ -4,15 +4,24 @@ The web application people use: a Next.js app that talks to the CivicDesk backen
 no data and no rules of its own. Every permission is decided by the backend; the app only
 avoids showing what a person may not do.
 
-## What is here so far (Phase 9A)
+## What is here so far (Phases 9A and 9B)
 
 - Signing in and out
 - Accepting an invitation (choosing a password, or joining with an account you already have)
 - Choosing the institution to work in, and switching between institutions
 - The frame of the app: a menu that shows only what your role allows, on desktop and on a phone
 - The notification bell and the notification inbox
-- The Platform Administrator's console (its frame; the screens come in 9B)
 - Light and dark appearance
+- **The platform console:** the list of institutions with search and a status filter, creating
+  and editing an institution, inviting its administrator, switching it on, suspending,
+  reinstating and closing it, and the history of its status
+- **People:** who is in the institution, with filters; inviting a person, changing roles and
+  placement, suspending, reinstating and removing, inviting again when a link got lost
+- **Departments and locations:** lists with search, adding, editing, marking as no longer in
+  use and bringing back
+
+People who may only look (an IT Officer at the people, everyone at the departments and
+locations) get the same screens without the buttons.
 
 Sections that are not built yet say "is on its way" instead of leading nowhere.
 
@@ -52,8 +61,14 @@ npm run start       # serve the production build
 npm run typecheck   # generate route types, then check TypeScript
 npm run lint        # ESLint
 npm test            # unit tests (Vitest), no backend needed
+npm run test:watch  # the same, re-run on every change
 npm run e2e         # browser tests (Playwright), see below
 ```
+
+On Windows, run the unit tests with `npm test`, not with `npx vitest`. Started from a folder
+whose drive letter is written small (`d:\...`, as some terminals do), Vitest loads itself
+twice and every test fails with "failed to find the current suite". `npm test` goes through
+`scripts/test.mjs`, which corrects the drive letter first.
 
 ## Browser tests
 
@@ -73,8 +88,13 @@ npm run e2e
   stay in the database afterwards, so point the tests at a database you can throw away.
 - Screenshots of the main screens are saved to `test-results/screens/`.
 - The tests cover signing in, the menu of each role, another institution being out of reach,
-  notifications, invitations, the platform console, a session that ends mid-work, light and
-  dark, automatic accessibility checks, keyboard use, and a phone-sized screen.
+  notifications, invitations, a session that ends mid-work, light and dark, automatic
+  accessibility checks, keyboard use, and a phone-sized screen. For the admin console they
+  click through the whole chain: create an institution, invite its administrator, switch it
+  on, the administrator adds departments and invites a member, the member joins; then roles,
+  suspending, removing, two people editing the same record, paging, and closing an institution.
+- They wait patiently (up to 25 seconds for one thing to appear). Everything runs on one
+  computer next to the browser, and when memory is short any part can freeze for a few seconds.
 
 ## How the code is laid out
 
@@ -82,8 +102,13 @@ npm run e2e
 src/app/                  the pages (addresses), kept thin
 src/components/screens/   what each page shows
 src/components/shell/     the frame: menu, top bar, institution switcher, account menu
+src/components/forms/     the side panel for forms, labelled fields, "someone else changed this"
+src/components/lists/     search box, filter, pager, the "…" menu of a row
 src/components/ui/        buttons, inputs, dialogs (shadcn/ui)
 src/lib/api/              the one place that talks to the backend, and its error messages
+src/lib/platform/         institutions: requests, rules, form checks
+src/lib/members/          people: requests, what can be done to whom, form checks
+src/lib/structure/        departments and locations: requests, form checks
 src/lib/messages/en.ts    every text a person can read
 src/lib/navigation.ts     which menu entries a set of permissions gives
 e2e/                      browser tests
@@ -106,7 +131,17 @@ A few things worth knowing before changing something:
 - **The bell asks for news every minute only while the person is active.** A tab left open
   therefore does not keep the session alive for ever.
 - **Next.js keeps pages you just left in the background** so going back is instant. Because of
-  that, never give an element a fixed `id`; use React's `useId()`.
+  that, never give an element a fixed `id`; use React's `useId()`. Panels and dialogs close
+  themselves when their page is left (`usePanel`, `useCloseOnLeave`).
+- **Search, filters and the page number of a list live in the address bar** (`useListParams`),
+  so Back undoes a filter and a filtered list can be bookmarked or sent to a colleague.
+- **Forms open in a side panel (`FormSheet`)** that does not close on a click beside it and
+  asks before throwing away what was typed. Anything that matters asks first (`ConfirmDialog`),
+  and stays open to say why if it could not be done.
+- **Panels and dialogs give the keyboard focus back** to whatever opened them
+  (`useReturnFocus`). Use it on any new dialog that has no button of its own.
+- **An invitation link is shown once** (`InvitationLinkDialog`): the backend sends no email and
+  keeps only a fingerprint of the token, so the app cannot show it again either.
 
 This project uses Next.js 16, which differs from older versions in several places. Its own
 documentation is installed with it, under `node_modules/next/dist/docs/`.

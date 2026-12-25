@@ -1,4 +1,5 @@
-import { expect, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Locator, type Page } from "@playwright/test";
 import path from "node:path";
 
 import { PASSWORD } from "./seed";
@@ -35,4 +36,61 @@ export async function snap(page: Page, name: string) {
 
 export function invitationUrl(token: string): string {
   return `/invitation#token=${encodeURIComponent(token)}`;
+}
+
+/** Problems a person with a disability would actually run into. */
+export async function seriousProblems(page: Page): Promise<string[]> {
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  return results.violations
+    .filter((violation) => violation.impact === "serious" || violation.impact === "critical")
+    .map((violation) => {
+      const where = violation.nodes.map((node) => {
+        // For contrast, say how far off it is: that is what tells a near miss from a real one.
+        const data = node.any[0]?.data as { contrastRatio?: number; fgColor?: string; bgColor?: string } | undefined;
+        const detail = data?.contrastRatio ? ` (${data.contrastRatio}:1, ${data.fgColor} on ${data.bgColor})` : "";
+        return `${node.target.join(" ")}${detail}`;
+      });
+      return `${violation.id}: ${where.join(" | ")}`;
+    });
+}
+
+/** Nothing sticks out of the screen sideways. */
+export async function fitsTheScreen(page: Page): Promise<boolean> {
+  return page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+}
+
+/** The form panel at the side, found by its title. */
+export function panel(page: Page, title: string | RegExp): Locator {
+  return page.getByRole("dialog", { name: title });
+}
+
+/** The "are you sure" question, found by its title. */
+export function question(page: Page, title: string | RegExp): Locator {
+  return page.getByRole("alertdialog", { name: title });
+}
+
+/** Opens the "…" menu of a row and picks one of its entries. */
+export async function rowAction(page: Page, rowName: string, action: string) {
+  await page.getByRole("button", { name: `Actions for ${rowName}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: action }).click();
+}
+
+/** Reads the link out of "The invitation is ready", and closes it. */
+export async function takeInvitationLink(page: Page): Promise<string> {
+  const ready = page.getByRole("dialog", { name: "The invitation is ready" });
+  await expect(ready).toBeVisible();
+  const link = await ready.getByTestId("invitation-link").inputValue();
+  expect(link).toMatch(/\/invitation#token=.+/);
+  await ready.getByRole("button", { name: /Close without copying|Done/ }).click();
+  await expect(ready).toBeHidden();
+  return link;
+}
+
+/** A new person opens their link, chooses a password, and is taken in. */
+export async function joinWithNewAccount(page: Page, link: string, institutionName: string) {
+  await page.goto(link);
+  await expect(page.getByRole("heading", { name: `Join ${institutionName}` })).toBeVisible();
+  await page.getByLabel("Choose a password").fill(PASSWORD);
+  await page.getByLabel("Type it once more").fill(PASSWORD);
+  await page.getByRole("button", { name: "Set password and join" }).click();
 }

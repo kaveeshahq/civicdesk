@@ -6,9 +6,14 @@ export const routes = {
   institutions: "/institutions",
   platform: "/platform",
   platformSection: (section: string) => `/platform/${section}`,
+  platformInstitutions: "/platform/institutions",
+  platformInstitution: (institutionId: string) => `/platform/institutions/${institutionId}`,
   workspace: (institutionId: string) => `/i/${institutionId}`,
   workspaceSection: (institutionId: string, section: string) => `/i/${institutionId}/${section}`,
   notifications: (institutionId: string) => `/i/${institutionId}/notifications`,
+  members: (institutionId: string) => `/i/${institutionId}/members`,
+  departments: (institutionId: string) => `/i/${institutionId}/departments`,
+  locations: (institutionId: string) => `/i/${institutionId}/locations`,
 };
 
 /**

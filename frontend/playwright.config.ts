@@ -21,8 +21,11 @@ export default defineConfig({
   workers: 1,
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
-  timeout: 45_000,
-  expect: { timeout: 10_000 },
+  // Generous on purpose. The whole stack runs on one laptop next to the browser, and when
+  // memory is short any of them can freeze for some seconds. A test that passes is not
+  // slowed down by this; only waiting for something that never comes takes longer.
+  timeout: 120_000,
+  expect: { timeout: 25_000 },
   reporter: [["list"], ["html", { open: "never", outputFolder: "playwright-report" }]],
   use: {
     baseURL: process.env.E2E_BASE_URL ?? "http://localhost:3000",

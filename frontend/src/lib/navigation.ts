@@ -158,7 +158,9 @@ export function institutionNav(institutionId: string, permissions: Permissions, 
       description: describe.members,
     });
   }
-  if (may("institution.structure.manage")) {
+  // Whoever can see the people can also see where they are placed. Staff keep a short menu;
+  // for them the two lists are still there to read, at their address.
+  if (may("institution.structure.manage", "institution.member.view")) {
     administration.push(
       {
         key: "departments",

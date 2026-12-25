@@ -1,8 +1,7 @@
 import { z } from "zod";
 
+import { EMAIL_SHAPE } from "@/lib/forms/rules";
 import type { Messages } from "@/lib/messages/en";
-
-const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * What must be right before the sign-in form is sent. It only catches slips of the hand:
