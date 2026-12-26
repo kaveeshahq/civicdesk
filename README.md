@@ -49,7 +49,8 @@ frontend is being built on top of it, part by part.
 | 9C | Cases and the home page: reporting a problem in a minute, the list with quick views and filters, the page of a case with its progress line, next steps, approval, assigning, comments and history; a home page that fits each role | Done |
 | 9D | Letters and equipment transfers: the register of letters that came in and went out, with scanned copies; recording that a letter was sent; transfers with "Where is it now?" and the steps asked for, left, arrived, sent back; both shown on the case they belong to, which follows its equipment by itself | Done |
 | 9E | Assets: the register that opens on what the institution has now; a short entry form with "enter another"; the page of an asset that starts with "Who has it, and where is it?"; giving, taking back, moving, repair, condition, disposal; the work done on it and its whole story; "My equipment" for everyone and the department's equipment for its manager | Done |
-| 9F to 9G | The screens for incidents, problems and procurement, reports and the audit log | Next |
+| 9F-1 | Incidents, service status and problems: a "Service status" page for everyone, with a notice at home and in the report form while something is disrupted; incidents for IT staff, from a short form through "one button for the next step" to closed, with updates, cases and a timeline in sentences; problems with their progress, corrective actions, "Where trouble repeats" and "Actions still to do" | Done |
+| 9F-2 to 9G | The screens for procurement, reports and the audit log | Next |
 
 ## Technology
 

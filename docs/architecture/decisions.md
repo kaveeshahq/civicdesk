@@ -1457,3 +1457,91 @@ Worked out while building 9E:
 - **Known limits:** the list of people to give to shows the first 100 active members (narrow
   by department for more); the location and department choosers list the first 100 in use;
   the story is shown whole, without pages; nothing can be attached to an asset.
+
+Approved before building 9F (incidents, problems and procurement):
+
+- **Two halves, two commits:** 9F-1 is incidents, the service status and problems; 9F-2 is
+  procurement.
+- **A "Service status" page for every member:** what is disrupted right now, where and since
+  when, major ones first, and a calm "nothing is known to be disrupted" otherwise. While
+  something is disrupted, the home page and the "Report a problem" form say so, so that
+  nobody reports it a second time.
+- **Incidents for IT staff:** the list opens on "Going on now"; a short form (what is wrong,
+  what kind, how bad with a hint for each of the four answers, where, since when, a "major
+  incident" tick; equipment and a longer description are optional); a page that starts with
+  how things stand in one sentence with the time; one button for the next step, each asking
+  only for what that step needs; progress updates and the whole timeline in sentences; the
+  cases that are part of it, found with the same finder as on letters; who is responsible;
+  correcting; withdrawing with a reason. On a case page everyone who sees the case sees
+  "Part of an incident" with the short facts.
+- **IT staff get two numbers on the home page,** "Going on now" and "Major incidents", each
+  leading to its list.
+- **Problems, for IT staff only:** the list opens on "Being worked on", with "Known issues"
+  showing the workaround in the row; "Where trouble repeats" offers "Write down a problem"
+  with everything filled in, or says which problem already looks at it; the page shows how
+  far the problem is in five steps; "The cause is known" asks for the cause; "It is
+  resolved" asks what was done and is switched off, with the reason, while actions are open.
+- **Corrective actions on the problem's page:** what, who, by when, late ones marked; add,
+  change, "Done", or "Give up" with a reason; and one list of the actions still to do across
+  all problems.
+- **Links both ways:** a problem lists its incidents and cases; incident and case pages show
+  "Problems behind this" to IT staff; in an asset's story the incident and problem lines
+  become links.
+- **Procurement (9F-2):** a list that opens on what is still open and says "Your decision is
+  needed" when it is your turn; a request is a draft first, with item rows that add
+  themselves up; quotations with their scanned copies; a clear box for whoever decides;
+  ordering, receiving, and entering the pieces in the asset register one by one.
+- **The backend stays as it is,** apart from two list filters for procurement requests
+  (`open=true` and `awaitingDecision=true`), added with 9F-2. Anything else that would need
+  a backend change is asked about first.
+- **Left out:** reports about incidents and procurement (9G); part deliveries, correcting an
+  order after it is recorded, and a supplier register.
+
+Worked out while building 9F-1:
+
+- **One address, two screens.** `/incidents` is the list of incidents for IT staff and the
+  service status page for everyone else; the browser tab says "Service status" either way.
+  The page of one incident is there for IT staff only.
+- **The backend insists on a description for incidents and problems; the forms do not.**
+  Left empty, the title is sent as the description, and a description that only repeats the
+  title is not shown.
+- **"Over" and "Finished" instead of "Resolved"** for the second view of the two lists. The
+  backend's `open=false` also holds what was closed or withdrawn, and a view should not
+  promise less than it shows.
+- **"Since when" left at "now" is not sent.** The backend's clock then decides, so two
+  clocks that differ by a few seconds cannot make it refuse "a time in the future". The same
+  goes for "since when does it work again".
+- **What to do meanwhile is read from the timeline.** The backend keeps the workaround of an
+  incident only as the note of that step, so the page takes it from there.
+- **A new incident offers two buttons,** "Start looking into it" and "It is put right"; the
+  workaround step sits under "More actions" until somebody is looking into it. Going back
+  ("It broke again", "That was not the cause", "The trouble came back") is always under
+  "More actions" and asks what happened.
+- **Putting right an incident that already works with a workaround does not ask "since
+  when" again:** the backend keeps the moment of the workaround, and the form says so.
+- **A closed or withdrawn incident is shown in the finder but cannot be picked,** with the
+  reason beside it, instead of failing after the click.
+- **IT staff get the numbers at home, everyone else the notice.** The notice in the report
+  form is shown to everyone, IT staff too: they write down cases for people who phone.
+- **"Where trouble repeats" and "Actions still to do" are pages of their own** under
+  Problems, reached from two cards above the list that say how many lines wait.
+- **"Problems behind this" appears only when there is one.** Whoever reported a case is not
+  shown what IT staff suspect behind it.
+- **An action can be given to any active member,** as the backend allows: buying a part is
+  often somebody else's work. The pop-up says for whom the action was added; it does not
+  claim they were told, because the page cannot know.
+- **A notification about an action leads to that action,** on the page of its problem.
+- **The timeline of incidents and problems is one component** (`Timeline`), with the
+  sentences of each kind in the texts file; choosing who is responsible is one dialog for
+  both.
+- **The small "Take off" buttons are named "Take off IT-2026-0001",** not "Take … off this
+  incident": the name read out has to contain the words on the button, or voice control
+  cannot find it. Found by the accessibility check.
+- **A disruption notice for one incident says "it", for several "them".**
+- **The browser tests got an institution of their own for incidents and problems,** where
+  nothing is disrupted at first, one switch is named by three cases and one office lost
+  power three times. A late action cannot be made through the API (a day in the past is
+  refused), so "late" is covered by the unit tests only.
+- **Known limits:** the service status refreshes every two minutes, not at once; nothing can
+  be attached to an incident or a problem; the notice names the first three disruptions and
+  counts the rest; the finder of incidents shows the first eight that match.

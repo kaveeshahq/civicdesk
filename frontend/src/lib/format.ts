@@ -1,5 +1,7 @@
 /** Small helpers that turn data into words. No React in here, so they are easy to test. */
 
+import { fill } from "@/lib/messages/fill";
+
 /** Up to two letters to stand for a person where there is no picture: "Nimal Silva" gives "NS". */
 export function initials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -151,4 +153,75 @@ export function daysBetween(from: string, to: string): number | null {
     return Date.UTC(year, month - 1, date);
   };
   return Math.round((at(to) - at(from)) / DAY);
+}
+
+const MOMENT_SHAPE = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d(?:\.\d+)?)?$/;
+
+/** Whether text is a real day and time written as `2026-12-19T14:05`, the way a date-and-time field holds it. */
+export function isMoment(value: string): boolean {
+  const parts = MOMENT_SHAPE.exec(value);
+  return parts !== null && isDay(parts[1]);
+}
+
+/** A moment the way a date-and-time field holds it, by the clock of the person's own computer. */
+export function toMoment(at: Date | string | number): string {
+  const date = at instanceof Date ? at : new Date(at);
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+  const two = (value: number) => String(value).padStart(2, "0");
+  return `${todayAsDay(date)}T${two(date.getHours())}:${two(date.getMinutes())}`;
+}
+
+/** What a date-and-time field holds, as the exact moment the backend wants; nothing when it is not a moment. */
+export function momentToIso(value: string): string | null {
+  if (!isMoment(value)) {
+    return null;
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+export interface DurationWords {
+  underMinute: string;
+  minutes: string;
+  hours: string;
+  hoursMinutes: string;
+  oneDay: string;
+  days: string;
+  oneDayHours: string;
+  daysHours: string;
+}
+
+/** How long something took, the way people say it: "45 min", "1 h 15 min", "2 days 3 h". */
+export function formatDuration(minutes: number, words: DurationWords): string {
+  const whole = Math.max(0, Math.floor(minutes));
+  if (whole < 1) {
+    return words.underMinute;
+  }
+  if (whole < 60) {
+    return fill(words.minutes, { m: whole });
+  }
+  const hours = Math.floor(whole / 60);
+  if (hours < 24) {
+    const m = whole % 60;
+    return m === 0 ? fill(words.hours, { h: hours }) : fill(words.hoursMinutes, { h: hours, m });
+  }
+  // From a day on, the minutes no longer matter.
+  const d = Math.floor(hours / 24);
+  const h = hours % 24;
+  if (h === 0) {
+    return d === 1 ? words.oneDay : fill(words.days, { d });
+  }
+  return d === 1 ? fill(words.oneDayHours, { h }) : fill(words.daysHours, { d, h });
+}
+
+/** The whole minutes from one moment to another; never less than none. */
+export function minutesBetween(from: string | number, to: string | number): number {
+  const start = typeof from === "number" ? from : new Date(from).getTime();
+  const end = typeof to === "number" ? to : new Date(to).getTime();
+  if (Number.isNaN(start) || Number.isNaN(end)) {
+    return 0;
+  }
+  return Math.max(0, Math.floor((end - start) / 60_000));
 }

@@ -2,6 +2,7 @@ import { expect, test, type Locator } from "@playwright/test";
 
 import { callApi, fitsTheScreen, invitationUrl, PASSWORD, signInFromStart, snap } from "./helpers";
 import { loadSeed } from "./seed";
+import { dayFromToday, prepareOngoing, type Ongoing } from "./watch-data";
 
 const seed = loadSeed();
 
@@ -418,5 +419,152 @@ test.describe("assets on a phone", () => {
     await expect(seen(page.getByTestId("department-equipment")).getByTestId("held-asset")).toHaveCount(2);
     expect(await fitsTheScreen(page)).toBe(true);
     await snap(page, "mobile-my-equipment-department");
+  });
+});
+
+test.describe("incidents and problems on a phone", () => {
+  const watch = seed.watch;
+  const base = `/i/${watch.institution.id}`;
+  const seen = (locator: Locator) => locator.filter({ visible: true });
+  let ongoing: Ongoing | undefined;
+
+  test.describe.configure({ mode: "serial" });
+
+  test("IT staff write an incident down, move it on and add an update", async ({ page }) => {
+    test.setTimeout(240_000);
+    await signInFromStart(page, watch.officer.email);
+    ongoing = await prepareOngoing(page, seed, "phone");
+    await page.goto(base);
+    await expect(seen(page.getByTestId("number-incidents-current"))).toHaveText("2");
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-home-incidents");
+
+    await page.goto(`${base}/incidents`);
+    await expect(seen(page.getByTestId("incident-row"))).toHaveCount(2);
+    expect(await fitsTheScreen(page)).toBe(true);
+    await seen(page.getByRole("button", { name: "More filters" })).click();
+    await expect(seen(page.getByRole("combobox", { name: "Place" }))).toBeVisible();
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-incidents");
+
+    await seen(page.getByRole("button", { name: "Write down an incident" })).first().click();
+    const form = page.getByRole("dialog", { name: "Write down an incident" });
+    const title = `Internet is down at head office, written on a phone (${seed.tag})`;
+    await form.getByLabel("What is wrong?").fill(title);
+    await form.getByRole("combobox", { name: /^What kind of disruption/ }).selectOption({ label: "Internet" });
+    await form.getByRole("radio", { name: /^Medium/ }).check();
+    await form.getByTestId("incident-places").getByRole("checkbox", { name: watch.headOffice.name }).check();
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-incident-form");
+    await expect(form.getByRole("button", { name: "Write it down" })).toBeInViewport();
+    await form.getByRole("button", { name: "Write it down" }).click();
+    await expect(form).toBeHidden();
+
+    // Its page: how things stand comes first, the next step is within reach.
+    await expect(seen(page.getByRole("heading", { level: 1, name: title }))).toBeVisible();
+    await expect(seen(page.getByTestId("incident-standing"))).toContainText("Down for");
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-incident-detail");
+
+    await seen(page.getByRole("button", { name: "It is put right" })).click();
+    const fixing = page.getByRole("dialog", { name: /^INC-.* is put right$/ });
+    await fixing.getByLabel("What put it right?").fill("The router was restarted.");
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-incident-put-right");
+    await expect(fixing.getByRole("button", { name: "Record that it is put right" })).toBeInViewport();
+    await fixing.getByRole("button", { name: "Record that it is put right" }).click();
+    await expect(fixing).toBeHidden();
+    await expect(seen(page.getByTestId("incident-standing"))).toContainText("Worked again after");
+
+    await seen(page.getByRole("textbox", { name: "Add an update" })).fill("It has held for ten minutes.");
+    await seen(page.getByRole("button", { name: "Add update" })).click();
+    await expect(seen(page.getByTestId("timeline")).locator('li[data-kind="update"]')).toContainText("It has held for ten minutes.");
+    expect(await fitsTheScreen(page)).toBe(true);
+
+    await seen(page.getByRole("button", { name: "More actions" })).click();
+    await expect(page.getByRole("menuitem", { name: "It broke again" })).toBeVisible();
+    expect(await fitsTheScreen(page)).toBe(true);
+    await page.keyboard.press("Escape");
+
+    // The one that is still down, with its cases and the problem behind it.
+    await page.goto(`${base}/incidents/${ongoing.outage.id}`);
+    await expect(seen(page.getByTestId("problems-behind"))).toContainText(ongoing.problem.title);
+    await expect(seen(page.getByTestId("incident-cases")).getByRole("button", { name: /^Take off IT-/ })).toBeVisible();
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-incident-down");
+  });
+
+  test("everyone sees what is disrupted before reporting it again", async ({ page }) => {
+    await signInFromStart(page, watch.reporter.email);
+    await expect(seen(page.getByTestId("disruption-notice"))).toContainText("The file server cannot be reached");
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-home-disruptions");
+
+    await seen(page.getByRole("button", { name: "Report a problem" })).click();
+    const reporting = page.getByRole("dialog", { name: "Report a case" });
+    await expect(reporting.getByTestId("disruption-notice")).toBeVisible();
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-case-form-disruptions");
+    await reporting.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(reporting).toBeHidden();
+
+    await page.goto(`${base}/incidents`);
+    await expect(seen(page.getByTestId("disruption"))).toHaveCount(2);
+    await expect(seen(page.getByTestId("disruption")).first()).toContainText("Major");
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-service-status");
+  });
+
+  test("IT staff follow a problem, its actions and what repeats", async ({ page }) => {
+    test.setTimeout(240_000);
+    await signInFromStart(page, watch.officer.email);
+    const { problem, action } = ongoing ?? (await prepareOngoing(page, seed, "phone"));
+
+    await page.goto(`${base}/problems`);
+    await expect(seen(page.getByTestId("problem-row")).first()).toContainText(problem.title);
+    await expect(seen(page.getByTestId("shortcut-actions"))).toContainText("1 open");
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-problems");
+
+    await seen(page.getByTestId("problem-row")).first().click();
+    await expect(seen(page.getByRole("heading", { level: 1, name: problem.title }))).toBeVisible();
+    // Five steps do not fit side by side: the line under the bars says where it is.
+    await expect(seen(page.getByTestId("problem-progress"))).toContainText("Step 3 of 5");
+    await expect(seen(page.getByTestId("problem-progress"))).toContainText("Cause known");
+    await expect(seen(page.getByTestId("resolve-blocked"))).toBeVisible();
+    await expect(seen(page.getByTestId("problem-action"))).toHaveCount(2);
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-problem-detail");
+
+    await seen(page.getByTestId("problem-actions")).getByRole("button", { name: "Add an action" }).click();
+    const asking = page.getByRole("dialog", { name: "Add a corrective action" });
+    await asking.getByLabel("What is to be done?").fill("Clean the dust filters");
+    await asking.getByRole("combobox", { name: /^Who does it/ }).selectOption({ label: watch.reporter.displayName });
+    await asking.getByLabel("By when?").fill(dayFromToday(20));
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-problem-action-form");
+    await expect(asking.getByRole("button", { name: "Add the action" })).toBeInViewport();
+    await asking.getByRole("button", { name: "Add the action" }).click();
+    await expect(asking).toBeHidden();
+    await expect(seen(page.getByTestId("problem-action"))).toHaveCount(3);
+
+    await seen(page.getByRole("button", { name: `Mark as done: ${action}` })).click();
+    const done = page.getByRole("alertdialog", { name: "Was this done?" });
+    expect(await fitsTheScreen(page)).toBe(true);
+    await done.getByRole("button", { name: "Mark as done" }).click();
+    await expect(done).toBeHidden();
+    await expect(seen(page.getByTestId("problem-action")).filter({ hasText: action })).toHaveAttribute("data-status", "DONE");
+    expect(await fitsTheScreen(page)).toBe(true);
+
+    await page.goto(`${base}/problems/repeats`);
+    await expect(seen(page.getByTestId("repeat-line"))).toHaveCount(2);
+    await seen(page.getByTestId("repeat-line")).first().getByText("Show them").click();
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-problem-repeats");
+
+    await page.goto(`${base}/problems/actions`);
+    await expect(seen(page.getByTestId("open-action"))).toHaveCount(1);
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-problem-open-actions");
   });
 });

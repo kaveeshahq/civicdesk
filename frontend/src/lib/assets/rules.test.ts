@@ -322,7 +322,17 @@ describe("the story of an asset", () => {
     const all = () => true;
     expect(storyHref({ kind: "ASSIGNMENT", id: "x" }, "abc", all)).toBeNull();
     expect(storyHref({ kind: "MAINTENANCE", id: "x" }, "abc", all)).toBeNull();
-    expect(storyHref({ kind: "INCIDENT", id: "x" }, "abc", all)).toBeNull();
+    expect(storyHref({ kind: "PROCUREMENT", id: "x" }, "abc", all)).toBeNull();
+  });
+
+  it("leads to incidents and problems for IT staff only", () => {
+    const all = () => true;
+    expect(storyHref({ kind: "INCIDENT", id: "i1" }, "abc", all)).toBe("/i/abc/incidents/i1");
+    expect(storyHref({ kind: "PROBLEM", id: "p1" }, "abc", all)).toBe("/i/abc/problems/p1");
+    // Whoever keeps the register sees the line, but has no page to open.
+    const keeper = (permission: string) => permission === "institution.asset.view";
+    expect(storyHref({ kind: "INCIDENT", id: "i1" }, "abc", keeper)).toBeNull();
+    expect(storyHref({ kind: "PROBLEM", id: "p1" }, "abc", keeper)).toBeNull();
   });
 
   it("finds the transfer an asset is away with", () => {

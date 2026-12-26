@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { HeldRow } from "@/components/assets/held-row";
 import { CaseFormSheet } from "@/components/cases/case-form-sheet";
 import { CaseRow, CaseRowSkeleton } from "@/components/cases/case-row";
+import { DisruptionNotice } from "@/components/incidents/disruption-notice";
 import { NotificationRow, NotificationRowSkeleton } from "@/components/notifications/notification-row";
 import { EmptyState } from "@/components/states/empty-state";
 import { StatusBadge } from "@/components/status-badge";
@@ -52,6 +53,7 @@ export function HomeScreen() {
   const showCaseNumbers = mayReport && reader.seesOthers && mayCount;
   const seesRegister = can("institution.asset.view");
   const showAssetNumbers = mayCount && (seesRegister || can("institution.asset.view-department"));
+  const handlesIncidents = can("institution.incident.view");
   const greeting = now > 0 ? t.home[partOfDay(new Date(now).getHours())] : t.home.morning;
 
   function follow(notification: Notification) {
@@ -87,6 +89,9 @@ export function HomeScreen() {
         {mayReport && reader.canManage && reportButton}
       </header>
 
+      {/* Before anyone reports: what IT staff already know about. They themselves get it as numbers below. */}
+      {!handlesIncidents && <DisruptionNotice where="home" />}
+
       {mayReport && !reader.canManage && (
         <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-primary/30 bg-primary/5 p-4 sm:p-5">
           <div className="flex min-w-0 items-start gap-3">
@@ -102,6 +107,7 @@ export function HomeScreen() {
         </section>
       )}
 
+      {handlesIncidents && mayCount && <IncidentNumbers />}
       {showCaseNumbers && <CaseNumbers />}
       {can("institution.transfer.view") && mayCount && <TransferNumbers />}
       {showAssetNumbers && <AssetNumbers alone={!showCaseNumbers} />}
@@ -257,6 +263,43 @@ function Tiles({ tiles }: { tiles: readonly Tile[] }) {
         );
       })}
     </ul>
+  );
+}
+
+/** What is disrupted right now, for IT staff. Each number leads to exactly those incidents. */
+function IncidentNumbers() {
+  const t = useT();
+  const id = useId();
+  const { institutionId } = useWorkspace();
+  const overview = useOverview(institutionId);
+  const numbers = overview.data?.incidents;
+
+  // When the numbers cannot be loaded at all, the cases below already say so.
+  if (overview.isError || (overview.isSuccess && !numbers)) {
+    return null;
+  }
+  return (
+    <section aria-labelledby={`${id}-incidents`} className="space-y-3">
+      <h2 id={`${id}-incidents`} className="text-base font-semibold">
+        {t.home.incidentNumbers}
+      </h2>
+      <Tiles
+        tiles={[
+          {
+            key: "incidents-current",
+            label: t.home.incidentsCurrent,
+            value: numbers?.current,
+            href: routes.incidents(institutionId),
+          },
+          {
+            key: "incidents-major",
+            label: t.home.incidentsMajor,
+            value: numbers?.major,
+            href: routes.incidentsWith(institutionId, { major: "yes" }),
+          },
+        ]}
+      />
+    </section>
   );
 }
 

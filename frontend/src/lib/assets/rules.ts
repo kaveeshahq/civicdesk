@@ -323,7 +323,8 @@ export function storyStatus(
 
 /**
  * Where a line of the story leads, for someone who may open that kind of record. Somebody
- * who keeps the register is not always IT staff, so cases and transfers may be closed to them.
+ * who keeps the register is not always IT staff, so cases, transfers, incidents and problems
+ * may be closed to them.
  */
 export function storyHref(
   entry: Pick<AssetStoryEntry, "kind" | "id">,
@@ -335,6 +336,12 @@ export function storyHref(
   }
   if (entry.kind === "TRANSFER" && can("institution.transfer.view")) {
     return routes.transfer(institutionId, entry.id);
+  }
+  if (entry.kind === "INCIDENT" && can("institution.incident.view")) {
+    return routes.incident(institutionId, entry.id);
+  }
+  if (entry.kind === "PROBLEM" && can("institution.problem.view")) {
+    return routes.problem(institutionId, entry.id);
   }
   return null;
 }

@@ -7,9 +7,14 @@ import {
   formatDate,
   formatDateTime,
   formatDay,
+  formatDuration,
   formatRupees,
   initials,
   isDay,
+  isMoment,
+  minutesBetween,
+  momentToIso,
+  toMoment,
   partOfDay,
   timeAgo,
   todayAsDay,
@@ -155,5 +160,80 @@ describe("days inside a sentence", () => {
   it("does not count from or to something that is not a day", () => {
     expect(daysBetween("2026-12-20", "soon")).toBeNull();
     expect(daysBetween("", "2026-12-20")).toBeNull();
+  });
+});
+
+describe("a day and a time, as a date-and-time field holds them", () => {
+  it("knows a real moment from anything else", () => {
+    expect(isMoment("2026-12-19T14:05")).toBe(true);
+    expect(isMoment("2026-12-19T00:00")).toBe(true);
+    expect(isMoment("2026-12-19T14:05:30")).toBe(true);
+    expect(isMoment("2026-12-19")).toBe(false);
+    expect(isMoment("2026-02-30T10:00")).toBe(false);
+    expect(isMoment("2026-12-19T24:00")).toBe(false);
+    expect(isMoment("2026-12-19T14:60")).toBe(false);
+    expect(isMoment("")).toBe(false);
+  });
+
+  it("writes a moment by the clock of the person's own computer", () => {
+    expect(toMoment(new Date(2026, 11, 19, 14, 5, 59))).toBe("2026-12-19T14:05");
+    expect(toMoment(new Date(2026, 0, 3, 7, 9))).toBe("2026-01-03T07:09");
+    expect(toMoment("not a time")).toBe("");
+  });
+
+  it("gives back the same moment it was given, to the minute", () => {
+    const at = new Date(2026, 11, 19, 14, 5, 0);
+    expect(momentToIso(toMoment(at))).toBe(at.toISOString());
+    expect(toMoment(at.toISOString())).toBe("2026-12-19T14:05");
+  });
+
+  it("sends nothing for what is not a moment", () => {
+    expect(momentToIso("")).toBeNull();
+    expect(momentToIso("tomorrow")).toBeNull();
+    expect(momentToIso("2026-02-30T10:00")).toBeNull();
+  });
+});
+
+describe("how long something took", () => {
+  const words = {
+    underMinute: "less than a minute",
+    minutes: "{m} min",
+    hours: "{h} h",
+    hoursMinutes: "{h} h {m} min",
+    oneDay: "1 day",
+    days: "{d} days",
+    oneDayHours: "1 day {h} h",
+    daysHours: "{d} days {h} h",
+  };
+
+  it("says minutes, then hours and minutes", () => {
+    expect(formatDuration(0, words)).toBe("less than a minute");
+    expect(formatDuration(1, words)).toBe("1 min");
+    expect(formatDuration(59, words)).toBe("59 min");
+    expect(formatDuration(60, words)).toBe("1 h");
+    expect(formatDuration(75, words)).toBe("1 h 15 min");
+    expect(formatDuration(23 * 60 + 59, words)).toBe("23 h 59 min");
+  });
+
+  it("drops the minutes from a day on", () => {
+    expect(formatDuration(24 * 60, words)).toBe("1 day");
+    expect(formatDuration(24 * 60 + 59, words)).toBe("1 day");
+    expect(formatDuration(27 * 60 + 30, words)).toBe("1 day 3 h");
+    expect(formatDuration(48 * 60, words)).toBe("2 days");
+    expect(formatDuration(51 * 60, words)).toBe("2 days 3 h");
+  });
+
+  it("never says a time that runs backwards", () => {
+    expect(formatDuration(-5, words)).toBe("less than a minute");
+    expect(formatDuration(74.9, words)).toBe("1 h 14 min");
+  });
+
+  it("counts whole minutes between two moments", () => {
+    expect(minutesBetween("2026-12-20T03:10:00Z", "2026-12-20T04:25:00Z")).toBe(75);
+    expect(minutesBetween("2026-12-20T03:10:00Z", "2026-12-20T03:10:59Z")).toBe(0);
+    expect(minutesBetween("2026-12-20T03:10:00Z", Date.parse("2026-12-20T03:12:30Z"))).toBe(2);
+    // The other way round is no time at all, and so is nonsense.
+    expect(minutesBetween("2026-12-20T04:25:00Z", "2026-12-20T03:10:00Z")).toBe(0);
+    expect(minutesBetween("soon", "2026-12-20T03:10:00Z")).toBe(0);
   });
 });

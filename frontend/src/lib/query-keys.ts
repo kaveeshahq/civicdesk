@@ -73,6 +73,42 @@ export const queryKeys = {
   recordSearch: (institutionId: string, kind: "letters" | "transfers", text: string) =>
     ["institution", institutionId, kind, "search", text] as const,
 
+  incidents: (institutionId: string) => ["institution", institutionId, "incidents"] as const,
+  incidentList: (institutionId: string, filters: object) =>
+    ["institution", institutionId, "incidents", "list", filters] as const,
+  /** What is disrupted right now, in short: every member may ask for this. */
+  currentIncidents: (institutionId: string) => ["institution", institutionId, "incidents", "current"] as const,
+  incident: (institutionId: string, incidentId: string) =>
+    ["institution", institutionId, "incidents", "one", incidentId] as const,
+  incidentTimeline: (institutionId: string, incidentId: string) =>
+    ["institution", institutionId, "incidents", "one", incidentId, "timeline"] as const,
+  incidentCases: (institutionId: string, incidentId: string) =>
+    ["institution", institutionId, "incidents", "one", incidentId, "cases"] as const,
+  incidentSearch: (institutionId: string, text: string) =>
+    ["institution", institutionId, "incidents", "search", text] as const,
+  /** Under "cases", so that anything that touches a case refreshes it too. */
+  caseIncident: (institutionId: string, caseId: string) =>
+    ["institution", institutionId, "cases", "one", caseId, "incident"] as const,
+
+  problems: (institutionId: string) => ["institution", institutionId, "problems"] as const,
+  problemList: (institutionId: string, filters: object) =>
+    ["institution", institutionId, "problems", "list", filters] as const,
+  problem: (institutionId: string, problemId: string) =>
+    ["institution", institutionId, "problems", "one", problemId] as const,
+  problemTimeline: (institutionId: string, problemId: string) =>
+    ["institution", institutionId, "problems", "one", problemId, "timeline"] as const,
+  problemIncidents: (institutionId: string, problemId: string) =>
+    ["institution", institutionId, "problems", "one", problemId, "incidents"] as const,
+  problemCases: (institutionId: string, problemId: string) =>
+    ["institution", institutionId, "problems", "one", problemId, "cases"] as const,
+  problemActions: (institutionId: string, problemId: string) =>
+    ["institution", institutionId, "problems", "one", problemId, "actions"] as const,
+  problemCandidates: (institutionId: string) => ["institution", institutionId, "problems", "candidates"] as const,
+  openActions: (institutionId: string) => ["institution", institutionId, "problems", "open-actions"] as const,
+  /** The problems behind one incident or one case. */
+  problemsBehind: (institutionId: string, kind: "incident" | "case", id: string) =>
+    ["institution", institutionId, "problems", "behind", kind, id] as const,
+
   platformInstitutions: ["platform", "institutions"] as const,
   platformInstitutionList: (filters: object) => ["platform", "institutions", "list", filters] as const,
   platformInstitution: (institutionId: string) => ["platform", "institutions", "one", institutionId] as const,

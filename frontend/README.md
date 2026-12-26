@@ -4,7 +4,7 @@ The web application people use: a Next.js app that talks to the CivicDesk backen
 no data and no rules of its own. Every permission is decided by the backend; the app only
 avoids showing what a person may not do.
 
-## What is here so far (Phases 9A to 9E)
+## What is here so far (Phases 9A to 9F-1)
 
 - Signing in and out
 - Accepting an invitation (choosing a password, or joining with an account you already have)
@@ -64,6 +64,24 @@ avoids showing what a person may not do.
   "Report a problem" next to each piece and nothing about cost. A Department Manager also
   sees what the department holds. Staff get a short "Your equipment" box on the home page;
   whoever keeps the register gets its numbers there
+
+- **Service status, for everyone:** what IT staff know to be disrupted right now, where and
+  since when, major ones first; or a calm "No known disruptions". While something is
+  disrupted, the home page and the "Report a problem" form say so, so that nobody reports it
+  a second time
+- **Incidents, for IT staff:** the list opens on "Going on now". A short form (what is wrong,
+  what kind, how bad, where, since when). The page of an incident starts with how things
+  stand ("Down for 1 h 35 min", "Worked again after 3 h") and has one button for the next
+  step: "Start looking into it", "It works again with a workaround", "It is put right",
+  "Close". Below: what to do meanwhile, the cases that are part of it, the problems behind
+  it, the timeline in sentences with a box to add an update. On a case page everyone who
+  sees the case sees "Part of an incident"
+- **Problems, for IT staff:** the list opens on "Being worked on", with "Known issues" one
+  click away. The page of a problem shows how far it is in five steps, the cause, what to do
+  meanwhile, and its corrective actions (what, who, by when; "Done" or "Give up"). It cannot
+  be called resolved while an action is open, and says so. "Where trouble repeats" points out
+  equipment and places that keep having trouble and writes down a problem from them with
+  everything filled in; "Actions still to do" lists every open action across all problems
 
 People who may only look (an IT Officer at the people, everyone at the departments and
 locations) get the same screens without the buttons. A member of staff sees a simpler case
@@ -151,6 +169,11 @@ npm run e2e
   outgoing letter, ask for a transfer from the case, record leaving and arriving and watch
   the case follow, send the equipment back, and check that staff and another institution
   cannot reach any of it.
+  For incidents and problems they follow an incident from the first report through a
+  workaround, "put right", "it broke again" and closing, with its case and what the person
+  who reported it sees; then a problem written down from "where trouble repeats", through
+  its cause and corrective actions to closed, a known issue with its incidents and cases,
+  and staff and another institution kept out of both.
 - They wait patiently (up to 25 seconds for one thing to appear). Everything runs on one
   computer next to the browser, and when memory is short any part can freeze for a few seconds.
 
@@ -165,6 +188,11 @@ src/components/cases/     the pieces of the case screens: report form, equipment
 src/components/letters/   the letter form, "record that it was sent", a row, the letter finder
 src/components/transfers/ the transfer form, the steps line, leaving, arriving, sending back
 src/components/files/     the box of attached files and the viewer, used by both
+src/components/incidents/ the incident form, "it works again", its cases, the notice for
+                          everyone, "part of an incident" on a case
+src/components/problems/  the problem form, the progress line, corrective actions, links to
+                          incidents and cases, "problems behind this"
+src/components/timeline.tsx  what happened so far, for incidents and problems
 src/components/detail.tsx the pieces every record's page is made of
 src/components/forms/     the side panel for forms, labelled fields, "someone else changed this"
 src/components/lists/     search box, filter, pager, the "…" menu of a row
@@ -177,6 +205,9 @@ src/lib/cases/            cases: requests, form checks, and the rules of what is
 src/lib/letters/          letters: requests, form checks, rules
 src/lib/transfers/        transfers: requests, form checks, rules, the "where is it" sentence
 src/lib/files/            attached files: requests, and what may be attached
+src/lib/incidents/        incidents: requests, form checks, rules, the "how things stand" sentence
+src/lib/problems/         problems and their actions: requests, form checks, rules
+src/lib/timeline.ts       how a timeline entry is said in a sentence
 src/lib/messages/en.ts    every text a person can read
 src/lib/navigation.ts     which menu entries a set of permissions gives
 e2e/                      browser tests
@@ -224,6 +255,16 @@ A few things worth knowing before changing something:
   saving, the record changes at once, and the panel must not change its title while it closes.
 - **A select whose choices arrive later must be controlled** (`Controller`). Left to the
   browser, it jumps to the first choice when the list arrives.
+- **What an incident or problem page offers is decided in `src/lib/incidents/rules.ts` and
+  `src/lib/problems/rules.ts`:** which step is the button, which go under "More actions",
+  and why "It is resolved" is switched off. Only steps the backend lists as possible are
+  offered.
+- **`/incidents` is two screens:** the list for IT staff, the service status for everyone
+  else. The notice at home and in the report form (`DisruptionNotice`) never holds anything
+  up: when it cannot be loaded it simply is not there.
+- **A button with a longer hidden name must still contain its visible words** ("Take off"
+  → "Take off IT-2026-0001"), or voice control cannot find it. The accessibility check
+  fails otherwise.
 - **An invitation link is shown once** (`InvitationLinkDialog`): the backend sends no email and
   keeps only a fingerprint of the token, so the app cannot show it again either.
 

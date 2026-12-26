@@ -43,6 +43,45 @@ export interface Seed {
   post: Post;
   /** And one for the tests about the asset register. */
   store: Store;
+  /** And one for the tests about incidents, the service status and problems. */
+  watch: Watch;
+}
+
+export interface SeededCase {
+  id: string;
+  caseNumber: string;
+  title: string;
+}
+
+export interface SeededIncident {
+  id: string;
+  incidentNumber: string;
+  title: string;
+}
+
+/**
+ * An institution where nothing is disrupted right now, but trouble has repeated: one switch
+ * that three cases name, and one office where the power failed three times.
+ */
+export interface Watch {
+  institution: { id: string; code: string; name: string };
+  admin: Person;
+  officer: Person;
+  secondOfficer: Person;
+  /** The second IT Officer as a member, for giving them something to do. */
+  secondOfficerMembershipId: string;
+  /** Staff at the district office, who reported the case about the network. */
+  reporter: Person;
+  headOffice: { id: string; name: string };
+  branch: { id: string; name: string };
+  /** The network switch of the district office. */
+  switch: SeededAsset;
+  /** Three cases that name the switch, written down by the IT Officer. */
+  switchCases: SeededCase[];
+  /** A case about the network that names no equipment. */
+  networkCase: SeededCase;
+  /** Three power failures at the district office, each put right the same day. */
+  powerCuts: SeededIncident[];
 }
 
 export interface SeededAsset {
@@ -256,6 +295,7 @@ export async function seed(baseUrl: string): Promise<Seed> {
   const desk = await seedDesk(baseUrl, tag, institution, accept, person);
   const post = await seedPost(baseUrl, tag, institution, accept, person);
   const store = await seedStore(baseUrl, tag, institution, accept, person);
+  const watch = await seedWatch(baseUrl, tag, institution, accept, person);
 
   const result: Seed = {
     tag,
@@ -275,6 +315,7 @@ export async function seed(baseUrl: string): Promise<Seed> {
     desk,
     post,
     store,
+    watch,
   };
   mkdirSync(path.dirname(STATE_FILE), { recursive: true });
   writeFileSync(STATE_FILE, JSON.stringify(result, null, 2));
@@ -570,5 +611,119 @@ async function seedStore(
     scanner: picked(scanner),
     disposed: picked(disposed),
     withdrawn: picked(withdrawn),
+  };
+}
+
+/** A moment some hours ago, as the backend writes moments. */
+function hoursAgo(hours: number): string {
+  return new Date(Date.now() - hours * 3_600_000).toISOString();
+}
+
+/** A small institution with trouble that repeats: what the tests about incidents and problems start from. */
+async function seedWatch(
+  baseUrl: string,
+  tag: string,
+  institution: (code: string, name: string, administrator: Person) => Promise<{ id: string; code: string; name: string }>,
+  accept: (token: string) => Promise<unknown>,
+  person: (name: string, displayName: string) => Person,
+): Promise<Watch> {
+  const admin = person("watch.admin", "Hemantha Ranasinghe");
+  const officer = person("watch.officer", "Nuwan Pathirana");
+  const secondOfficer = person("watch.officer2", "Sachini Madushani");
+  const reporter = person("watch.reporter", "Asanka Kumarasiri");
+
+  const created = await institution(`E2W${tag}`, `Department of Meteorology ${tag}`, admin);
+  const base = `/institutions/${created.id}`;
+  const asAdmin = new Session(baseUrl);
+  await asAdmin.signIn(admin.email, PASSWORD);
+
+  const headOffice = await asAdmin.call<Created>("POST", `${base}/locations`, {
+    code: "HQ",
+    name: "Head Office",
+    type: "HEAD_OFFICE",
+  });
+  const branch = await asAdmin.call<Created>("POST", `${base}/locations`, {
+    code: "MTR",
+    name: "Matara District Office",
+    type: "DISTRICT_OFFICE",
+  });
+
+  const join = async (who: Person, role: string, placement: { locationId?: string } = {}) => {
+    const invited = await asAdmin.call<Invited>("POST", `${base}/members/invitations`, {
+      email: who.email,
+      displayName: who.displayName,
+      roles: [role],
+      ...placement,
+    });
+    await accept(invited.token);
+    return invited.membershipId;
+  };
+  await join(officer, "IT_OFFICER", { locationId: headOffice.id });
+  const secondOfficerMembershipId = await join(secondOfficer, "IT_OFFICER", { locationId: headOffice.id });
+  await join(reporter, "STAFF", { locationId: branch.id });
+
+  const asOfficer = new Session(baseUrl);
+  await asOfficer.signIn(officer.email, PASSWORD);
+  const networkSwitch = await asOfficer.call<Asset>("POST", `${base}/assets`, {
+    category: "NETWORK_DEVICE",
+    description: `Cisco network switch ${tag}`,
+    serialNumber: `SN-SWT-${tag}`,
+    locationId: branch.id,
+  });
+
+  const asReporter = new Session(baseUrl);
+  await asReporter.signIn(reporter.email, PASSWORD);
+  // Staff name only equipment in their own care, so the cases about the switch are written
+  // down by IT staff, as happens when somebody phones.
+  const report = async (title: string, description: string, assetId?: string): Promise<SeededCase> => {
+    const made = await (assetId ? asOfficer : asReporter).call<{ id: string; caseNumber: string }>("POST", `${base}/cases`, {
+      type: "SERVICE_REQUEST",
+      category: "NETWORK",
+      title,
+      description,
+      locationId: branch.id,
+      ...(assetId ? { assetId } : {}),
+    });
+    return { id: made.id, caseNumber: made.caseNumber, title };
+  };
+  const switchCases = [
+    await report(`Network drops every afternoon (${tag})`, "It comes back after the switch is restarted.", networkSwitch.id),
+    await report(`Shared folders cannot be reached (${tag})`, "The lights on the switch are all orange.", networkSwitch.id),
+    await report(`Network printer went offline again (${tag})`, "The same as last week.", networkSwitch.id),
+  ];
+  const networkCase = await report(`No internet in the records room (${tag})`, "Nothing loads since this morning.");
+
+  const powerCuts: SeededIncident[] = [];
+  for (const [index, days] of [40, 21, 6].entries()) {
+    const title = `Power failure at Matara, generator did not start (${index + 1}, ${tag})`;
+    const made = await asOfficer.call<{ id: string; incidentNumber: string }>("POST", `${base}/incidents`, {
+      title,
+      description: "The whole office was without power and the generator did not take over.",
+      category: "POWER",
+      severity: "HIGH",
+      startedAt: hoursAgo(days * 24),
+      locationIds: [branch.id],
+    });
+    await asOfficer.call("POST", `${base}/incidents/${made.id}/status`, {
+      status: "RESOLVED",
+      resolution: "Mains power came back.",
+      restoredAt: hoursAgo(days * 24 - 3),
+    });
+    powerCuts.push({ id: made.id, incidentNumber: made.incidentNumber, title });
+  }
+
+  return {
+    institution: created,
+    admin,
+    officer,
+    secondOfficer,
+    secondOfficerMembershipId,
+    reporter,
+    headOffice: { id: headOffice.id, name: "Head Office" },
+    branch: { id: branch.id, name: "Matara District Office" },
+    switch: { id: networkSwitch.id, assetNumber: networkSwitch.assetNumber, description: networkSwitch.description },
+    switchCases,
+    networkCase,
+    powerCuts,
   };
 }

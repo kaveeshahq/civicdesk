@@ -16,8 +16,10 @@ import { CaseProgress } from "@/components/cases/case-progress";
 import { CaseTransfers } from "@/components/cases/case-transfers";
 import { ConfirmDialog, type ConfirmWords } from "@/components/confirm-dialog";
 import { BackLink, DetailCard, DetailSkeleton, Fact } from "@/components/detail";
+import { CaseIncident } from "@/components/incidents/case-incident";
 import { RowActions, type RowAction } from "@/components/lists/row-actions";
 import { Notice } from "@/components/notice";
+import { ProblemsBehind } from "@/components/problems/problems-behind";
 import { ErrorState } from "@/components/states/error-state";
 import { SectionNotFound } from "@/components/states/section-not-found";
 import { Button } from "@/components/ui/button";
@@ -46,6 +48,7 @@ import {
   type CaseMove,
 } from "@/lib/cases/rules";
 import { formatDateTime } from "@/lib/format";
+import { useCaseIncident } from "@/lib/incidents/queries";
 import { useWorkspace } from "@/lib/institutions/workspace";
 import { useCaseLetters } from "@/lib/letters/queries";
 import { useT } from "@/lib/messages";
@@ -123,7 +126,11 @@ function Loaded({ item }: { item: Case }) {
   // in the history lead to them, for those who may open them.
   const letters = useCaseLetters(institutionId, item.id);
   const transfers = useCaseTransfers(institutionId, item.id);
+  const incident = useCaseIncident(institutionId, item.id);
   const links = new Map<string, string>();
+  if (incident.data && can("institution.incident.view")) {
+    links.set(incident.data.incidentNumber, routes.incident(institutionId, incident.data.id));
+  }
   if (can("institution.correspondence.view")) {
     for (const letter of letters.data ?? []) {
       links.set(letter.registerNumber, routes.letter(institutionId, letter.id));
@@ -412,6 +419,12 @@ function Loaded({ item }: { item: Case }) {
 
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <div className="min-w-0 space-y-5">
+            <CaseIncident
+              item={item}
+              incident={incident.data}
+              failed={incident.isError}
+              onRetry={() => void incident.refetch()}
+            />
             <DetailCard title={text.description}>
               <p className="text-sm leading-relaxed break-words whitespace-pre-wrap">{item.description}</p>
             </DetailCard>
@@ -434,6 +447,7 @@ function Loaded({ item }: { item: Case }) {
               failed={letters.isError}
               onRetry={() => void letters.refetch()}
             />
+            <ProblemsBehind kind="case" id={item.id} />
             <CaseHistory institutionId={institutionId} caseId={item.id} timeline={timeline} links={links} />
           </div>
 

@@ -275,6 +275,15 @@ export interface Overview {
     warrantyEndingSoon: number | null;
   } | null;
   transfers?: { waitingToLeave: number; onTheWay: number } | null;
+  /** Disruptions going on right now, and how many of them are major. */
+  incidents?: { current: number; major: number } | null;
+  procurement?: {
+    /** Set when the numbers are those of one department only. */
+    department: { id: string; code: string; name: string } | null;
+    awaitingDecision: number;
+    awaitingOrder: number;
+    awaitingDelivery: number;
+  } | null;
 }
 
 /** A case as other records name it. */
@@ -583,4 +592,206 @@ export interface AssetStoryEntry {
   summary: string;
   /** The stage the record is at, or whether a holder still has the asset; absent for work. */
   status: string | null;
+}
+
+// --- incidents ---------------------------------------------------------------------------
+
+/** A location as another record names it. */
+export interface PlaceRef {
+  id: string;
+  code: string;
+  name: string;
+}
+
+/** An asset as another record names it: the way the register describes it now. */
+export interface AssetRef {
+  id: string;
+  assetNumber: string;
+  description: string | null;
+}
+
+export type IncidentStatus = "OPEN" | "INVESTIGATING" | "MITIGATED" | "RESOLVED" | "CLOSED" | "WITHDRAWN";
+
+export type IncidentCategory =
+  | "NETWORK"
+  | "INTERNET"
+  | "EMAIL"
+  | "SERVER"
+  | "SOFTWARE"
+  | "SECURITY"
+  | "POWER"
+  | "OTHER";
+
+export type IncidentSeverity = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+
+/** A disruption in short: as much as every member may know about it. */
+export interface CurrentIncident {
+  id: string;
+  incidentNumber: string;
+  status: IncidentStatus;
+  category: IncidentCategory;
+  severity: IncidentSeverity;
+  major: boolean;
+  title: string;
+  startedAt: string;
+  /** When things worked again; absent while they do not. */
+  restoredAt: string | null;
+  locations: PlaceRef[];
+}
+
+/** An incident in full, as IT staff see it. */
+export interface Incident extends CurrentIncident {
+  description: string;
+  /** From the start until things worked again, in whole minutes; absent while they do not. */
+  downtimeMinutes: number | null;
+  asset: AssetRef | null;
+  assignedTo: PersonRef | null;
+  recordedBy: PersonRef | null;
+  resolution: string | null;
+  withdrawnReason: string | null;
+  caseCount: number;
+  /** The stages the incident could move to from here; empty once it is finished. */
+  nextStatuses: IncidentStatus[];
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One entry of the timeline of an incident or a problem. */
+export interface ActivityEntry {
+  id: string;
+  type: string;
+  actor: PersonRef | null;
+  occurredAt: string;
+  fromStatus: string | null;
+  toStatus: string | null;
+  /** The update itself, what was written about a move, or what changed. */
+  note: string | null;
+}
+
+/** A case that is part of an incident, or that a problem is behind. */
+export interface LinkedCase extends CaseRef {
+  linkedAt: string;
+}
+
+/** An incident as other records name it. */
+export interface IncidentRef {
+  id: string;
+  incidentNumber: string;
+  title: string;
+  status: IncidentStatus;
+  startedAt: string;
+}
+
+/** An incident a problem is behind. */
+export interface LinkedIncident extends IncidentRef {
+  linkedAt: string;
+}
+
+// --- problems ----------------------------------------------------------------------------
+
+export type ProblemStatus = "OPEN" | "INVESTIGATING" | "IDENTIFIED" | "RESOLVED" | "CLOSED" | "WITHDRAWN";
+
+export type ProblemCategory =
+  | "HARDWARE"
+  | "NETWORK"
+  | "INTERNET"
+  | "EMAIL"
+  | "SERVER"
+  | "SOFTWARE"
+  | "SECURITY"
+  | "POWER"
+  | "OTHER";
+
+/** The cause behind trouble that keeps coming back, as IT staff see it. */
+export interface Problem {
+  id: string;
+  problemNumber: string;
+  status: ProblemStatus;
+  category: ProblemCategory;
+  title: string;
+  description: string;
+  /** Absent until the cause is known. */
+  rootCause: string | null;
+  /** What to do meanwhile, if anything is known to help. */
+  workaround: string | null;
+  knownIssue: boolean;
+  asset: AssetRef | null;
+  assignedTo: PersonRef | null;
+  recordedBy: PersonRef | null;
+  resolution: string | null;
+  withdrawnReason: string | null;
+  incidentCount: number;
+  caseCount: number;
+  openActionCount: number;
+  nextStatuses: ProblemStatus[];
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A problem as other records name it. */
+export interface ProblemRef {
+  id: string;
+  problemNumber: string;
+  title: string;
+  status: ProblemStatus;
+}
+
+export type ProblemActionStatus = "OPEN" | "DONE" | "DROPPED";
+
+/** Something to be done about a problem: what, who and by when. */
+export interface ProblemAction {
+  id: string;
+  description: string;
+  assignedTo: PersonRef | null;
+  dueOn: string;
+  status: ProblemActionStatus;
+  /** Still open though its day has passed. */
+  overdue: boolean;
+  addedBy: PersonRef | null;
+  closedAt: string | null;
+  closedBy: PersonRef | null;
+  /** What came of it, or why it was given up. */
+  closedNote: string | null;
+  version: number;
+  createdAt: string;
+}
+
+/** An action still to be done, with the problem it belongs to. */
+export interface OpenAction {
+  problem: ProblemRef;
+  action: ProblemAction;
+}
+
+/** A problem IT staff should recognise when new trouble comes in. */
+export interface KnownIssue {
+  id: string;
+  problemNumber: string;
+  status: ProblemStatus;
+  category: ProblemCategory;
+  title: string;
+  workaround: string | null;
+  rootCause: string | null;
+  asset: AssetRef | null;
+}
+
+/** Where trouble repeats: what might deserve a problem. Worked out each time it is asked for. */
+export interface ProblemCandidates {
+  since: string;
+  threshold: number;
+  assets: {
+    asset: AssetRef;
+    caseCount: number;
+    cases: CaseRef[];
+    /** The problems that already look at it. */
+    problems: ProblemRef[];
+  }[];
+  incidents: {
+    category: IncidentCategory;
+    location: PlaceRef;
+    incidentCount: number;
+    incidents: IncidentRef[];
+    problems: ProblemRef[];
+  }[];
 }

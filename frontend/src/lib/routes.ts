@@ -33,6 +33,19 @@ export const routes = {
   asset: (institutionId: string, assetId: string) => `/i/${institutionId}/assets/${assetId}`,
   /** The equipment the person holds themselves, and what their department has. */
   myEquipment: (institutionId: string) => `/i/${institutionId}/assets/mine`,
+  /** For IT staff the list of incidents; for everyone else what is disrupted right now. */
+  incidents: (institutionId: string) => `/i/${institutionId}/incidents`,
+  incidentsWith: (institutionId: string, params: Record<string, string>) =>
+    `/i/${institutionId}/incidents?${new URLSearchParams(params).toString()}`,
+  incident: (institutionId: string, incidentId: string) => `/i/${institutionId}/incidents/${incidentId}`,
+  problems: (institutionId: string) => `/i/${institutionId}/problems`,
+  problemsWith: (institutionId: string, params: Record<string, string>) =>
+    `/i/${institutionId}/problems?${new URLSearchParams(params).toString()}`,
+  problem: (institutionId: string, problemId: string) => `/i/${institutionId}/problems/${problemId}`,
+  /** Where trouble repeats: what might deserve a problem. */
+  problemRepeats: (institutionId: string) => `/i/${institutionId}/problems/repeats`,
+  /** Every corrective action still to be done, across all problems. */
+  problemActions: (institutionId: string) => `/i/${institutionId}/problems/actions`,
 };
 
 /**

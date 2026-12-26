@@ -6,6 +6,7 @@ import { LifeBuoy, Plus, Wrench } from "lucide-react";
 import { Controller, useForm, useWatch, type Control } from "react-hook-form";
 
 import { EquipmentPicker, type ChosenEquipment } from "@/components/cases/equipment-picker";
+import { DisruptionNotice } from "@/components/incidents/disruption-notice";
 import { SelectField, TextareaField, TextField } from "@/components/forms/fields";
 import { FormSheet } from "@/components/forms/form-sheet";
 import { StaleNotice } from "@/components/forms/stale-notice";
@@ -155,6 +156,8 @@ export function CaseFormSheet({
       onSubmit={form.handleSubmit(submit)}
     >
       <FieldGroup>
+        {/* Before a new report: what IT staff already know about. */}
+        {!current && <DisruptionNotice where="form" />}
         {current ? (
           <div className="rounded-lg border bg-muted/40 px-3 py-2.5">
             <p className="text-sm font-medium">{t.caseTypes[current.type] ?? current.type}</p>

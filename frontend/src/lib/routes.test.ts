@@ -85,4 +85,15 @@ describe("routes", () => {
       "/i/abc/assets?warranty=UNDER_WARRANTY&sort=warranty",
     );
   });
+
+  it("builds the addresses of incidents and problems", () => {
+    expect(routes.incidents("abc")).toBe("/i/abc/incidents");
+    expect(routes.incident("abc", "i1")).toBe("/i/abc/incidents/i1");
+    expect(routes.incidentsWith("abc", { major: "yes" })).toBe("/i/abc/incidents?major=yes");
+    expect(routes.problems("abc")).toBe("/i/abc/problems");
+    expect(routes.problem("abc", "p1")).toBe("/i/abc/problems/p1");
+    expect(routes.problemsWith("abc", { view: "known" })).toBe("/i/abc/problems?view=known");
+    expect(routes.problemRepeats("abc")).toBe("/i/abc/problems/repeats");
+    expect(routes.problemActions("abc")).toBe("/i/abc/problems/actions");
+  });
 });
