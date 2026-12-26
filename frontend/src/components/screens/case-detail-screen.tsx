@@ -20,6 +20,7 @@ import { CaseIncident } from "@/components/incidents/case-incident";
 import { RowActions, type RowAction } from "@/components/lists/row-actions";
 import { Notice } from "@/components/notice";
 import { ProblemsBehind } from "@/components/problems/problems-behind";
+import { CaseProcurement } from "@/components/procurement/case-procurement";
 import { ErrorState } from "@/components/states/error-state";
 import { SectionNotFound } from "@/components/states/section-not-found";
 import { Button } from "@/components/ui/button";
@@ -447,6 +448,7 @@ function Loaded({ item }: { item: Case }) {
               failed={letters.isError}
               onRetry={() => void letters.refetch()}
             />
+            <CaseProcurement item={item} />
             <ProblemsBehind kind="case" id={item.id} />
             <CaseHistory institutionId={institutionId} caseId={item.id} timeline={timeline} links={links} />
           </div>

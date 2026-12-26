@@ -59,7 +59,11 @@ export function fileKind(contentType: string): FileKind {
   return contentType.startsWith("image/") ? "image" : "other";
 }
 
-/** How many more files fit, counting only those not withdrawn. */
-export function roomLeft(files: readonly Pick<StoredFile, "withdrawn">[]): number {
-  return Math.max(0, FILES_PER_RECORD - files.filter((file) => !file.withdrawn).length);
+/**
+ * How many more files fit, counting only those not withdrawn.
+ *
+ * @param max the most the record holds at a time; a quotation holds fewer than a letter
+ */
+export function roomLeft(files: readonly Pick<StoredFile, "withdrawn">[], max: number = FILES_PER_RECORD): number {
+  return Math.max(0, max - files.filter((file) => !file.withdrawn).length);
 }

@@ -18,6 +18,7 @@ import {
   partOfDay,
   timeAgo,
   todayAsDay,
+  withFriendlyAmounts,
   withFriendlyDays,
 } from "./format";
 
@@ -148,6 +149,17 @@ describe("days inside a sentence", () => {
   it("leaves alone what is not a real day, and sentences without one", () => {
     expect(withFriendlyDays("Order 2026-02-30 arrived")).toBe("Order 2026-02-30 arrived");
     expect(withFriendlyDays("Replaced the power supply")).toBe("Replaced the power supply");
+  });
+
+  it("writes the amounts in a sentence from the backend the way the app writes rupees", () => {
+    expect(withFriendlyAmounts("Lanka Computers, Rs 12,500.00 (ref Q-118)")).toBe(
+      "Lanka Computers, Rs. 12,500.00 (ref Q-118)",
+    );
+    expect(withFriendlyAmounts("From Rs 548,000.00 to Rs 549,500.00")).toBe("From Rs. 548,000.00 to Rs. 549,500.00");
+    // Already written that way, or not an amount at all: left as it is.
+    expect(withFriendlyAmounts("It cost Rs. 900.00")).toBe("It cost Rs. 900.00");
+    expect(withFriendlyAmounts("The PCs Rs Perera asked for")).toBe("The PCs Rs Perera asked for");
+    expect(withFriendlyAmounts("Replaced the power supply")).toBe("Replaced the power supply");
   });
 
   it("counts the days from one day to another", () => {

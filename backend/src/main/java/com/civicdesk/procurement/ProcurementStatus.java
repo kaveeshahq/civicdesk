@@ -59,9 +59,21 @@ enum ProcurementStatus {
 		};
 	}
 
+	/** The stages in which there is still something to do: every stage that is not final. */
+	static Set<ProcurementStatus> open() {
+		Set<ProcurementStatus> open = EnumSet.allOf(ProcurementStatus.class);
+		open.removeIf(ProcurementStatus::isFinal);
+		return open;
+	}
+
+	/** The stages in which a request waits for somebody to approve or reject it. */
+	static Set<ProcurementStatus> awaitingDecision() {
+		return EnumSet.of(SUBMITTED, DEPARTMENT_APPROVED);
+	}
+
 	/** Whether the request is waiting for somebody to approve or reject it. */
 	boolean awaitsDecision() {
-		return this == SUBMITTED || this == DEPARTMENT_APPROVED;
+		return awaitingDecision().contains(this);
 	}
 
 	/** Whether the request has its final approval, whatever became of it since. */

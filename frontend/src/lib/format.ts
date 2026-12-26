@@ -143,6 +143,14 @@ export function withFriendlyDays(sentence: string, locale = "en"): string {
   return sentence.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (day) => formatDay(day, locale) || day);
 }
 
+/**
+ * A sentence the backend wrote, with every amount in it (`Rs 12,500.00`) written the way
+ * the rest of the app writes rupees (`Rs. 12,500.00`).
+ */
+export function withFriendlyAmounts(sentence: string): string {
+  return sentence.replace(/\bRs (?=\d)/g, "Rs. ");
+}
+
 /** How many days lie between two days written as `2026-12-19`: positive when `to` is the later one. */
 export function daysBetween(from: string, to: string): number | null {
   if (!isDay(from) || !isDay(to)) {

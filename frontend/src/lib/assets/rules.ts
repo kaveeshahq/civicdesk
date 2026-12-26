@@ -324,7 +324,7 @@ export function storyStatus(
 /**
  * Where a line of the story leads, for someone who may open that kind of record. Somebody
  * who keeps the register is not always IT staff, so cases, transfers, incidents and problems
- * may be closed to them.
+ * may be closed to them. Procurement requests are open to all who look after procurement.
  */
 export function storyHref(
   entry: Pick<AssetStoryEntry, "kind" | "id">,
@@ -342,6 +342,10 @@ export function storyHref(
   }
   if (entry.kind === "PROBLEM" && can("institution.problem.view")) {
     return routes.problem(institutionId, entry.id);
+  }
+  // Only those who look after procurement see every request; anyone else might be led to a page that is not theirs.
+  if (entry.kind === "PROCUREMENT" && can("institution.procurement.manage")) {
+    return routes.procurementRequest(institutionId, entry.id);
   }
   return null;
 }

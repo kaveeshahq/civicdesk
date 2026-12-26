@@ -1531,7 +1531,7 @@ does not replace procurement regulations or the accounts.**
 | Method and path | Purpose |
 |---|---|
 | `POST /` | Start a request, as a draft. Body: `kind`, `title`, `justification`; optional `departmentId`, `neededBy`, `caseId`, `assetId`, `items`. Answers `201`. |
-| `GET /?status=&kind=&departmentId=&requestedBy=&mine=&caseId=&assetId=&q=&page=&size=&sort=` | List the requests the member may see, most recently written first. `mine=true` narrows to their own. `q` matches text in the request number or the title. Sortable by `createdAt`, `requestNumber`, `neededBy`. |
+| `GET /?status=&open=&awaitingDecision=&kind=&departmentId=&requestedBy=&mine=&caseId=&assetId=&q=&page=&size=&sort=` | List the requests the member may see, most recently written first. `open=true` narrows to those there is still something to do about (`false`: closed, rejected or cancelled). `awaitingDecision=true` narrows to those waiting to be approved or rejected, by whomever (`SUBMITTED` or `DEPARTMENT_APPROVED`): exactly what the overview counts as waiting for a decision. `mine=true` narrows to their own. `q` matches text in the request number or the title. Sortable by `createdAt`, `requestNumber`, `neededBy`. |
 | `GET /{id}` | Get one request, with its items. |
 | `PUT /{id}` | Change a draft. Body as for `POST`, plus `version`. |
 | `POST /{id}/status` | Hand it in, send it back, cancel it or close it. Body: `status` (`SUBMITTED`, `DRAFT`, `CANCELLED` or `CLOSED`); optional `note`. |

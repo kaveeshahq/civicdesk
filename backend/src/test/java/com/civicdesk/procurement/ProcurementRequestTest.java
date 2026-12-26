@@ -208,6 +208,19 @@ class ProcurementRequestTest {
 	// --- items ------------------------------------------------------------------------------
 
 	@Test
+	void aRequestIsOpenUntilItIsClosedRejectedOrCancelledAndWaitsForADecisionOnceHandedIn() {
+		assertThat(ProcurementStatus.open()).containsExactlyInAnyOrder(ProcurementStatus.DRAFT,
+				ProcurementStatus.SUBMITTED, ProcurementStatus.DEPARTMENT_APPROVED, ProcurementStatus.APPROVED,
+				ProcurementStatus.ORDERED, ProcurementStatus.RECEIVED);
+		assertThat(ProcurementStatus.awaitingDecision()).containsExactlyInAnyOrder(ProcurementStatus.SUBMITTED,
+				ProcurementStatus.DEPARTMENT_APPROVED);
+		for (ProcurementStatus status : ProcurementStatus.values()) {
+			assertThat(ProcurementStatus.open().contains(status)).isEqualTo(!status.isFinal());
+			assertThat(ProcurementStatus.awaitingDecision().contains(status)).isEqualTo(status.awaitsDecision());
+		}
+	}
+
+	@Test
 	void anItemSaysWhatHowManyAndWhatOneCosts() {
 		ItemLine line = new ItemLine("  Power supply PWR-C2-640WAC  ", 2, new BigDecimal("6250.5"));
 

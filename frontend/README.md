@@ -4,7 +4,7 @@ The web application people use: a Next.js app that talks to the CivicDesk backen
 no data and no rules of its own. Every permission is decided by the backend; the app only
 avoids showing what a person may not do.
 
-## What is here so far (Phases 9A to 9F-1)
+## What is here so far (Phases 9A to 9F-2)
 
 - Signing in and out
 - Accepting an invitation (choosing a password, or joining with an account you already have)
@@ -82,6 +82,21 @@ avoids showing what a person may not do.
   be called resolved while an action is open, and says so. "Where trouble repeats" points out
   equipment and places that keep having trouble and writes down a problem from them with
   everything filled in; "Actions still to do" lists every open action across all problems
+- **Procurement, for those who ask, decide and buy:** the list opens on what is still open,
+  with "Waiting for a decision", "To order", "On order", "My requests" and "All" one click
+  away; a row says "Your decision is needed" when it is your turn. A request is written as
+  a draft: what kind, what is needed and why, for which department, and the items as rows
+  (what, how many, estimated price each) with the total adding itself up. "Hand in" is a
+  step of its own. On its page: how things stand in one sentence, how far it is in seven
+  steps, the quotations (supplier, date, amount, valid until, scanned copies; the cheapest
+  is marked, and recommending another asks why), and for whoever's turn it is a box with
+  "Approve", "Send back to be changed" and "Reject" that says what is missing when the
+  final approval cannot be given yet. After the approval: "Record the order", "Record that
+  it arrived", then "Enter in the asset register" piece by piece ("2 of 3 entered"), and
+  "Close" with a closing note. A request can be started from a case or from a piece of
+  equipment; the case shows its requests, and an asset bought on a request links back to it.
+  The home page counts what waits for a decision for those who decide, and what is to be
+  ordered and on order for those who look after procurement
 
 People who may only look (an IT Officer at the people, everyone at the departments and
 locations) get the same screens without the buttons. A member of staff sees a simpler case
@@ -174,6 +189,14 @@ npm run e2e
   who reported it sees; then a problem written down from "where trouble repeats", through
   its cause and corrective actions to closed, a known issue with its incidents and cases,
   and staff and another institution kept out of both.
+  For procurement they follow one request with four people: written as a draft with two
+  rows, changed, quotations added with a scanned copy, the dearer one recommended with its
+  reason, handed in, approved by the department's manager, given its final approval by the
+  administrator, ordered, received, two of three pieces entered in the asset register and
+  found there, and closed; then a department without a manager, a final approval that is
+  blocked and says why, rejecting, taking back, cancelling, starting from a case and from
+  an asset, a manager's own request, the home numbers leading to their lists, and staff
+  and another institution kept out.
 - They wait patiently (up to 25 seconds for one thing to appear). Everything runs on one
   computer next to the browser, and when memory is short any part can freeze for a few seconds.
 
@@ -192,7 +215,10 @@ src/components/incidents/ the incident form, "it works again", its cases, the no
                           everyone, "part of an incident" on a case
 src/components/problems/  the problem form, the progress line, corrective actions, links to
                           incidents and cases, "problems behind this"
-src/components/timeline.tsx  what happened so far, for incidents and problems
+src/components/procurement/ the request form with its rows, quotations and their scans, the
+                          decision box, items and the asset register, order and delivery,
+                          the requests of a case
+src/components/timeline.tsx  what happened so far, for incidents, problems and procurement
 src/components/detail.tsx the pieces every record's page is made of
 src/components/forms/     the side panel for forms, labelled fields, "someone else changed this"
 src/components/lists/     search box, filter, pager, the "…" menu of a row
@@ -207,6 +233,8 @@ src/lib/transfers/        transfers: requests, form checks, rules, the "where is
 src/lib/files/            attached files: requests, and what may be attached
 src/lib/incidents/        incidents: requests, form checks, rules, the "how things stand" sentence
 src/lib/problems/         problems and their actions: requests, form checks, rules
+src/lib/procurement/      procurement: requests, form checks, who may do what where it
+                          stands, what blocks a step, adding up, the "how things stand" sentence
 src/lib/timeline.ts       how a timeline entry is said in a sentence
 src/lib/messages/en.ts    every text a person can read
 src/lib/navigation.ts     which menu entries a set of permissions gives
@@ -262,6 +290,17 @@ A few things worth knowing before changing something:
 - **`/incidents` is two screens:** the list for IT staff, the service status for everyone
   else. The notice at home and in the report form (`DisruptionNotice`) never holds anything
   up: when it cannot be loaded it simply is not there.
+- **What a procurement request offers is decided in `src/lib/procurement/rules.ts`**
+  (`requestActions`), from the reader's permissions, who wrote it, the stage, and what the
+  backend says can follow and whether it is this reader's turn (`canDecide`). What blocks
+  handing in or the final approval is worked out there too, so the button can be switched
+  off with the reason next to it.
+- **Whatever asks a question must outlive the answer.** The decision box disappears once
+  the person has decided, but the piece that asked stays on the page for anyone who may
+  decide: otherwise it is gone before it can say "approved". The same goes for the forms of
+  a request, which stay for whoever works on it at every stage.
+- **The files box takes its limit from where it is used:** 20 files for a letter or a
+  transfer, 5 for a quotation.
 - **A button with a longer hidden name must still contain its visible words** ("Take off"
   → "Take off IT-2026-0001"), or voice control cannot find it. The accessibility check
   fails otherwise.

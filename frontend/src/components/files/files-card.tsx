@@ -45,6 +45,7 @@ export function FilesCard({
   empty,
   canManage,
   locked = null,
+  max = FILES_PER_RECORD,
 }: {
   owner: FileOwner;
   title: string;
@@ -53,6 +54,8 @@ export function FilesCard({
   canManage: boolean;
   /** Why nothing can be added or withdrawn any more, if that is so. */
   locked?: string | null;
+  /** The most files it holds at a time, not counting withdrawn ones. */
+  max?: number;
 }) {
   const t = useT();
   const text = t.files;
@@ -111,7 +114,7 @@ export function FilesCard({
 
   // --- adding files
   const listed = files.data ?? [];
-  const room = roomLeft(listed);
+  const room = roomLeft(listed, max);
   const mayAdd = canManage && !locked;
 
   async function add(chosen: File[]) {
@@ -136,7 +139,7 @@ export function FilesCard({
           key,
           name: file.name,
           state: "failed",
-          message: fill(text.noRoom, { name: file.name, max: FILES_PER_RECORD }),
+          message: fill(text.noRoom, { name: file.name, max }),
         });
       } else {
         left -= 1;
@@ -262,7 +265,7 @@ export function FilesCard({
           {mayAdd &&
             (room === 0 ? (
               <p className="border-t px-4 py-3 text-sm leading-relaxed text-muted-foreground sm:px-5">
-                {fill(text.full, { max: FILES_PER_RECORD })}
+                {fill(text.full, { max })}
               </p>
             ) : (
               <div className="border-t bg-muted/30 p-4 sm:p-5">

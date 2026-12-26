@@ -15,7 +15,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { describeError } from "@/lib/api/error-messages";
 import type { ActivityEntry, Page } from "@/lib/api/types";
-import { formatDateTime, initials, withFriendlyDays } from "@/lib/format";
+import { formatDateTime, initials, withFriendlyAmounts, withFriendlyDays } from "@/lib/format";
 import { useT } from "@/lib/messages";
 import { fill } from "@/lib/messages/fill";
 import { describeActivity, numberIn, type TimelineWords } from "@/lib/timeline";
@@ -161,8 +161,9 @@ function Entry({
                 {named.rest}
               </>
             ) : (
-              // The backend writes days as 2026-12-19: shown the way the rest of the app writes them.
-              withFriendlyDays(line.note)
+              // The backend writes days as 2026-12-19 and amounts as Rs 12,500.00: shown the way
+              // the rest of the app writes them.
+              withFriendlyAmounts(withFriendlyDays(line.note))
             )}
           </p>
         )}

@@ -45,6 +45,50 @@ export interface Seed {
   store: Store;
   /** And one for the tests about incidents, the service status and problems. */
   watch: Watch;
+  /** And one for the tests about procurement. */
+  depot: Depot;
+}
+
+export interface SeededRequest {
+  id: string;
+  requestNumber: string;
+  title: string;
+}
+
+/**
+ * An institution that is buying things: one request at each stage where somebody has
+ * something to do, and one that was rejected.
+ */
+export interface Depot {
+  institution: { id: string; code: string; name: string };
+  admin: Person;
+  officer: Person;
+  /** Asset Manager: looks after procurement and the register, but is not IT staff. */
+  keeper: Person;
+  /** Department Manager of Records. */
+  manager: Person;
+  /** Staff in Records, who reported the case about the server room. */
+  clerk: Person;
+  records: { id: string; name: string };
+  /** A department with no manager: the administrator decides for it. */
+  finance: { id: string; name: string };
+  headOffice: { id: string; name: string };
+  branch: { id: string; name: string };
+  /** Under repair: the battery no longer holds. */
+  ups: SeededAsset;
+  /** Reported by the clerk; nothing was asked to be bought for it yet. */
+  hotCase: SeededCase;
+  /** Handed in for Records by the IT Officer: it is the manager's turn. */
+  waiting: SeededRequest;
+  /** Agreed by Records, with a recommended quotation: it is the administrator's turn. */
+  agreed: SeededRequest;
+  /** Has its final approval, and is to be ordered. */
+  approved: SeededRequest;
+  /** On order, and expected three days ago. */
+  late: SeededRequest;
+  rejected: SeededRequest;
+  /** The supplier whose quotation is recommended on every seeded request. */
+  supplier: string;
 }
 
 export interface SeededCase {
@@ -296,6 +340,7 @@ export async function seed(baseUrl: string): Promise<Seed> {
   const post = await seedPost(baseUrl, tag, institution, accept, person);
   const store = await seedStore(baseUrl, tag, institution, accept, person);
   const watch = await seedWatch(baseUrl, tag, institution, accept, person);
+  const depot = await seedDepot(baseUrl, tag, institution, accept, person);
 
   const result: Seed = {
     tag,
@@ -316,6 +361,7 @@ export async function seed(baseUrl: string): Promise<Seed> {
     post,
     store,
     watch,
+    depot,
   };
   mkdirSync(path.dirname(STATE_FILE), { recursive: true });
   writeFileSync(STATE_FILE, JSON.stringify(result, null, 2));
@@ -611,6 +657,190 @@ async function seedStore(
     scanner: picked(scanner),
     disposed: picked(disposed),
     withdrawn: picked(withdrawn),
+  };
+}
+
+/** A small institution in the middle of buying things: what the tests about procurement start from. */
+async function seedDepot(
+  baseUrl: string,
+  tag: string,
+  institution: (code: string, name: string, administrator: Person) => Promise<{ id: string; code: string; name: string }>,
+  accept: (token: string) => Promise<unknown>,
+  person: (name: string, displayName: string) => Person,
+): Promise<Depot> {
+  const admin = person("depot.admin", "Priyantha Gunawardena");
+  const officer = person("depot.officer", "Dilani Weerasinghe");
+  const keeper = person("depot.keeper", "Lasantha Karunaratne");
+  const manager = person("depot.manager", "Shanthi Abeysekera");
+  const clerk = person("depot.clerk", "Buddhika Senanayake");
+
+  const created = await institution(`E2B${tag}`, `Department of Fisheries ${tag}`, admin);
+  const base = `/institutions/${created.id}`;
+  const asAdmin = new Session(baseUrl);
+  await asAdmin.signIn(admin.email, PASSWORD);
+
+  const records = await asAdmin.call<Created>("POST", `${base}/departments`, { code: "REC", name: "Records Branch" });
+  const finance = await asAdmin.call<Created>("POST", `${base}/departments`, { code: "FIN", name: "Finance Branch" });
+  const headOffice = await asAdmin.call<Created>("POST", `${base}/locations`, {
+    code: "HQ",
+    name: "Head Office",
+    type: "HEAD_OFFICE",
+  });
+  const branch = await asAdmin.call<Created>("POST", `${base}/locations`, {
+    code: "NGB",
+    name: "Negombo Harbour Office",
+    type: "DISTRICT_OFFICE",
+  });
+
+  const join = async (who: Person, role: string, placement: { departmentId?: string; locationId?: string } = {}) => {
+    const invited = await asAdmin.call<Invited>("POST", `${base}/members/invitations`, {
+      email: who.email,
+      displayName: who.displayName,
+      roles: [role],
+      ...placement,
+    });
+    await accept(invited.token);
+  };
+  await join(officer, "IT_OFFICER", { locationId: headOffice.id });
+  await join(keeper, "ASSET_MANAGER", { locationId: headOffice.id });
+  await join(manager, "DEPARTMENT_MANAGER", { departmentId: records.id, locationId: headOffice.id });
+  await join(clerk, "STAFF", { departmentId: records.id, locationId: headOffice.id });
+
+  const asOfficer = new Session(baseUrl);
+  await asOfficer.signIn(officer.email, PASSWORD);
+  const asManager = new Session(baseUrl);
+  await asManager.signIn(manager.email, PASSWORD);
+  const asClerk = new Session(baseUrl);
+  await asClerk.signIn(clerk.email, PASSWORD);
+
+  const ups = await asOfficer.call<Asset>("POST", `${base}/assets`, {
+    category: "UPS",
+    description: `APC Smart-UPS of the server room ${tag}`,
+    serialNumber: `SN-UPS-${tag}`,
+    locationId: headOffice.id,
+  });
+  await asOfficer.call("PUT", `${base}/assets/${ups.id}/status`, { status: "UNDER_REPAIR", note: "The battery no longer holds." });
+
+  const hotTitle = `The server room is too hot (${tag})`;
+  const hotCase = await asClerk.call<{ id: string; caseNumber: string }>("POST", `${base}/cases`, {
+    type: "SERVICE_REQUEST",
+    category: "OTHER",
+    title: hotTitle,
+    description: "The air conditioner drips and the room is warm by noon.",
+  });
+
+  const supplier = "Lanka Computers (Pvt) Ltd";
+  const requests = `${base}/procurement-requests`;
+  type Stage = "SUBMITTED" | "DEPARTMENT_APPROVED" | "APPROVED" | "ORDERED" | "REJECTED";
+
+  /** The IT Officer writes a request for Records with two quotations, and it is taken as far as asked. */
+  const request = async (
+    title: string,
+    kind: string,
+    items: { description: string; quantity: number; estimatedUnitPrice: number }[],
+    amount: number,
+    until: Stage,
+  ): Promise<SeededRequest> => {
+    const made = await asOfficer.call<{ id: string; requestNumber: string }>("POST", requests, {
+      kind,
+      title,
+      justification: "The old ones fail every few weeks, and the work of the branch stops each time.",
+      departmentId: records.id,
+      items,
+    });
+    const one = `${requests}/${made.id}`;
+    const cheapest = await asOfficer.call<Created>("POST", `${one}/quotations`, {
+      supplier,
+      supplierReference: `LC/Q/${made.requestNumber.slice(-4)}`,
+      quotedOn: dayFromToday(-12),
+      amount,
+      validUntil: dayFromToday(45),
+    });
+    await asOfficer.call("POST", `${one}/quotations`, {
+      supplier: "Metropolitan Office (Pvt) Ltd",
+      quotedOn: dayFromToday(-11),
+      amount: amount + 7500,
+      validUntil: dayFromToday(30),
+    });
+    await asOfficer.call("PUT", `${one}/quotations/${cheapest.id}/recommendation`, {});
+    await asOfficer.call("POST", `${one}/status`, { status: "SUBMITTED" });
+    if (until === "REJECTED") {
+      await asManager.call("POST", `${one}/reject`, { reason: "The branch moves to the new building in March." });
+    }
+    if (until === "DEPARTMENT_APPROVED" || until === "APPROVED" || until === "ORDERED") {
+      await asManager.call("POST", `${one}/approve`, {});
+    }
+    if (until === "APPROVED" || until === "ORDERED") {
+      await asAdmin.call("POST", `${one}/approve`, { note: "Within this year's allocation." });
+    }
+    if (until === "ORDERED") {
+      await asOfficer.call("POST", `${one}/order`, {
+        orderReference: `FD/PO/${tag}/014`,
+        orderedOn: dayFromToday(-10),
+        expectedOn: dayFromToday(-3),
+      });
+    }
+    return { id: made.id, requestNumber: made.requestNumber, title };
+  };
+
+  const waiting = await request(
+    `Two barcode scanners for the file room (${tag})`,
+    "EQUIPMENT",
+    [{ description: "Handheld barcode scanner", quantity: 2, estimatedUnitPrice: 14500 }],
+    28000,
+    "SUBMITTED",
+  );
+  const agreed = await request(
+    `Antivirus licences for the branch (${tag})`,
+    "SOFTWARE",
+    [{ description: "Antivirus licence, one year", quantity: 25, estimatedUnitPrice: 2400 }],
+    58500,
+    "DEPARTMENT_APPROVED",
+  );
+  const approved = await request(
+    `Network cabling for the new records room (${tag})`,
+    "OTHER",
+    [
+      { description: "Cat 6 cable, 305 m box", quantity: 2, estimatedUnitPrice: 21000 },
+      { description: "Wall sockets", quantity: 12, estimatedUnitPrice: 650 },
+    ],
+    48200,
+    "APPROVED",
+  );
+  const late = await request(
+    `Label printer for the file room (${tag})`,
+    "EQUIPMENT",
+    [{ description: "Thermal label printer", quantity: 1, estimatedUnitPrice: 46000 }],
+    44750,
+    "ORDERED",
+  );
+  const rejected = await request(
+    `Second photocopier for the branch (${tag})`,
+    "EQUIPMENT",
+    [{ description: "A3 photocopier", quantity: 1, estimatedUnitPrice: 385000 }],
+    372000,
+    "REJECTED",
+  );
+
+  return {
+    institution: created,
+    admin,
+    officer,
+    keeper,
+    manager,
+    clerk,
+    records: { id: records.id, name: "Records Branch" },
+    finance: { id: finance.id, name: "Finance Branch" },
+    headOffice: { id: headOffice.id, name: "Head Office" },
+    branch: { id: branch.id, name: "Negombo Harbour Office" },
+    ups: { id: ups.id, assetNumber: ups.assetNumber, description: ups.description },
+    hotCase: { id: hotCase.id, caseNumber: hotCase.caseNumber, title: hotTitle },
+    waiting,
+    agreed,
+    approved,
+    late,
+    rejected,
+    supplier,
   };
 }
 

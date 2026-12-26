@@ -86,6 +86,12 @@ describe("routes", () => {
     );
   });
 
+  it("builds the addresses of procurement", () => {
+    expect(routes.procurement("abc")).toBe("/i/abc/procurement");
+    expect(routes.procurementRequest("abc", "r1")).toBe("/i/abc/procurement/r1");
+    expect(routes.procurementWith("abc", { view: "toOrder" })).toBe("/i/abc/procurement?view=toOrder");
+  });
+
   it("builds the addresses of incidents and problems", () => {
     expect(routes.incidents("abc")).toBe("/i/abc/incidents");
     expect(routes.incident("abc", "i1")).toBe("/i/abc/incidents/i1");

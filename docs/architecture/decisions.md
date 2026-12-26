@@ -1545,3 +1545,56 @@ Worked out while building 9F-1:
 - **Known limits:** the service status refreshes every two minutes, not at once; nothing can
   be attached to an incident or a problem; the notice names the first three disruptions and
   counts the rest; the finder of incidents shows the first eight that match.
+
+Worked out while building 9F-2 (procurement):
+
+- **The backend changed in one place only: two filters on the list of requests,** `open`
+  (not closed, rejected or cancelled) and `awaitingDecision` (handed in or agreed by the
+  department, not yet approved or rejected). Both also take `false`, for the opposite. They
+  count exactly what the home page counts, so a number leads to the list it stands for.
+- **The home page says "Waiting for a decision", not "your decision".** The backend counts
+  every request within reach that waits for somebody; some wait for someone else. The rows
+  then say "Your decision is needed" where it is this person's turn.
+- **A stage can be chosen only under "All" and "My requests";** the other views fix the
+  stage themselves. The department filter is for those who see every request.
+- **A draft may be saved with nothing asked for.** Rows nobody wrote in are left out. What
+  cannot be done yet is switched off with the reason beside it: "Hand in" without a row, or
+  after a cheaper quotation undercut the recommended one; "Approve" at the final step
+  without a recommended quotation, with one that has run out, or with a dearer one that
+  does not say why.
+- **Someone who only writes requests writes for their own department,** which the form says
+  instead of asking. Someone placed in no department is told to ask the administrator.
+  Those who look after procurement choose the department.
+- **The link to a case is made by starting from the case,** and can be taken off while the
+  request is a draft; there is no case finder in the form. The equipment it is about is
+  chosen with the same finder as everywhere else.
+- **"Send back to be changed" is in the decision box; "Take it back to change it" is under
+  "More actions"** for whoever wrote it or looks after procurement. Both make it a draft
+  again, and both ask why.
+- **The scanned copies sit under each quotation,** behind "Scanned copies (2)", in the same
+  files box as letters and transfers, which now takes its limit from where it is used (5
+  here).
+- **Whoever decides reads the quotations but does not change them,** unless they also look
+  after procurement. Once the final approval is given the quotations are fixed, and the
+  card says so.
+- **Entering pieces in the asset register:** the form starts from the item line (what it
+  is, the estimated price) and can stay open for the next piece of the same line with the
+  kind, the place and the cost kept and the serial and inventory numbers emptied. Closing
+  says how many pieces are not in the register, since software, repairs and consumables
+  never will be.
+- **Links back:** an asset's story leads to the request it was bought on, and the numbers
+  in a request's history lead to the assets, for those who may open the other side.
+- **Amounts in the history are shown as everywhere else.** The backend writes
+  `Rs 12,500.00` in its sentences; the timeline shows `Rs. 12,500.00`.
+- **The piece that asks "Approve?" stays on the page after the answer.** In the first real
+  run the approval went through but nothing said so: the box had gone with the stage, and
+  its message with it. Found by the browser test.
+- **The cancel question has the buttons "Cancel" and "Cancel the request",** as the other
+  cancel questions in the app do. Better words for these are left for 9G.
+- **The browser tests got an institution of their own for procurement,** with one request
+  at each stage where somebody has something to do, a department with a manager and one
+  without.
+- **Known limits:** everything is received in one go (no part deliveries); an order or a
+  delivery cannot be corrected once recorded; suppliers are typed in, there is no supplier
+  register; a quotation holds 5 files, a request 20 quotations and 50 rows; reports about
+  procurement come in 9G.

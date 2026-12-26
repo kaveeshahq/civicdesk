@@ -109,6 +109,21 @@ export const queryKeys = {
   problemsBehind: (institutionId: string, kind: "incident" | "case", id: string) =>
     ["institution", institutionId, "problems", "behind", kind, id] as const,
 
+  procurement: (institutionId: string) => ["institution", institutionId, "procurement"] as const,
+  procurementList: (institutionId: string, filters: object) =>
+    ["institution", institutionId, "procurement", "list", filters] as const,
+  procurementRequest: (institutionId: string, requestId: string) =>
+    ["institution", institutionId, "procurement", "one", requestId] as const,
+  procurementTimeline: (institutionId: string, requestId: string) =>
+    ["institution", institutionId, "procurement", "one", requestId, "timeline"] as const,
+  quotations: (institutionId: string, requestId: string) =>
+    ["institution", institutionId, "procurement", "one", requestId, "quotations"] as const,
+  quotationFiles: (institutionId: string, requestId: string, quotationId: string) =>
+    ["institution", institutionId, "procurement", "one", requestId, "quotations", quotationId, "files"] as const,
+  /** The requests that came from one case, as far as the reader may see them. */
+  caseProcurement: (institutionId: string, caseId: string) =>
+    ["institution", institutionId, "procurement", "for-case", caseId] as const,
+
   platformInstitutions: ["platform", "institutions"] as const,
   platformInstitutionList: (filters: object) => ["platform", "institutions", "list", filters] as const,
   platformInstitution: (institutionId: string) => ["platform", "institutions", "one", institutionId] as const,

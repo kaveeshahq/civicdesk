@@ -11,6 +11,7 @@ import {
   HeartPulse,
   MapPin,
   Pencil,
+  ShoppingCart,
   Trash2,
   Undo2,
   UserPlus,
@@ -35,6 +36,7 @@ import { Notice } from "@/components/notice";
 import { RecordHistory } from "@/components/record-history";
 import { ErrorState } from "@/components/states/error-state";
 import { SectionNotFound } from "@/components/states/section-not-found";
+import { RequestFormSheet } from "@/components/procurement/request-form-sheet";
 import { TransferFormSheet } from "@/components/transfers/transfer-form-sheet";
 import { Button } from "@/components/ui/button";
 import { isApiError } from "@/lib/api/client";
@@ -118,6 +120,8 @@ function Loaded({ asset }: { asset: Asset }) {
   const here = inRegister(asset.status);
   const mayReport = here && can("institution.case.report");
   const mayTransfer = here && can("institution.transfer.manage");
+  // A repair by someone outside, a part, or a replacement: asked for with this equipment named.
+  const mayBuy = here && can("institution.procurement.request");
   const number = asset.assetNumber;
   const held = asset.assignment !== null;
 
@@ -132,6 +136,7 @@ function Loaded({ asset }: { asset: Asset }) {
   const disposeForm = usePanel<null>();
   const reportForm = usePanel<null>();
   const transferForm = usePanel<null>();
+  const buyForm = usePanel<null>();
   const [withdrawing, setWithdrawing] = useState(false);
   useCloseOnLeave(() => setWithdrawing(false));
 
@@ -195,6 +200,16 @@ function Loaded({ asset }: { asset: Asset }) {
             label: text.transfer,
             icon: ArrowLeftRight as LucideIcon,
             onSelect: () => transferForm.show(null),
+          },
+        ]
+      : []),
+    ...(mayBuy
+      ? [
+          {
+            key: "buy",
+            label: t.procurement.forAsset.action,
+            icon: ShoppingCart as LucideIcon,
+            onSelect: () => buyForm.show(null),
           },
         ]
       : []),
@@ -469,6 +484,21 @@ function Loaded({ asset }: { asset: Asset }) {
             void queryClient.invalidateQueries({ queryKey: queryKeys.assetStory(institutionId, asset.id) });
             toast.success(fill(text.reported, { number: saved.caseNumber }));
             router.push(routes.case(institutionId, saved.id));
+          }}
+        />
+      )}
+
+      {mayBuy && (
+        <RequestFormSheet
+          key={`buy-${buyForm.seq}`}
+          open={buyForm.open}
+          onClose={buyForm.hide}
+          existing={null}
+          forAsset={{ id: asset.id, assetNumber: number, description: asset.description }}
+          onSaved={(saved) => {
+            buyForm.hide();
+            toast.success(fill(t.procurement.form.drafted, { number: saved.requestNumber }));
+            router.push(routes.procurementRequest(institutionId, saved.id));
           }}
         />
       )}

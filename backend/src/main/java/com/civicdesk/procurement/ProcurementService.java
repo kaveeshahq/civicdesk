@@ -550,6 +550,14 @@ class ProcurementService {
 			if (filter.status() != null) {
 				predicates.add(builder.equal(root.get("status"), filter.status()));
 			}
+			if (filter.open() != null) {
+				Predicate open = root.get("status").in(ProcurementStatus.open());
+				predicates.add(filter.open() ? open : builder.not(open));
+			}
+			if (filter.awaitingDecision() != null) {
+				Predicate awaiting = root.get("status").in(ProcurementStatus.awaitingDecision());
+				predicates.add(filter.awaitingDecision() ? awaiting : builder.not(awaiting));
+			}
 			if (filter.kind() != null) {
 				predicates.add(builder.equal(root.get("kind"), filter.kind()));
 			}
@@ -585,13 +593,17 @@ class ProcurementService {
 	/**
 	 * What to narrow the list of requests by. Every part is optional.
 	 *
+	 * @param open {@code true} for the requests there is still something to do about,
+	 * {@code false} for those that are closed, rejected or cancelled
+	 * @param awaitingDecision {@code true} for the requests waiting to be approved or rejected,
+	 * by whomever; {@code false} for all others
 	 * @param mine {@code true} for the requests the reader wrote themselves
 	 * @param caseId only requests that came from this case
 	 * @param assetId only requests about this asset
 	 * @param search text to find in the request number or the title
 	 */
-	record RequestFilter(ProcurementStatus status, ProcurementKind kind, UUID departmentId, UUID requestedBy,
-			Boolean mine, UUID caseId, UUID assetId, String search) {
+	record RequestFilter(ProcurementStatus status, Boolean open, Boolean awaitingDecision, ProcurementKind kind,
+			UUID departmentId, UUID requestedBy, Boolean mine, UUID caseId, UUID assetId, String search) {
 	}
 
 	/** A member, by name. */

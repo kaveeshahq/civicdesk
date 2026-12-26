@@ -54,6 +54,8 @@ export function HomeScreen() {
   const seesRegister = can("institution.asset.view");
   const showAssetNumbers = mayCount && (seesRegister || can("institution.asset.view-department"));
   const handlesIncidents = can("institution.incident.view");
+  const decidesProcurement =
+    can("institution.procurement.approve") || can("institution.procurement.approve-department");
   const greeting = now > 0 ? t.home[partOfDay(new Date(now).getHours())] : t.home.morning;
 
   function follow(notification: Notification) {
@@ -111,6 +113,7 @@ export function HomeScreen() {
       {showCaseNumbers && <CaseNumbers />}
       {can("institution.transfer.view") && mayCount && <TransferNumbers />}
       {showAssetNumbers && <AssetNumbers alone={!showCaseNumbers} />}
+      {mayCount && (decidesProcurement || can("institution.procurement.manage")) && <ProcurementNumbers />}
 
       {mayReport && (
         <div className="grid items-start gap-5 xl:grid-cols-2">
@@ -397,6 +400,66 @@ function AssetNumbers({ alone }: { /** No other numbers are shown, so this secti
       ) : (
         <Tiles tiles={tiles} />
       )}
+    </section>
+  );
+}
+
+/**
+ * Procurement for those who have something to do about it: whoever decides gets what waits
+ * for a decision, whoever looks after procurement what is to be ordered and what is on its
+ * way. Each number leads to exactly the requests it counts.
+ */
+function ProcurementNumbers() {
+  const t = useT();
+  const id = useId();
+  const { institutionId, can } = useWorkspace();
+  const decides = can("institution.procurement.approve") || can("institution.procurement.approve-department");
+  const manages = can("institution.procurement.manage");
+  const overview = useOverview(institutionId);
+  const numbers = overview.data?.procurement;
+
+  // When the numbers cannot be loaded at all, the sections above already say so. Somebody
+  // who manages a department but is placed in none has nothing to count.
+  if (overview.isError || (overview.isSuccess && !numbers)) {
+    return null;
+  }
+  const tiles: Tile[] = [
+    ...(decides
+      ? [
+          {
+            key: "procurement-deciding",
+            label: t.home.procurementDeciding,
+            value: numbers?.awaitingDecision,
+            href: routes.procurementWith(institutionId, { view: "deciding" }),
+          },
+        ]
+      : []),
+    ...(manages
+      ? [
+          {
+            key: "procurement-to-order",
+            label: t.home.procurementToOrder,
+            value: numbers?.awaitingOrder,
+            href: routes.procurementWith(institutionId, { view: "toOrder" }),
+          },
+          {
+            key: "procurement-on-order",
+            label: t.home.procurementOnOrder,
+            value: numbers?.awaitingDelivery,
+            href: routes.procurementWith(institutionId, { view: "onOrder" }),
+          },
+        ]
+      : []),
+  ];
+
+  return (
+    <section aria-labelledby={`${id}-procurement`} className="space-y-3">
+      <h2 id={`${id}-procurement`} className="text-base font-semibold">
+        {numbers?.department
+          ? fill(t.home.procurementNumbersOf, { department: numbers.department.name })
+          : t.home.procurementNumbers}
+      </h2>
+      <Tiles tiles={tiles} />
     </section>
   );
 }

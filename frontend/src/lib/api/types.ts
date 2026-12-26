@@ -795,3 +795,122 @@ export interface ProblemCandidates {
     problems: ProblemRef[];
   }[];
 }
+
+// --- procurement -------------------------------------------------------------------------
+
+export type ProcurementStatus =
+  | "DRAFT"
+  | "SUBMITTED"
+  | "DEPARTMENT_APPROVED"
+  | "APPROVED"
+  | "ORDERED"
+  | "RECEIVED"
+  | "CLOSED"
+  | "REJECTED"
+  | "CANCELLED";
+
+export type ProcurementKind = "EQUIPMENT" | "SOFTWARE" | "REPAIR_SERVICE" | "OTHER";
+
+/** One line of what a request asks for. All amounts are in rupees. */
+export interface ProcurementItem {
+  lineNumber: number;
+  description: string;
+  quantity: number;
+  estimatedUnitPrice: number;
+  estimatedTotal: number;
+  /** How many pieces of this line were entered in the asset register. */
+  registeredCount: number;
+}
+
+/** What one of those who decide said of a request; for a rejection, the note is the reason. */
+export interface ProcurementDecision {
+  by: PersonRef | null;
+  at: string;
+  note: string | null;
+}
+
+/** The final approval, with the quotation it was given on as it was then. */
+export interface ProcurementApproval extends ProcurementDecision {
+  quotationId: string | null;
+  supplier: string | null;
+  amount: number | null;
+}
+
+/** An asset that came of a request, as the register describes it now. */
+export interface RegisteredAsset {
+  lineNumber: number | null;
+  id: string;
+  assetNumber: string | null;
+  description: string | null;
+  registeredBy: PersonRef | null;
+  registeredAt: string;
+}
+
+/** A request to buy something, as shown to those who may see it. */
+export interface ProcurementRequest {
+  id: string;
+  requestNumber: string;
+  status: ProcurementStatus;
+  kind: ProcurementKind;
+  title: string;
+  justification: string;
+  department: { id: string; code: string; name: string } | null;
+  neededBy: string | null;
+  /** The case it came from, shown also to a reader who could not open the case itself. */
+  linkedCase: { id: string; caseNumber: string; title: string; status: string } | null;
+  asset: AssetRef | null;
+  requestedBy: PersonRef | null;
+  items: ProcurementItem[];
+  estimatedTotal: number;
+  /** Not counting withdrawn ones. */
+  quotationCount: number;
+  recommendation: {
+    quotationId: string;
+    supplier: string;
+    amount: number;
+    reason: string | null;
+    /** Whether no other quotation of the request is cheaper now. */
+    cheapest: boolean;
+  } | null;
+  /** Absent while it is a draft. */
+  submittedAt: string | null;
+  departmentApproval: ProcurementDecision | null;
+  approval: ProcurementApproval | null;
+  rejection: ProcurementDecision | null;
+  order: { reference: string; orderedOn: string; expectedOn: string | null } | null;
+  receipt: { receivedOn: string; reference: string | null } | null;
+  registeredAssets: RegisteredAsset[];
+  cancelledReason: string | null;
+  closingNote: string | null;
+  nextStatuses: ProcurementStatus[];
+  /** Whether whoever is reading may approve or reject it now. */
+  canDecide: boolean;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** What a supplier offered for a request. */
+export interface Quotation {
+  id: string;
+  supplier: string;
+  supplierReference: string | null;
+  quotedOn: string;
+  amount: number;
+  validUntil: string | null;
+  /** Its validity has run out. It still counts; the mark is there for whoever decides. */
+  expired: boolean;
+  note: string | null;
+  /** No other quotation of the request undercuts it; equal offers share this. */
+  cheapest: boolean;
+  recommended: boolean;
+  recommendationReason: string | null;
+  fileCount: number;
+  addedBy: PersonRef | null;
+  withdrawn: boolean;
+  withdrawnReason: string | null;
+  withdrawnBy: PersonRef | null;
+  withdrawnAt: string | null;
+  version: number;
+  createdAt: string;
+}

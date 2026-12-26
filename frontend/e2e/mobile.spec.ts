@@ -568,3 +568,177 @@ test.describe("incidents and problems on a phone", () => {
     await snap(page, "mobile-problem-open-actions");
   });
 });
+
+test.describe("procurement on a phone", () => {
+  const depot = seed.depot;
+  const base = `/i/${depot.institution.id}`;
+  const seen = (locator: Locator) => locator.filter({ visible: true });
+  const title = `Two monitors for the cashier, written on a phone (${seed.tag})`;
+
+  test.describe.configure({ mode: "serial" });
+
+  test("a request is written with its rows, and a quotation added", async ({ page }) => {
+    test.setTimeout(240_000);
+    await signInFromStart(page, depot.officer.email);
+    await expect(seen(page.getByTestId("number-procurement-to-order"))).toHaveText("1");
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-home-procurement");
+
+    await page.goto(`${base}/procurement`);
+    await expect(seen(page.getByTestId("procurement-row"))).toHaveCount(4);
+    expect(await fitsTheScreen(page)).toBe(true);
+    await seen(page.getByRole("button", { name: /More filters/ })).click();
+    await expect(seen(page.getByRole("combobox", { name: "Department" }))).toBeVisible();
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-procurement");
+
+    await seen(page.getByRole("button", { name: "Write a request", exact: true })).first().click();
+    const form = page.getByRole("dialog", { name: "Write a request" });
+    await form.getByLabel("What is needed?").fill(title);
+    await form.getByRole("radio", { name: /^Equipment/ }).check();
+    await form.getByLabel("Why is it needed?").fill("The cashier's two monitors flicker and cannot be read in the afternoon.");
+    await form.getByLabel("For which department?").selectOption({ label: depot.finance.name });
+    const row = (index: number) => form.getByTestId("request-item").nth(index);
+    await row(0).getByLabel("What", { exact: true }).fill("24-inch monitor");
+    await row(0).getByLabel("How many").fill("2");
+    await row(0).getByLabel("Estimated price each (Rs)").fill("46,500");
+    await form.getByRole("button", { name: "Add a row" }).click();
+    await row(1).getByLabel("What", { exact: true }).fill("HDMI cable, 2 m");
+    await row(1).getByLabel("How many").fill("2");
+    await row(1).getByLabel("Estimated price each (Rs)").fill("1,250");
+    await expect(form.getByTestId("request-total")).toHaveText("Rs. 95,500.00");
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-procurement-form");
+    await expect(form.getByRole("button", { name: "Save as a draft" })).toBeInViewport();
+    await form.getByRole("button", { name: "Save as a draft" }).click();
+    await expect(form).toBeHidden();
+
+    // Its page: how things stand comes first, and the next step is within reach.
+    await expect(seen(page.getByRole("heading", { level: 1, name: title }))).toBeVisible();
+    await expect(seen(page.getByTestId("procurement-standing"))).toContainText("Being written.");
+    // Seven steps do not fit side by side: the line under the bars says where it is.
+    await expect(seen(page.getByTestId("procurement-progress"))).toContainText("Step 1 of 7");
+    await expect(seen(page.getByTestId("procurement-progress"))).toContainText("Being written");
+    await expect(seen(page.getByTestId("procurement-item"))).toHaveCount(2);
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-procurement-draft");
+
+    const quotations = seen(page.getByTestId("quotations"));
+    await quotations.getByRole("button", { name: "Add a quotation" }).click();
+    const adding = page.getByRole("dialog", { name: "Add a quotation" });
+    await adding.getByLabel("Supplier", { exact: true }).fill("Singer Business Solutions");
+    await adding.getByLabel("Amount (Rs)").fill("93,800");
+    await adding.getByLabel("Valid until").fill(dayFromToday(30));
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-procurement-quotation-form");
+    await expect(adding.getByRole("button", { name: "Add the quotation" })).toBeInViewport();
+    await adding.getByRole("button", { name: "Add the quotation" }).click();
+    await expect(adding).toBeHidden();
+
+    const quotation = seen(page.getByTestId("quotation")).filter({ hasText: "Singer Business Solutions" });
+    await quotation.getByRole("button", { name: /^Recommend this one/ }).click();
+    const recommending = page.getByRole("alertdialog", { name: "Recommend the quotation of Singer Business Solutions?" });
+    expect(await fitsTheScreen(page)).toBe(true);
+    await recommending.getByRole("button", { name: "Recommend it" }).click();
+    await expect(recommending).toBeHidden();
+    await expect(quotation).toHaveAttribute("data-recommended", "true");
+    await quotation.getByRole("button", { name: "Scanned copies (0)" }).click();
+    await expect(quotation).toContainText("No scanned copy yet.");
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-procurement-quotations");
+
+    await seen(page.getByRole("button", { name: "Hand in", exact: true })).click();
+    const handing = page.getByRole("alertdialog", { name: /^Hand in PR-/ });
+    expect(await fitsTheScreen(page)).toBe(true);
+    await handing.getByRole("button", { name: "Hand it in" }).click();
+    await expect(handing).toBeHidden();
+    await expect(seen(page.getByTestId("procurement-state"))).toContainText("Handed in");
+    await seen(page.getByRole("button", { name: "More actions" })).click();
+    await expect(page.getByRole("menuitem", { name: "Take it back to change it" })).toBeVisible();
+    expect(await fitsTheScreen(page)).toBe(true);
+    await page.keyboard.press("Escape");
+  });
+
+  test("whoever decides is told so on the home page, and approves", async ({ page }) => {
+    await signInFromStart(page, depot.manager.email);
+    await expect(seen(page.getByTestId("number-procurement-deciding"))).toHaveText("2");
+    expect(await fitsTheScreen(page)).toBe(true);
+    await seen(page.getByTestId("number-procurement-deciding")).click();
+    await expect(seen(page.getByTestId("procurement-row"))).toHaveCount(2);
+    await expect(seen(page.getByTestId("your-turn"))).toHaveCount(1);
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-procurement-deciding");
+
+    await seen(page.getByTestId("procurement-row")).filter({ hasText: depot.waiting.title }).click();
+    await expect(seen(page.getByRole("heading", { level: 1, name: depot.waiting.title }))).toBeVisible();
+    const box = seen(page.getByTestId("decision-box"));
+    await expect(box).toContainText(`does ${depot.records.name} want this?`);
+    await expect(seen(page.getByTestId("quotation"))).toHaveCount(2);
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-procurement-decision");
+
+    await box.getByRole("button", { name: "Approve", exact: true }).click();
+    const approving = page.getByRole("alertdialog", { name: `Approve ${depot.waiting.requestNumber}?` });
+    await approving.getByLabel("Anything to add?").fill("Needed before the stock count.");
+    expect(await fitsTheScreen(page)).toBe(true);
+    await expect(approving.getByRole("button", { name: "Approve it" })).toBeInViewport();
+    await approving.getByRole("button", { name: "Approve it" }).click();
+    await expect(approving).toBeHidden();
+    await expect(page.getByText(`${depot.waiting.requestNumber} was approved for the department.`, { exact: false })).toBeVisible();
+    await expect(seen(page.getByTestId("procurement-progress"))).toContainText("Step 3 of 7");
+    await expect(seen(page.getByTestId("decision-box"))).toHaveCount(0);
+    expect(await fitsTheScreen(page)).toBe(true);
+  });
+
+  test("what was ordered arrives and goes into the asset register", async ({ page }) => {
+    test.setTimeout(240_000);
+    await signInFromStart(page, depot.keeper.email);
+    await page.goto(`${base}/procurement?view=onOrder`);
+    await expect(seen(page.getByTestId("procurement-row"))).toHaveCount(1);
+    await expect(seen(page.getByTestId("procurement-row"))).toContainText("Late");
+    expect(await fitsTheScreen(page)).toBe(true);
+    await seen(page.getByTestId("procurement-row")).click();
+    await expect(seen(page.getByRole("heading", { level: 1, name: depot.late.title }))).toBeVisible();
+    await expect(seen(page.getByTestId("procurement-standing"))).toContainText("It should have arrived by now.");
+    await expect(seen(page.getByTestId("procurement-order"))).toBeVisible();
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-procurement-late");
+
+    await seen(page.getByRole("button", { name: "Record that it arrived" })).click();
+    const receiving = page.getByRole("dialog", { name: `Record that ${depot.late.requestNumber} arrived` });
+    await receiving.getByLabel("Delivery note or invoice number").fill("LC/DN/9004");
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-procurement-receipt-form");
+    await expect(receiving.getByRole("button", { name: "Record that it arrived" })).toBeInViewport();
+    await receiving.getByRole("button", { name: "Record that it arrived" }).click();
+    await expect(receiving).toBeHidden();
+    await expect(seen(page.getByTestId("procurement-item-entered"))).toHaveText("0 of 1 entered in the asset register");
+    expect(await fitsTheScreen(page)).toBe(true);
+
+    await seen(page.getByRole("button", { name: /^Enter in the asset register/ })).click();
+    const entering = page.getByRole("dialog", { name: "Enter in the asset register" });
+    await entering.getByLabel("What kind of equipment is it?").selectOption("PRINTER");
+    await entering.getByLabel("Where is it kept?").selectOption({ label: depot.headOffice.name });
+    await entering.getByLabel("Serial number").fill(`SN-LBL-${seed.tag}`);
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-procurement-register-form");
+    await expect(entering.getByRole("button", { name: "Enter it" })).toBeInViewport();
+    await entering.getByRole("button", { name: "Enter it" }).click();
+    await expect(entering).toBeHidden();
+    await expect(seen(page.getByTestId("procurement-item-entered"))).toHaveText("1 of 1 entered in the asset register");
+    await expect(seen(page.getByTestId("registered-asset"))).toHaveCount(1);
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-procurement-arrived");
+
+    await seen(page.getByRole("button", { name: "Close", exact: true })).click();
+    const closing = page.getByRole("alertdialog", { name: `Close ${depot.late.requestNumber}?` });
+    await expect(closing).toContainText("Everything it asked for is in the asset register.");
+    await closing.getByLabel("Closing note").fill("Arrived in good order.");
+    expect(await fitsTheScreen(page)).toBe(true);
+    await closing.getByRole("button", { name: "Close it" }).click();
+    await expect(closing).toBeHidden();
+    await expect(seen(page.getByTestId("procurement-ended"))).toContainText("Arrived in good order.");
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-procurement-closed");
+  });
+});

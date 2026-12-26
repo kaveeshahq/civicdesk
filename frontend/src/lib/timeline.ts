@@ -37,15 +37,16 @@ export function describeActivity(entry: ActivityEntry, words: TimelineWords): Ti
   return { kind: "event", sentence: fill(template ?? words.unknown, { actor }), note };
 }
 
-const RECORD_NUMBER = /^[A-Z]{2,4}-\d{4}-\d{3,}/;
+const RECORD_NUMBER = /^(?:[A-Z]{2,4}-\d{4}-\d{3,}|AST-\d{3,})/;
 
 /**
- * The number a note starts with, and the rest of it, for the entries that name a case or an
- * incident ("IT-2026-0042: No internet"). The entry itself carries no link, so the number is
- * what leads to the record. An update that happens to quote a number is left as written.
+ * The number a note starts with, and the rest of it, for the entries that name a case, an
+ * incident or an asset ("IT-2026-0042: No internet", "AST-0107: Power supply (line 1)"). The
+ * entry itself carries no link, so the number is what leads to the record. An update that
+ * happens to quote a number is left as written.
  */
 export function numberIn(type: string, note: string | null): { number: string; rest: string } | null {
-  if (!note || !/^(?:CASE|INCIDENT)_(?:LINKED|UNLINKED)$/.test(type)) {
+  if (!note || !/^(?:(?:CASE|INCIDENT)_(?:LINKED|UNLINKED)|ASSET_REGISTERED)$/.test(type)) {
     return null;
   }
   const found = RECORD_NUMBER.exec(note);

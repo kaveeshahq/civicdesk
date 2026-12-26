@@ -83,9 +83,12 @@ class ProcurementController {
 	@GetMapping
 	@PreAuthorize(READ)
 	@Operation(summary = "List the procurement requests the member may see, most recently written first. Can be"
-			+ " narrowed by stage, kind, department, who asked (or mine=true), the case it came from, the asset"
-			+ " it is about, or text in the request number or the title.")
+			+ " narrowed by stage, by whether there is still something to do about them (open=true), by whether"
+			+ " they wait to be approved or rejected (awaitingDecision=true), by kind, department, who asked (or"
+			+ " mine=true), the case it came from, the asset it is about, or text in the request number or the"
+			+ " title.")
 	public PagedModel<RequestView> list(@RequestParam(required = false) ProcurementStatus status,
+			@RequestParam(required = false) Boolean open, @RequestParam(required = false) Boolean awaitingDecision,
 			@RequestParam(required = false) ProcurementKind kind, @RequestParam(required = false) UUID departmentId,
 			@RequestParam(required = false) UUID requestedBy, @RequestParam(required = false) Boolean mine,
 			@RequestParam(required = false) UUID caseId, @RequestParam(required = false) UUID assetId,
@@ -93,8 +96,9 @@ class ProcurementController {
 			@PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable,
 			@RequestAttribute(InstitutionAccess.REQUEST_ATTRIBUTE) InstitutionAccess access) {
 		return new PagedModel<>(this.requests.search(
-				new RequestFilter(status, kind, departmentId, requestedBy, mine, caseId, assetId, q), pageable,
-				access));
+				new RequestFilter(status, open, awaitingDecision, kind, departmentId, requestedBy, mine, caseId,
+						assetId, q),
+				pageable, access));
 	}
 
 	@GetMapping("/{id}")

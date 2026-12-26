@@ -46,6 +46,11 @@ export const routes = {
   problemRepeats: (institutionId: string) => `/i/${institutionId}/problems/repeats`,
   /** Every corrective action still to be done, across all problems. */
   problemActions: (institutionId: string) => `/i/${institutionId}/problems/actions`,
+  procurement: (institutionId: string) => `/i/${institutionId}/procurement`,
+  /** The list of requests, already narrowed: `{ view: "toOrder" }` and the like. */
+  procurementWith: (institutionId: string, params: Record<string, string>) =>
+    `/i/${institutionId}/procurement?${new URLSearchParams(params).toString()}`,
+  procurementRequest: (institutionId: string, requestId: string) => `/i/${institutionId}/procurement/${requestId}`,
 };
 
 /**

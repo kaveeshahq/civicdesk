@@ -416,6 +416,56 @@ class ProcurementApiIT {
 		asOfficer(get(requests() + "?status=LOST")).andExpect(status().isBadRequest());
 	}
 
+	@Test
+	void theListIsNarrowedToWhatIsStillOpenAndToWhatWaitsForADecision() throws Exception {
+		String draft = idOf(drafted("Still being written"));
+		String handedIn = drafted("Handed in");
+		move(handedIn, "SUBMITTED", null).andExpect(status().isOk());
+		String departmentAgreed = drafted("The department agreed");
+		move(departmentAgreed, "SUBMITTED", null).andExpect(status().isOk());
+		asManager(post(departmentAgreed + "/approve").content("{}")).andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("DEPARTMENT_APPROVED"));
+		String rejected = drafted("Rejected");
+		move(rejected, "SUBMITTED", null).andExpect(status().isOk());
+		asManager(post(rejected + "/reject").content("{\"reason\": \"Not this year.\"}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("REJECTED"));
+		String cancelled = drafted("Cancelled");
+		move(cancelled, "CANCELLED", "Entered twice.").andExpect(status().isOk());
+		String forFinance = id(asOfficer(post(requests()).content(body("For Finance", this.finance, ONE_ITEM, null))));
+		move(requests() + "/" + forFinance, "SUBMITTED", null).andExpect(status().isOk());
+
+		asOfficer(get(requests() + "?open=true")).andExpect(jsonPath("$.content[*].id",
+				containsInAnyOrder(draft, idOf(handedIn), idOf(departmentAgreed), forFinance)));
+		asOfficer(get(requests() + "?open=false"))
+			.andExpect(jsonPath("$.content[*].id", containsInAnyOrder(idOf(rejected), idOf(cancelled))));
+		asOfficer(get(requests() + "?awaitingDecision=true"))
+			.andExpect(jsonPath("$.content[*].id", containsInAnyOrder(idOf(handedIn), idOf(departmentAgreed), forFinance)));
+		asOfficer(get(requests() + "?awaitingDecision=false"))
+			.andExpect(jsonPath("$.content[*].id", containsInAnyOrder(draft, idOf(rejected), idOf(cancelled))));
+		// They narrow together with everything else.
+		asOfficer(get(requests() + "?open=true&awaitingDecision=false"))
+			.andExpect(jsonPath("$.content[*].id", contains(draft)));
+		asOfficer(get(requests() + "?awaitingDecision=true&status=DEPARTMENT_APPROVED"))
+			.andExpect(jsonPath("$.content[*].id", contains(idOf(departmentAgreed))));
+		asOfficer(get(requests() + "?awaitingDecision=true&departmentId=" + this.finance))
+			.andExpect(jsonPath("$.content[*].id", contains(forFinance)));
+
+		// Narrowing never widens what a member sees: the manager still gets their department only,
+		// and the list holds exactly what the headline number counts.
+		asManager(get(requests() + "?awaitingDecision=true"))
+			.andExpect(jsonPath("$.content[*].id", containsInAnyOrder(idOf(handedIn), idOf(departmentAgreed))));
+		asManager(get(base(this.a) + "/reports/overview"))
+			.andExpect(jsonPath("$.procurement.awaitingDecision").value(2));
+		asAdminOf(this.a, get(requests() + "?awaitingDecision=true"))
+			.andExpect(jsonPath("$.page.totalElements").value(3));
+		asAdminOf(this.a, get(base(this.a) + "/reports/overview"))
+			.andExpect(jsonPath("$.procurement.awaitingDecision").value(3));
+		asAdminOf(this.b, get(requests(this.b) + "?open=true")).andExpect(jsonPath("$.page.totalElements").value(0));
+
+		asOfficer(get(requests() + "?open=perhaps")).andExpect(status().isBadRequest());
+	}
+
 	// --- changing a draft -------------------------------------------------------------------
 
 	@Test

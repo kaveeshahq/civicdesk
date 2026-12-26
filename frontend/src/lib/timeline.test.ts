@@ -100,6 +100,17 @@ describe("the number an entry names", () => {
     expect(numberIn("INCIDENT_UNLINKED", "INC-2026-0003: Network down")?.number).toBe("INC-2026-0003");
   });
 
+  it("is found for a piece entered in the asset register", () => {
+    expect(numberIn("ASSET_REGISTERED", "AST-0107: Power supply for the core switch (line 1)")).toEqual({
+      number: "AST-0107",
+      rest: ": Power supply for the core switch (line 1)",
+    });
+    expect(numberIn("ASSET_REGISTERED", "AST-12345: Laptop")?.number).toBe("AST-12345");
+    // Only that kind of entry names an asset first.
+    expect(numberIn("QUOTATION_ADDED", "AST-0107: Power supply")).toBeNull();
+    expect(numberIn("ASSET_REGISTERED", "Entered AST-0107")).toBeNull();
+  });
+
   it("is not looked for anywhere else", () => {
     // An update that quotes a number stays as it was written.
     expect(numberIn("UPDATE", "IT-2026-0042 is the same trouble")).toBeNull();

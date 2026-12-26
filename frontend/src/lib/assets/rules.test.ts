@@ -322,7 +322,16 @@ describe("the story of an asset", () => {
     const all = () => true;
     expect(storyHref({ kind: "ASSIGNMENT", id: "x" }, "abc", all)).toBeNull();
     expect(storyHref({ kind: "MAINTENANCE", id: "x" }, "abc", all)).toBeNull();
-    expect(storyHref({ kind: "PROCUREMENT", id: "x" }, "abc", all)).toBeNull();
+  });
+
+  it("leads to the request something was bought on, for those who look after procurement", () => {
+    const manages = (permission: string) => permission === "institution.procurement.manage";
+    expect(storyHref({ kind: "PROCUREMENT", id: "r1" }, "abc", manages)).toBe("/i/abc/procurement/r1");
+    // Someone who only writes requests sees their own and their department's: this one may be neither.
+    expect(
+      storyHref({ kind: "PROCUREMENT", id: "r1" }, "abc", (p) => p === "institution.procurement.request"),
+    ).toBeNull();
+    expect(storyHref({ kind: "PROCUREMENT", id: "r1" }, "abc", () => false)).toBeNull();
   });
 
   it("leads to incidents and problems for IT staff only", () => {

@@ -59,4 +59,10 @@ describe("how many more files fit", () => {
     expect(roomLeft([...files, { withdrawn: false }])).toBe(0);
     expect(roomLeft([])).toBe(20);
   });
+
+  it("counts against the room the record has: a quotation holds five", () => {
+    expect(roomLeft([{ withdrawn: false }, { withdrawn: false }, { withdrawn: true }], 5)).toBe(3);
+    expect(roomLeft(Array.from({ length: 5 }, () => ({ withdrawn: false })), 5)).toBe(0);
+    expect(roomLeft(Array.from({ length: 7 }, () => ({ withdrawn: false })), 5)).toBe(0);
+  });
 });

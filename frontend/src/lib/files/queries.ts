@@ -6,18 +6,30 @@ import { api } from "@/lib/api/client";
 import type { StoredFile } from "@/lib/api/types";
 import { queryKeys } from "@/lib/query-keys";
 
-/** What the files belong to: a letter or a transfer. Both keep them the same way. */
-export interface FileOwner {
-  kind: "letters" | "transfers";
-  id: string;
+/**
+ * What the files belong to: a letter, a transfer, or a quotation of a procurement request.
+ * All keep them the same way.
+ */
+export type FileOwner =
+  | { kind: "letters" | "transfers"; id: string }
+  | { kind: "quotations"; requestId: string; id: string };
+
+function base(institutionId: string, owner: FileOwner): string {
+  return owner.kind === "quotations"
+    ? `/institutions/${institutionId}/procurement-requests/${owner.requestId}/quotations/${owner.id}/files`
+    : `/institutions/${institutionId}/${owner.kind}/${owner.id}/files`;
 }
 
-const base = (institutionId: string, owner: FileOwner) => `/institutions/${institutionId}/${owner.kind}/${owner.id}/files`;
+function filesKey(institutionId: string, owner: FileOwner) {
+  return owner.kind === "quotations"
+    ? queryKeys.quotationFiles(institutionId, owner.requestId, owner.id)
+    : queryKeys.recordFiles(institutionId, owner.kind, owner.id);
+}
 
 /** Every file of the record, in the order they were attached, withdrawn ones included. */
 export function useFiles(institutionId: string, owner: FileOwner) {
   return useQuery({
-    queryKey: queryKeys.recordFiles(institutionId, owner.kind, owner.id),
+    queryKey: filesKey(institutionId, owner),
     queryFn: () => api.get<StoredFile[]>(base(institutionId, owner)),
   });
 }
@@ -25,7 +37,12 @@ export function useFiles(institutionId: string, owner: FileOwner) {
 /** After a file was added or withdrawn: the record's own count and its history changed too. */
 function useFilesChanged(institutionId: string, owner: FileOwner) {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: queryKeys.records(institutionId, owner.kind) });
+  return () =>
+    queryClient.invalidateQueries({
+      // A quotation counts its files, and the request writes each one into its timeline.
+      queryKey:
+        owner.kind === "quotations" ? queryKeys.procurement(institutionId) : queryKeys.records(institutionId, owner.kind),
+    });
 }
 
 export function useAttachFile(institutionId: string, owner: FileOwner) {
