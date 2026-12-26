@@ -120,3 +120,35 @@ export function todayAsDay(now: Date = new Date()): string {
   const two = (value: number) => String(value).padStart(2, "0");
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 }
+
+/** A sum of money in rupees, such as "Rs. 185,000.00". */
+export function formatRupees(amount: number | null | undefined, locale = "en"): string {
+  if (amount === null || amount === undefined || !Number.isFinite(amount)) {
+    return "";
+  }
+  const number = new Intl.NumberFormat(locale === "en" ? "en-LK" : locale, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(amount);
+  return `Rs. ${number}`;
+}
+
+/**
+ * A sentence the backend wrote, with every day in it (`2026-12-19`) written the way the rest
+ * of the app writes days. Anything that is not a real day is left as it is.
+ */
+export function withFriendlyDays(sentence: string, locale = "en"): string {
+  return sentence.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (day) => formatDay(day, locale) || day);
+}
+
+/** How many days lie between two days written as `2026-12-19`: positive when `to` is the later one. */
+export function daysBetween(from: string, to: string): number | null {
+  if (!isDay(from) || !isDay(to)) {
+    return null;
+  }
+  const at = (day: string) => {
+    const [year, month, date] = day.split("-").map(Number);
+    return Date.UTC(year, month - 1, date);
+  };
+  return Math.round((at(to) - at(from)) / DAY);
+}

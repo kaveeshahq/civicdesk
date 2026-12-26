@@ -548,6 +548,9 @@ class AssetService implements AssetIntake {
 			if (filter.status() != null) {
 				predicates.add(builder.equal(root.get("status"), filter.status()));
 			}
+			if (filter.inRegister()) {
+				predicates.add(builder.not(root.get("status").in(AssetStatus.DISPOSED, AssetStatus.WITHDRAWN)));
+			}
 			if (filter.category() != null) {
 				predicates.add(builder.equal(root.get("category"), filter.category()));
 			}
@@ -613,6 +616,8 @@ class AssetService implements AssetIntake {
 	/**
 	 * What to narrow the register by. Every part is optional.
 	 *
+	 * @param inRegister only assets the institution still has: neither disposed of nor withdrawn
+	 * as a mistake
 	 * @param locationId only assets kept at this location
 	 * @param warranty only assets whose warranty is in this state today
 	 * @param holderMembershipId only assets this member holds now
@@ -622,8 +627,9 @@ class AssetService implements AssetIntake {
 	 * serial number, the supplier, the purchase reference, or the name of a holder who is not
 	 * a member
 	 */
-	record AssetFilter(AssetStatus status, AssetCategory category, AssetCondition condition, UUID locationId,
-			WarrantyState warranty, UUID holderMembershipId, UUID departmentId, Boolean assigned, String search) {
+	record AssetFilter(AssetStatus status, boolean inRegister, AssetCategory category, AssetCondition condition,
+			UUID locationId, WarrantyState warranty, UUID holderMembershipId, UUID departmentId, Boolean assigned,
+			String search) {
 	}
 
 	/** The names behind the ids on assets and assignments, looked up once for a whole list. */

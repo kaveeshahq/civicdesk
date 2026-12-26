@@ -26,6 +26,13 @@ export const routes = {
   transfersWith: (institutionId: string, params: Record<string, string>) =>
     `/i/${institutionId}/transfers?${new URLSearchParams(params).toString()}`,
   transfer: (institutionId: string, transferId: string) => `/i/${institutionId}/transfers/${transferId}`,
+  assets: (institutionId: string) => `/i/${institutionId}/assets`,
+  /** The register, already narrowed: `{ view: "underRepair" }` and the like. */
+  assetsWith: (institutionId: string, params: Record<string, string>) =>
+    `/i/${institutionId}/assets?${new URLSearchParams(params).toString()}`,
+  asset: (institutionId: string, assetId: string) => `/i/${institutionId}/assets/${assetId}`,
+  /** The equipment the person holds themselves, and what their department has. */
+  myEquipment: (institutionId: string) => `/i/${institutionId}/assets/mine`,
 };
 
 /**

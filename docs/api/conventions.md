@@ -770,7 +770,7 @@ on the register, but every member sees the equipment they hold themselves
 | Method and path | Needs | Purpose |
 |---|---|---|
 | `POST /` | manage | Enter an asset. Body: `category`, `description`, `locationId`; optional `inventoryNumber`, `serialNumber`, `status`, `condition`, `purchasedOn`, `supplier`, `purchaseCost`, `purchaseReference`, `warrantyUntil`, `notes`. |
-| `GET /?status=&category=&condition=&locationId=&warranty=&holderMembershipId=&departmentId=&assigned=&q=&page=&size=&sort=` | view | List assets, most recently entered first. `q` matches text in the asset number, the description, the inventory or serial number, the supplier, the purchase reference, or the name of a current holder who is not a member. Sortable by `createdAt`, `assetNumber`, `description`, `purchasedOn`, `warrantyUntil`. |
+| `GET /?status=&inRegister=&category=&condition=&locationId=&warranty=&holderMembershipId=&departmentId=&assigned=&q=&page=&size=&sort=` | view | List assets, most recently entered first. `inRegister=true` leaves out what was disposed of and the entries withdrawn as mistakes: what the institution has now. `q` matches text in the asset number, the description, the inventory or serial number, the supplier, the purchase reference, or the name of a current holder who is not a member. Sortable by `createdAt`, `assetNumber`, `description`, `purchasedOn`, `warrantyUntil`. |
 | `GET /mine` | view-own | The equipment the caller holds now, by asset number. A plain list. |
 | `GET /department?page=&size=` | view-department | The equipment given out to the caller's own department, most recently given first. |
 | `GET /{id}` | view | Get one asset. |

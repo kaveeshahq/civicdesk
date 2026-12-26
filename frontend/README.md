@@ -4,7 +4,7 @@ The web application people use: a Next.js app that talks to the CivicDesk backen
 no data and no rules of its own. Every permission is decided by the backend; the app only
 avoids showing what a person may not do.
 
-## What is here so far (Phases 9A to 9D)
+## What is here so far (Phases 9A to 9E)
 
 - Signing in and out
 - Accepting an invitation (choosing a password, or joining with an account you already have)
@@ -46,6 +46,24 @@ avoids showing what a person may not do.
   to it and where its equipment is. IT staff can open them, link a letter, enter a letter for
   the case and ask for a transfer with the equipment filled in. When the equipment leaves or
   arrives, the case moves on by itself and the screen says so
+
+- **The asset register:** it opens on the equipment the institution has now; what was
+  disposed of and entries made by mistake are one click away under "All". Quick views ("In
+  use", "In store", "Under repair", "Nobody holds it"), search over the description and every
+  number, and more filters. Each row says what it is, who holds it and where it is. Entering
+  equipment asks for three things (kind, make and model, where it is kept); "Enter another
+  one after this" keeps what a delivery shares
+- **The page of an asset** starts with "Who has it, and where is it?" in one sentence. The
+  usual steps are buttons ("Give to someone", "Take back"); the rest is under "More actions":
+  move, change what it is used for, change condition, correct details, record disposal,
+  withdraw the entry. Giving is to a person with an account, a person without one, or a
+  department. Below: purchase and warranty in rupees, the work done on it, its whole story
+  with links, and the changes to its entry in sentences. A problem can be reported and a
+  transfer asked for from there, with the equipment filled in
+- **My equipment:** everyone sees what is in their care, where it is and since when, with
+  "Report a problem" next to each piece and nothing about cost. A Department Manager also
+  sees what the department holds. Staff get a short "Your equipment" box on the home page;
+  whoever keeps the register gets its numbers there
 
 People who may only look (an IT Officer at the people, everyone at the departments and
 locations) get the same screens without the buttons. A member of staff sees a simpler case

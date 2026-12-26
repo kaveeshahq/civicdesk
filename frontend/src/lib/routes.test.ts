@@ -75,4 +75,14 @@ describe("routes", () => {
     expect(routes.transfer("abc", "t1")).toBe("/i/abc/transfers/t1");
     expect(routes.transfersWith("abc", { view: "onTheWay" })).toBe("/i/abc/transfers?view=onTheWay");
   });
+
+  it("builds the addresses of the asset register", () => {
+    expect(routes.assets("abc")).toBe("/i/abc/assets");
+    expect(routes.asset("abc", "a1")).toBe("/i/abc/assets/a1");
+    expect(routes.myEquipment("abc")).toBe("/i/abc/assets/mine");
+    expect(routes.assetsWith("abc", { view: "underRepair" })).toBe("/i/abc/assets?view=underRepair");
+    expect(routes.assetsWith("abc", { warranty: "UNDER_WARRANTY", sort: "warranty" })).toBe(
+      "/i/abc/assets?warranty=UNDER_WARRANTY&sort=warranty",
+    );
+  });
 });

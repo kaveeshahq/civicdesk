@@ -260,10 +260,10 @@ export function useAssetSearch(institutionId: string, text: string, enabled = tr
     queryKey: queryKeys.assetSearch(institutionId, wanted),
     queryFn: async () => {
       const found = await api.get<Page<EquipmentChoice>>(`/institutions/${institutionId}/assets`, {
-        query: { q: wanted, page: 0, size: 8 },
+        // A case cannot name what the institution no longer has.
+        query: { q: wanted, inRegister: true, page: 0, size: 8 },
       });
-      // A case cannot name what the institution no longer has.
-      return found.content.filter((asset) => asset.status !== "DISPOSED" && asset.status !== "WITHDRAWN");
+      return found.content;
     },
     enabled: enabled && wanted.length >= ASSET_SEARCH_MIN,
     staleTime: 30_000,

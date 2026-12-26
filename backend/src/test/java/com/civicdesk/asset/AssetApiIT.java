@@ -629,6 +629,32 @@ class AssetApiIT {
 			.andExpect(jsonPath("$.content[1].note").value("Entered twice; the computer is AST-0002."));
 	}
 
+	@Test
+	void theListCanLeaveOutWhatTheInstitutionNoLongerHas() throws Exception {
+		register(plain("Kept in the store")).andExpect(status().isCreated());
+		String gone = id(register(plain("Condemned by the board of survey")));
+		String mistake = id(register(plain("Entered twice")));
+		String today = LocalDate.now(ZoneId.of("Asia/Colombo")).toString();
+		asOfficer(post(assets(this.a) + "/" + gone + "/dispose").content("""
+				{"disposedOn": "%s", "method": "CONDEMNED", "reason": "Beyond economical repair."}
+				""".formatted(today))).andExpect(status().isOk());
+		withdraw(mistake, "Entered twice.").andExpect(status().isOk());
+
+		// Everything is listed unless asked otherwise.
+		asOfficer(get(assets(this.a))).andExpect(jsonPath("$.page.totalElements").value(3));
+		asOfficer(get(assets(this.a)).param("inRegister", "false"))
+			.andExpect(jsonPath("$.page.totalElements").value(3));
+		asOfficer(get(assets(this.a)).param("inRegister", "true"))
+			.andExpect(jsonPath("$.page.totalElements").value(1))
+			.andExpect(jsonPath("$.content[0].description").value("Kept in the store"));
+		// It narrows like any other filter: with a status it contradicts, nothing is left.
+		asOfficer(get(assets(this.a)).param("inRegister", "true").param("status", "IN_STORE"))
+			.andExpect(jsonPath("$.page.totalElements").value(1));
+		asOfficer(get(assets(this.a)).param("inRegister", "true").param("status", "DISPOSED"))
+			.andExpect(jsonPath("$.page.totalElements").value(0));
+		asOfficer(get(assets(this.a)).param("inRegister", "maybe")).andExpect(status().isBadRequest());
+	}
+
 	// --- institutions stay apart -------------------------------------------------------------
 
 	@Test

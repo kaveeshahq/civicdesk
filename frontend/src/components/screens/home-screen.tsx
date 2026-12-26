@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, BellOff, LifeBuoy, Plus } from "lucide-react";
 import { toast } from "sonner";
 
+import { HeldRow } from "@/components/assets/held-row";
 import { CaseFormSheet } from "@/components/cases/case-form-sheet";
 import { CaseRow, CaseRowSkeleton } from "@/components/cases/case-row";
 import { NotificationRow, NotificationRowSkeleton } from "@/components/notifications/notification-row";
@@ -14,10 +15,12 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Notification } from "@/lib/api/types";
+import { useHeldEquipment } from "@/lib/assets/queries";
+import { inRegister } from "@/lib/assets/rules";
 import { useSessionUser } from "@/lib/auth/session-context";
 import { useCasePreview, useOverview } from "@/lib/cases/queries";
 import { caseReader, viewsFor, type CaseView } from "@/lib/cases/rules";
-import { badgeCount, firstName, partOfDay } from "@/lib/format";
+import { badgeCount, firstName, formatDay, partOfDay } from "@/lib/format";
 import { useWorkspace } from "@/lib/institutions/workspace";
 import { useT } from "@/lib/messages";
 import { fill } from "@/lib/messages/fill";
@@ -45,6 +48,10 @@ export function HomeScreen() {
 
   const mayReport = can("institution.case.report");
   const reader = caseReader(membership.membershipId, can);
+  const mayCount = can("institution.report.view");
+  const showCaseNumbers = mayReport && reader.seesOthers && mayCount;
+  const seesRegister = can("institution.asset.view");
+  const showAssetNumbers = mayCount && (seesRegister || can("institution.asset.view-department"));
   const greeting = now > 0 ? t.home[partOfDay(new Date(now).getHours())] : t.home.morning;
 
   function follow(notification: Notification) {
@@ -95,8 +102,9 @@ export function HomeScreen() {
         </section>
       )}
 
-      {mayReport && reader.seesOthers && can("institution.report.view") && <CaseNumbers />}
-      {can("institution.transfer.view") && can("institution.report.view") && <TransferNumbers />}
+      {showCaseNumbers && <CaseNumbers />}
+      {can("institution.transfer.view") && mayCount && <TransferNumbers />}
+      {showAssetNumbers && <AssetNumbers alone={!showCaseNumbers} />}
 
       {mayReport && (
         <div className="grid items-start gap-5 xl:grid-cols-2">
@@ -112,6 +120,9 @@ export function HomeScreen() {
           {!reader.canManage && <CasePreview view="mine" title={t.home.lists.mine} empty={t.home.lists.mineEmpty} />}
         </div>
       )}
+
+      {/* Whoever keeps the register finds their own equipment there; everyone else finds it here. */}
+      {can("institution.asset.view-own") && !seesRegister && <YourEquipment />}
 
       <section aria-labelledby={`${id}-new`} className="overflow-hidden rounded-xl border bg-card">
         <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
@@ -282,6 +293,110 @@ function TransferNumbers() {
           },
         ]}
       />
+    </section>
+  );
+}
+
+/**
+ * The register in three numbers, for those who keep it. Someone who manages a department
+ * gets the numbers of that department's equipment instead.
+ */
+function AssetNumbers({ alone }: { /** No other numbers are shown, so this section says when they cannot be loaded. */ alone: boolean }) {
+  const t = useT();
+  const id = useId();
+  const { institutionId, can } = useWorkspace();
+  const seesRegister = can("institution.asset.view");
+  const overview = useOverview(institutionId);
+  const numbers = overview.data?.assets;
+
+  if ((overview.isError && !alone) || (overview.isSuccess && !numbers)) {
+    // Somebody who manages a department but is placed in none has nothing to count.
+    return null;
+  }
+  const tiles: Tile[] = [
+    {
+      key: "assets-in-register",
+      label: t.home.assetsInRegister,
+      value: numbers?.inRegister,
+      href: routes.assets(institutionId),
+    },
+    {
+      key: "assets-under-repair",
+      label: t.home.assetsUnderRepair,
+      value: numbers?.underRepair,
+      href: seesRegister ? routes.assetsWith(institutionId, { view: "underRepair" }) : routes.assets(institutionId),
+    },
+    // Warranties are the business of those who keep the register: the nearest to their end come first.
+    ...(seesRegister
+      ? [
+          {
+            key: "assets-warranty-soon",
+            label: t.home.assetsWarrantySoon,
+            value: overview.isSuccess ? (numbers?.warrantyEndingSoon ?? 0) : undefined,
+            href: routes.assetsWith(institutionId, { warranty: "UNDER_WARRANTY", sort: "warranty" }),
+          },
+        ]
+      : []),
+  ];
+
+  return (
+    <section aria-labelledby={`${id}-assets`} className="space-y-3">
+      <h2 id={`${id}-assets`} className="text-base font-semibold">
+        {numbers?.department ? fill(t.home.assetNumbersOf, { department: numbers.department.name }) : t.home.assetNumbers}
+      </h2>
+      {overview.isError ? (
+        <p role="alert" className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+          {t.home.numbersFailed}
+          <Button variant="outline" size="sm" className="h-8" onClick={() => void overview.refetch()}>
+            {t.common.tryAgain}
+          </Button>
+        </p>
+      ) : (
+        <Tiles tiles={tiles} />
+      )}
+    </section>
+  );
+}
+
+/** How many pieces of equipment the home page shows before it points to the full list. */
+const EQUIPMENT_SHOWN = 3;
+
+/**
+ * The equipment in this person's care. Shown only when there is some: most people come to
+ * the home page for something else.
+ */
+function YourEquipment() {
+  const t = useT();
+  const id = useId();
+  const { institutionId } = useWorkspace();
+  const held = useHeldEquipment(institutionId);
+  const rows = (held.data ?? []).filter((asset) => inRegister(asset.status));
+
+  if (rows.length === 0) {
+    return null;
+  }
+  return (
+    <section aria-labelledby={`${id}-equipment`} className="overflow-hidden rounded-xl border bg-card" data-testid="your-equipment">
+      <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
+        <h2 id={`${id}-equipment`} className="flex min-w-0 items-center gap-2 text-base font-semibold">
+          {t.home.equipment.title}
+          {badgeCount(rows.length) && <StatusBadge tone="info">{badgeCount(rows.length)}</StatusBadge>}
+        </h2>
+        <Button asChild variant="ghost" size="sm" className="shrink-0">
+          <Link href={routes.assets(institutionId)}>
+            {t.home.equipment.seeAll}
+            <span className="sr-only">: {t.home.equipment.title}</span>
+            <ArrowRight aria-hidden="true" />
+          </Link>
+        </Button>
+      </div>
+      <ul className="divide-y">
+        {rows.slice(0, EQUIPMENT_SHOWN).map((item) => (
+          <li key={item.id}>
+            <HeldRow item={item} since={fill(t.assets.mine.since, { day: formatDay(item.assignedOn) })} />
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

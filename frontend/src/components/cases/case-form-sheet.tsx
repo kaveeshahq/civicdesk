@@ -43,12 +43,15 @@ export function CaseFormSheet({
   open,
   onClose,
   existing,
+  about = null,
   onSaved,
 }: {
   open: boolean;
   onClose: () => void;
   /** The case to correct, or null to report a new one. */
   existing: Case | null;
+  /** The piece of equipment a new report starts from, when it is made from that equipment. */
+  about?: ChosenEquipment | null;
   onSaved: (saved: Case, reported: boolean) => void;
 }) {
   const t = useT();
@@ -63,11 +66,15 @@ export function CaseFormSheet({
   const [current, setCurrent] = useState(existing);
   const [formError, setFormError] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
-  const [equipment, setEquipment] = useState<ChosenEquipment | null>(chosenFrom(existing));
+  const [equipment, setEquipment] = useState<ChosenEquipment | null>(existing ? chosenFrom(existing) : about);
   const [equipmentAsked, setEquipmentAsked] = useState(false);
   const form = useForm<CaseValues>({
     resolver: zodResolver(caseSchema(t)),
-    defaultValues: caseFormValues(existing),
+    // A report made from a piece of equipment is, nearly always, about that equipment being faulty.
+    defaultValues:
+      !existing && about
+        ? { ...caseFormValues(null), type: "EQUIPMENT_REPAIR", assetId: about.id }
+        : caseFormValues(existing),
   });
   const { errors, isDirty } = form.formState;
   const type = useWatch({ control: form.control, name: "type" });

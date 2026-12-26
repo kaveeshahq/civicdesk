@@ -85,13 +85,19 @@ export function institutionNav(institutionId: string, permissions: Permissions, 
 
   const equipment: NavItem[] = [];
   if (may("institution.asset.view", "institution.asset.view-department", "institution.asset.view-own")) {
-    const seesOthers = may("institution.asset.view", "institution.asset.view-department");
+    // Only the register is called "Assets". Everyone else gets what they hold, and a
+    // department's manager what the department holds as well.
+    const seesRegister = may("institution.asset.view");
     equipment.push({
       key: "assets",
-      label: seesOthers ? t.nav.assets : t.nav.myEquipment,
+      label: seesRegister ? t.nav.assets : t.nav.myEquipment,
       href: to("assets"),
       icon: Boxes,
-      description: seesOthers ? describe.assets : describe.myEquipment,
+      description: seesRegister
+        ? describe.assets
+        : may("institution.asset.view-department")
+          ? describe.departmentEquipment
+          : describe.myEquipment,
     });
   }
   if (

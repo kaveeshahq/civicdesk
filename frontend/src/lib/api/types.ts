@@ -266,6 +266,14 @@ export interface Overview {
     unassigned: number;
     awaitingApproval: number;
   } | null;
+  assets?: {
+    /** Set when the numbers are those of one department only. */
+    department: { id: string; code: string; name: string } | null;
+    inRegister: number;
+    underRepair: number;
+    /** Absent for a reader who sees only their department's equipment: warranties are not shown to them. */
+    warrantyEndingSoon: number | null;
+  } | null;
   transfers?: { waitingToLeave: number; onTheWay: number } | null;
 }
 
@@ -420,4 +428,159 @@ export interface CaseTransfer {
   receivedOn: string | null;
   returnOf: TransferRef | null;
   whereabouts: Whereabouts | null;
+}
+
+export type AssetStatus = "IN_USE" | "IN_STORE" | "UNDER_REPAIR" | "DISPOSED" | "WITHDRAWN";
+
+export type AssetCategory =
+  | "DESKTOP"
+  | "LAPTOP"
+  | "MONITOR"
+  | "PRINTER"
+  | "SCANNER"
+  | "UPS"
+  | "NETWORK_DEVICE"
+  | "SERVER"
+  | "PROJECTOR"
+  | "OTHER";
+
+export type AssetCondition = "GOOD" | "FAIR" | "POOR" | "NOT_WORKING";
+
+export type WarrantyState = "NOT_RECORDED" | "UNDER_WARRANTY" | "EXPIRED";
+
+export type DisposalMethod = "CONDEMNED" | "SOLD" | "DONATED" | "TRANSFERRED_OUT" | "LOST" | "OTHER";
+
+export type MaintenanceKind = "REPAIR" | "SERVICE" | "UPGRADE" | "INSPECTION";
+
+/** A department or location as an asset names it. */
+export interface AssetUnit {
+  id: string;
+  code: string;
+  name: string;
+}
+
+/** Where an asset is while it is not at the location it is kept at. */
+export interface AssetAway {
+  state: "IN_TRANSIT" | "OUTSIDE";
+  /** Where it is going, or the outside place it is at, in words. */
+  place: string;
+  /** The record that says so, such as a transfer number. */
+  reference: string;
+}
+
+/** Who holds an asset: a member, or a name in words for someone who has no account. */
+export interface AssetHolder {
+  membershipId: string | null;
+  name: string;
+}
+
+/** One period during which an asset was held by someone. */
+export interface AssetAssignment {
+  id: string;
+  /** Absent when only a department has the asset. */
+  holder: AssetHolder | null;
+  department: AssetUnit | null;
+  assignedOn: string;
+  assignedBy: PersonRef | null;
+  note: string | null;
+  /** Absent for whoever holds the asset now. */
+  endedOn: string | null;
+  endedBy: PersonRef | null;
+}
+
+export interface AssetDisposal {
+  disposedOn: string;
+  method: DisposalMethod;
+  reason: string;
+  reference: string | null;
+}
+
+/** An asset as shown to someone who may see the register. */
+export interface Asset {
+  id: string;
+  assetNumber: string;
+  status: AssetStatus;
+  category: AssetCategory;
+  description: string;
+  inventoryNumber: string | null;
+  serialNumber: string | null;
+  condition: AssetCondition;
+  location: AssetUnit | null;
+  away: AssetAway | null;
+  /** Who holds it now; absent when nobody does. */
+  assignment: AssetAssignment | null;
+  purchasedOn: string | null;
+  supplier: string | null;
+  /** In rupees. */
+  purchaseCost: number | null;
+  purchaseReference: string | null;
+  warrantyUntil: string | null;
+  warrantyState: WarrantyState;
+  notes: string | null;
+  registeredBy: PersonRef | null;
+  withdrawnReason: string | null;
+  disposal: AssetDisposal | null;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * What someone is shown of equipment that they, or their department, hold: what it is and
+ * where, and nothing about what it cost.
+ */
+export interface HeldAsset {
+  id: string;
+  assetNumber: string;
+  status: AssetStatus;
+  category: AssetCategory;
+  description: string;
+  inventoryNumber: string | null;
+  serialNumber: string | null;
+  condition: AssetCondition;
+  location: AssetUnit | null;
+  away: AssetAway | null;
+  holder: AssetHolder | null;
+  department: AssetUnit | null;
+  assignedOn: string;
+}
+
+/** A piece of work done on an asset. */
+export interface AssetWork {
+  id: string;
+  performedOn: string;
+  kind: MaintenanceKind;
+  description: string;
+  performedBy: string;
+  /** In rupees. */
+  cost: number | null;
+  linkedCase: { id: string; caseNumber: string; title: string } | null;
+  recordedBy: PersonRef | null;
+  withdrawn: boolean;
+  withdrawnReason: string | null;
+  withdrawnBy: PersonRef | null;
+  recordedAt: string;
+}
+
+export type AssetStoryKind =
+  | "ASSIGNMENT"
+  | "MAINTENANCE"
+  | "CASE"
+  | "TRANSFER"
+  | "INCIDENT"
+  | "PROBLEM"
+  | "PROCUREMENT";
+
+/** One line of everything that was done with an asset. */
+export interface AssetStoryEntry {
+  kind: AssetStoryKind;
+  /** The day it happened or began. */
+  date: string;
+  /** The record itself: an assignment, a maintenance record, a case, a transfer and so on. */
+  id: string;
+  /** What people quote for it, such as a case or transfer number; for work, the case it was done under. */
+  reference: string | null;
+  summary: string;
+  /** The stage the record is at, or whether a holder still has the asset; absent for work. */
+  status: string | null;
 }

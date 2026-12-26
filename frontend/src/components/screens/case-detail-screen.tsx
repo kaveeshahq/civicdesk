@@ -6,6 +6,7 @@ import { Ban, CircleCheck, Pencil, UserCheck, UserPlus, type LucideIcon } from "
 import { toast } from "sonner";
 import { cn } from "cn";
 
+import { AssetNumber } from "@/components/assets/asset-number";
 import { AssignDialog } from "@/components/cases/assign-dialog";
 import { CasePriorityBadge, CaseStatusBadge } from "@/components/cases/case-badges";
 import { CaseFormSheet } from "@/components/cases/case-form-sheet";
@@ -504,7 +505,7 @@ function Loaded({ item }: { item: Case }) {
                   {item.equipmentDescription && <Fact label={text.equipment}>{item.equipmentDescription}</Fact>}
                   {item.asset && (
                     <Fact label={text.assetNumber}>
-                      <span className="font-mono">{item.asset.assetNumber}</span>
+                      <AssetNumber asset={item.asset} />
                     </Fact>
                   )}
                   {item.equipmentIdentifier && (

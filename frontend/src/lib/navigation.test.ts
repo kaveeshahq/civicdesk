@@ -88,6 +88,8 @@ describe("the menu of an institution", () => {
     expect(describe(STAFF, "assets")).toBe(en.home.describe.myEquipment);
     expect(describe(STAFF, "incidents")).toBe(en.home.describe.serviceStatus);
     expect(describe(IT_OFFICER, "assets")).toBe(en.home.describe.assets);
+    expect(describe(DEPARTMENT_MANAGER, "assets")).toBe(en.home.describe.departmentEquipment);
+    expect(describe(ASSET_MANAGER, "assets")).toBe(en.home.describe.assets);
     expect(describe(IT_OFFICER, "incidents")).toBe(en.home.describe.incidents);
   });
 
@@ -95,7 +97,7 @@ describe("the menu of an institution", () => {
     expect(labels(DEPARTMENT_MANAGER)).toEqual([
       "Home",
       "Cases",
-      "Assets",
+      "My equipment",
       "Procurement",
       "Service status",
       "Reports",

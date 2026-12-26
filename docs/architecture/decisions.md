@@ -1375,3 +1375,85 @@ Worked out while building 9D:
   moves one item; the location filter and choosers list the first 100 locations in use; a
   transfer cannot be asked for from an asset's page yet (9E); letters are not generated,
   printed or emailed.
+
+Approved before building 9E (assets):
+
+- **The register opens on what the institution has now.** What was disposed of and the
+  entries withdrawn as mistakes are under "All". This needed the one backend addition of
+  Phase 9 so far: `inRegister=true` on the list of assets, like `open=true` for cases.
+- **Quick views:** "In the register", "In use", "In store", "Under repair", "Nobody holds
+  it", "All"; search over the description and every number; category, condition, place,
+  department and warranty behind "More filters".
+- **Each row answers three questions:** what it is, who holds it, where it is ("On its way to
+  …" while it travels).
+- **Entering is short:** kind, make and model, where it is kept. The numbers on it and the
+  purchase are optional. "Enter another one after this" keeps the kind, the place and the
+  purchase details. An inventory number already in use is refused next to its field.
+- **The page of an asset starts with "Who has it, and where is it?"** in one sentence. The
+  usual steps are buttons ("Give to someone", "Take back"); everything else is under "More
+  actions".
+- **Giving has three answers:** a person with an account (department first, then the
+  person), a person without one (the name in words), or a department as a whole. The day
+  starts as today.
+- **Disposal is a careful form** (when, how, why, approval reference) that says it cannot be
+  undone. A mistaken entry is withdrawn with a reason, never deleted.
+- **Warranty is said in words,** with a warning when it ends soon.
+- **Work done on it** is a list with a form. A record is not edited: a wrong one is withdrawn
+  and written down again, and the form says so.
+- **"Its whole story"** lists holders, work, cases and transfers, with links. Incidents,
+  problems and procurement stay text until 9F.
+- **Two shortcuts from the page:** "Report a problem with this" and "Ask for a transfer",
+  with the equipment filled in. Asset numbers on cases and transfers are links for those who
+  may open the register.
+- **"My equipment" for every member,** without costs; Department Managers also see their
+  department's equipment.
+- **The home page** shows three numbers to whoever keeps the register ("In the register",
+  "Under repair", "Warranty ending soon"), and a short "Your equipment" box to staff.
+- **Money is in rupees** ("Rs. 185,000.00"), and only for those who may see the register.
+- **Apart from the filter above the backend stays unchanged.** It did.
+- **Left out:** reports about assets (9G); not planned: spreadsheet import, barcode or QR
+  labels, photos or files on an asset, depreciation.
+
+Worked out while building 9E:
+
+- **The address of the register shows "My equipment" to people who may not open the
+  register,** so one menu entry serves everyone. Those who keep the register reach their own
+  equipment with "Equipment you hold". The menu says "Assets" only to those who see the
+  register; a Department Manager's entry is "My equipment", like the page it opens.
+- **A member is given an asset together with the department they are placed in.** That is
+  how the department's manager comes to see it. The form says so before saving.
+- **The give form opens with "A person who uses CivicDesk" chosen,** the usual answer, and
+  does not offer whoever holds the asset already.
+- **"Enter another one after this" is a tick box,** because a form has one button that saves.
+- **Moving, what it is used for and condition share one small form.** The place it is kept
+  at already is not offered; saving what it already is says so instead of writing a history
+  entry. "In store" is shown but closed while somebody holds the asset, with the reason.
+- **A new entry starts in the store and in good condition.** The form asks for the condition
+  only because it is cheap to change; it does not ask for the status.
+- **The work form offers the cases that name the asset** to file the work under, instead of
+  a search through all cases.
+- **A withdrawn record of work stays in the list of work, marked, and is left out of the
+  story.** That is how the backend tells it.
+- **A line of the story is a link only for someone who may open that kind of record.** An
+  Asset Manager is not IT staff: cases and transfers stay text for them. "Ask for a transfer"
+  is offered only to those who look after transfers.
+- **Days the backend writes into its sentences** (the story, the notes in the history) are
+  shown the way the app writes days everywhere else.
+- **"Ends soon" for a warranty means within 30 days,** the same as the backend's reminders
+  and its number on the home page. The number "Warranty ending soon" leads to the equipment
+  under warranty, the soonest first, each one that ends soon marked: the backend has no
+  filter for exactly those.
+- **A Department Manager's home page shows two numbers for the department's equipment.**
+  Warranties are the business of those who keep the register.
+- **After reporting a problem from an asset the person lands on the case;** after asking for
+  a transfer, on the transfer. Both lead back through the asset number.
+- **The forms of the page stay on it whatever the asset allows at the moment.** A form that
+  had just saved "taken back" or "disposed of" was removed in the same instant, because that
+  step was no longer offered, and never said what it had done. Found by the browser test.
+- **The picker of equipment on a case or transfer asks the backend for what is in the
+  register,** instead of fetching everything and dropping the rest.
+- **The browser tests got an institution of their own for assets,** with an Asset Manager, a
+  Department Manager, two locations, and equipment in every state.
+- **Known limits:** the list of people to give to shows the first 100 active members (narrow
+  by department for more); the location and department choosers list the first 100 in use;
+  the story is shown whole, without pages; nothing can be attached to an asset.

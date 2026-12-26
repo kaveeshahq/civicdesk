@@ -150,7 +150,7 @@ test.describe("a case, from the report to being closed", () => {
     await expect(heading(page, "My cases")).toBeVisible();
     await expect(rows(page)).toHaveCount(1);
 
-    await button(page, "Report a case").click();
+    await button(page, "Report a case").first().click();
     const form = panel(page, "Report a case");
     await form.getByRole("radio", { name: "I need help with something" }).check();
     await form.getByLabel("In a few words").fill(REQUEST);
@@ -513,7 +513,7 @@ test.describe("the other ways a case can go", () => {
   test("equipment that is sent away is followed until it is back", async ({ page }) => {
     await signInFromStart(page, desk.officer.email);
     await page.goto(`${base}/cases`);
-    await button(page, "Report a case").click();
+    await button(page, "Report a case").first().click();
     const form = panel(page, "Report a case");
     await form.getByRole("radio", { name: "Something is broken" }).check();
 

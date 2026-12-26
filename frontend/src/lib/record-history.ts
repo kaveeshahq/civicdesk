@@ -5,13 +5,13 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import type { Page, RecordHistoryEntry } from "@/lib/api/types";
 import { fill } from "@/lib/messages/fill";
-import { queryKeys } from "@/lib/query-keys";
+import { queryKeys, type RecordKind } from "@/lib/query-keys";
 
 /** The most the backend gives in one page. A longer history is read a page at a time. */
 export const HISTORY_PAGE = 100;
 
-/** Everything that happened to a letter or a transfer, oldest first. */
-export function useRecordHistory(institutionId: string, kind: "letters" | "transfers", id: string) {
+/** Everything that happened to a letter, a transfer or an asset's entry, oldest first. */
+export function useRecordHistory(institutionId: string, kind: RecordKind, id: string) {
   return useInfiniteQuery({
     queryKey: queryKeys.recordHistory(institutionId, kind, id),
     queryFn: ({ pageParam }) =>

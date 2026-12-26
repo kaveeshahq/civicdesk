@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { AssetNumber } from "@/components/assets/asset-number";
 import { CasePicker } from "@/components/cases/case-picker";
 import { CaseRefRow } from "@/components/cases/case-ref-row";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -355,7 +356,7 @@ function Loaded({ item }: { item: Transfer }) {
                 )}
                 {item.asset && (
                   <Fact label={text.assetNumber}>
-                    <span className="font-mono">{item.asset.assetNumber}</span>
+                    <AssetNumber asset={item.asset} />
                   </Fact>
                 )}
                 {item.accessories && <Fact label={text.accessories}>{item.accessories}</Fact>}

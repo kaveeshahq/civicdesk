@@ -1,3 +1,6 @@
+/** The kinds of record that have a list, a page of their own and a history. */
+export type RecordKind = "letters" | "transfers" | "assets";
+
 /**
  * The names under which fetched data is kept. Everything of one institution starts with
  * `["institution", id]`, so leaving or refreshing an institution touches nothing else.
@@ -43,14 +46,28 @@ export const queryKeys = {
     ["institution", institutionId, "cases", "one", caseId, "transfers"] as const,
   caseSearch: (institutionId: string, text: string) => ["institution", institutionId, "cases", "search", text] as const,
 
-  /** Letters and transfers are kept the same way: a list, one record, its history, its files. */
-  records: (institutionId: string, kind: "letters" | "transfers") => ["institution", institutionId, kind] as const,
-  recordList: (institutionId: string, kind: "letters" | "transfers", filters: object) =>
+  /**
+   * Letters, transfers and assets are kept the same way: a list, one record and its history.
+   * What an institution keeps about assets all starts with `records(id, "assets")`, the
+   * equipment a person holds included.
+   */
+  records: (institutionId: string, kind: RecordKind) => ["institution", institutionId, kind] as const,
+  recordList: (institutionId: string, kind: RecordKind, filters: object) =>
     ["institution", institutionId, kind, "list", filters] as const,
-  record: (institutionId: string, kind: "letters" | "transfers", id: string) =>
+  record: (institutionId: string, kind: RecordKind, id: string) =>
     ["institution", institutionId, kind, "one", id] as const,
-  recordHistory: (institutionId: string, kind: "letters" | "transfers", id: string) =>
+  recordHistory: (institutionId: string, kind: RecordKind, id: string) =>
     ["institution", institutionId, kind, "one", id, "history"] as const,
+  /** The work done on an asset, and everything that was done with it. */
+  assetWork: (institutionId: string, assetId: string) =>
+    ["institution", institutionId, "assets", "one", assetId, "work"] as const,
+  assetStory: (institutionId: string, assetId: string) =>
+    ["institution", institutionId, "assets", "one", assetId, "story"] as const,
+  departmentEquipment: (institutionId: string, page: number) =>
+    ["institution", institutionId, "assets", "department", page] as const,
+  /** Under "members", so a change to somebody's status or placement refreshes it too. */
+  holderChoices: (institutionId: string, departmentId: string | null) =>
+    ["institution", institutionId, "members", "holder-choices", departmentId] as const,
   recordFiles: (institutionId: string, kind: "letters" | "transfers", id: string) =>
     ["institution", institutionId, kind, "one", id, "files"] as const,
   recordSearch: (institutionId: string, kind: "letters" | "transfers", text: string) =>

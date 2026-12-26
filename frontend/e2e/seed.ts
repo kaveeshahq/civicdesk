@@ -41,6 +41,44 @@ export interface Seed {
   desk: Desk;
   /** And one for the tests about letters and equipment transfers. */
   post: Post;
+  /** And one for the tests about the asset register. */
+  store: Store;
+}
+
+export interface SeededAsset {
+  id: string;
+  assetNumber: string;
+  description: string;
+}
+
+/**
+ * An institution with a small register: four pieces it has now, one that was disposed of
+ * and one entry withdrawn as a mistake.
+ */
+export interface Store {
+  institution: { id: string; code: string; name: string };
+  admin: Person;
+  officer: Person;
+  /** Asset Manager: keeps the register, but is not IT staff. */
+  keeper: Person;
+  /** Department Manager of Accounts. */
+  manager: Person;
+  /** Staff in Accounts at the head office, with the printer in their care. */
+  clerk: Person;
+  accounts: { id: string; name: string };
+  administration: { id: string; name: string };
+  headOffice: { id: string; name: string };
+  branch: { id: string; name: string };
+  /** In store, held by nobody. Carries an inventory number. */
+  monitor: SeededAsset & { inventoryNumber: string };
+  /** In use, held by the clerk. */
+  printer: SeededAsset;
+  /** Under repair, held by nobody, with a warranty that ends in ten days. */
+  ups: SeededAsset;
+  /** In use, held by Accounts as a whole. */
+  scanner: SeededAsset;
+  disposed: SeededAsset;
+  withdrawn: SeededAsset;
 }
 
 export interface Post {
@@ -70,7 +108,7 @@ export interface Desk {
   finance: { id: string; name: string };
   records: { id: string; name: string };
   headOffice: { id: string; name: string };
-  laptop: { assetNumber: string; description: string };
+  laptop: { id: string; assetNumber: string; description: string };
   /** In store, held by nobody: only found by searching the register. */
   projector: { assetNumber: string; description: string };
 }
@@ -217,6 +255,7 @@ export async function seed(baseUrl: string): Promise<Seed> {
 
   const desk = await seedDesk(baseUrl, tag, institution, accept, person);
   const post = await seedPost(baseUrl, tag, institution, accept, person);
+  const store = await seedStore(baseUrl, tag, institution, accept, person);
 
   const result: Seed = {
     tag,
@@ -235,6 +274,7 @@ export async function seed(baseUrl: string): Promise<Seed> {
     caseTitle,
     desk,
     post,
+    store,
   };
   mkdirSync(path.dirname(STATE_FILE), { recursive: true });
   writeFileSync(STATE_FILE, JSON.stringify(result, null, 2));
@@ -318,7 +358,7 @@ async function seedDesk(
     finance: { id: finance.id, name: "Finance Division" },
     records: { id: records.id, name: "Records Room" },
     headOffice: { id: headOffice.id, name: "Head Office" },
-    laptop: { assetNumber: laptop.assetNumber, description: laptop.description },
+    laptop: { id: laptop.id, assetNumber: laptop.assetNumber, description: laptop.description },
     projector: { assetNumber: projector.assetNumber, description: projector.description },
   };
 }
@@ -402,5 +442,133 @@ async function seedPost(
     branch: { id: branch.id, name: "Kandy District Office" },
     desktop: { assetNumber: desktop.assetNumber, description: desktop.description },
     repair: { id: repair.id, caseNumber: repair.caseNumber, title },
+  };
+}
+
+/** A day some days from today, as the backend writes days. In Sri Lanka's time, like the backend. */
+function dayFromToday(days: number): string {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Colombo" }).format(new Date());
+  const [year, month, date] = today.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, date + days)).toISOString().slice(0, 10);
+}
+
+/** A small institution with a register to look at: what the tests about assets start from. */
+async function seedStore(
+  baseUrl: string,
+  tag: string,
+  institution: (code: string, name: string, administrator: Person) => Promise<{ id: string; code: string; name: string }>,
+  accept: (token: string) => Promise<unknown>,
+  person: (name: string, displayName: string) => Person,
+): Promise<Store> {
+  const admin = person("store.admin", "Deepika Samarasinghe");
+  const officer = person("store.officer", "Chamara Liyanage");
+  const keeper = person("store.keeper", "Nadeesha Ekanayake");
+  const manager = person("store.manager", "Rohan Wickramasinghe");
+  const clerk = person("store.clerk", "Thilini Amarasekara");
+
+  const created = await institution(`E2A${tag}`, `Department of Archives ${tag}`, admin);
+  const base = `/institutions/${created.id}`;
+  const asAdmin = new Session(baseUrl);
+  await asAdmin.signIn(admin.email, PASSWORD);
+
+  const accounts = await asAdmin.call<Created>("POST", `${base}/departments`, { code: "ACC", name: "Accounts Branch" });
+  const administration = await asAdmin.call<Created>("POST", `${base}/departments`, {
+    code: "ADM",
+    name: "Administration Branch",
+  });
+  const headOffice = await asAdmin.call<Created>("POST", `${base}/locations`, {
+    code: "HQ",
+    name: "Head Office",
+    type: "HEAD_OFFICE",
+  });
+  const branch = await asAdmin.call<Created>("POST", `${base}/locations`, {
+    code: "GLE",
+    name: "Galle District Office",
+    type: "DISTRICT_OFFICE",
+  });
+
+  const join = async (who: Person, role: string, placement: { departmentId?: string; locationId?: string } = {}) => {
+    const invited = await asAdmin.call<Invited>("POST", `${base}/members/invitations`, {
+      email: who.email,
+      displayName: who.displayName,
+      roles: [role],
+      ...placement,
+    });
+    await accept(invited.token);
+    return invited.membershipId;
+  };
+  await join(officer, "IT_OFFICER", { locationId: headOffice.id });
+  await join(keeper, "ASSET_MANAGER", { locationId: headOffice.id });
+  await join(manager, "DEPARTMENT_MANAGER", { departmentId: accounts.id, locationId: headOffice.id });
+  const clerkId = await join(clerk, "STAFF", { departmentId: accounts.id, locationId: headOffice.id });
+
+  const asOfficer = new Session(baseUrl);
+  await asOfficer.signIn(officer.email, PASSWORD);
+  const enter = (asset: Record<string, unknown>) =>
+    asOfficer.call<Asset>("POST", `${base}/assets`, { locationId: headOffice.id, ...asset });
+  const picked = ({ id, assetNumber, description }: Asset): SeededAsset => ({ id, assetNumber, description });
+
+  const inventoryNumber = `ARC/INV/${tag}/001`;
+  const monitor = await enter({
+    category: "MONITOR",
+    description: `Samsung 24-inch monitor ${tag}`,
+    inventoryNumber,
+    serialNumber: `SN-MON-${tag}`,
+  });
+  const printer = await enter({
+    category: "PRINTER",
+    description: `HP LaserJet printer ${tag}`,
+    serialNumber: `SN-PRN-${tag}`,
+    purchasedOn: dayFromToday(-400),
+    supplier: "Metropolitan Office (Pvt) Ltd",
+    purchaseCost: 96500,
+    warrantyUntil: dayFromToday(330),
+  });
+  await asOfficer.call("PUT", `${base}/assets/${printer.id}/assignment`, {
+    holderMembershipId: clerkId,
+    departmentId: accounts.id,
+    assignedOn: dayFromToday(-30),
+  });
+  const ups = await enter({
+    category: "UPS",
+    description: `APC Back-UPS ${tag}`,
+    serialNumber: `SN-UPS-${tag}`,
+    purchasedOn: dayFromToday(-720),
+    warrantyUntil: dayFromToday(10),
+  });
+  await asOfficer.call("PUT", `${base}/assets/${ups.id}/status`, { status: "UNDER_REPAIR", note: "The battery no longer holds." });
+  const scanner = await enter({
+    category: "SCANNER",
+    description: `Canon flatbed scanner ${tag}`,
+    serialNumber: `SN-SCN-${tag}`,
+  });
+  await asOfficer.call("PUT", `${base}/assets/${scanner.id}/assignment`, { departmentId: accounts.id });
+  const disposed = await enter({ category: "DESKTOP", description: `Old desktop computer ${tag}` });
+  await asOfficer.call("POST", `${base}/assets/${disposed.id}/dispose`, {
+    disposedOn: dayFromToday(-3),
+    method: "CONDEMNED",
+    reason: "Beyond economical repair, as the board of survey found.",
+    reference: "ARC/BOS/2026/07",
+  });
+  const withdrawn = await enter({ category: "MONITOR", description: `Monitor entered twice ${tag}` });
+  await asOfficer.call("POST", `${base}/assets/${withdrawn.id}/withdraw`, { reason: "The same monitor was entered twice." });
+
+  return {
+    institution: created,
+    admin,
+    officer,
+    keeper,
+    manager,
+    clerk,
+    accounts: { id: accounts.id, name: "Accounts Branch" },
+    administration: { id: administration.id, name: "Administration Branch" },
+    headOffice: { id: headOffice.id, name: "Head Office" },
+    branch: { id: branch.id, name: "Galle District Office" },
+    monitor: { ...picked(monitor), inventoryNumber },
+    printer: picked(printer),
+    ups: picked(ups),
+    scanner: picked(scanner),
+    disposed: picked(disposed),
+    withdrawn: picked(withdrawn),
   };
 }

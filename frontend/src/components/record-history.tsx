@@ -5,23 +5,30 @@ import { ErrorState } from "@/components/states/error-state";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, withFriendlyDays } from "@/lib/format";
 import { useWorkspace } from "@/lib/institutions/workspace";
 import { useT } from "@/lib/messages";
+import type { RecordKind } from "@/lib/query-keys";
 import { describeHistoryEntry, useRecordHistory, type HistoryWords } from "@/lib/record-history";
 
 /**
- * Everything that happened to a letter or a transfer, oldest first, each entry a sentence:
+ * Everything that happened to a letter, a transfer or an asset's entry, oldest first, each entry a sentence:
  * who did what, and when, with what was noted along with it.
  */
 export function RecordHistory({
   kind,
   id,
   words,
+  friendlyDays = false,
 }: {
-  kind: "letters" | "transfers";
+  kind: RecordKind;
   id: string;
   words: HistoryWords & { title: string; loadFailed: string; showMore: string };
+  /**
+   * The notes were partly written by the backend, with days as `2026-12-19`: show those
+   * the way the rest of the app writes days.
+   */
+  friendlyDays?: boolean;
 }) {
   const t = useT();
   const { institutionId } = useWorkspace();
@@ -62,7 +69,7 @@ export function RecordHistory({
                     </p>
                     {line.note && (
                       <p className="border-l-2 border-border pl-3 text-sm leading-relaxed break-words whitespace-pre-wrap text-muted-foreground">
-                        {line.note}
+                        {friendlyDays ? withFriendlyDays(line.note) : line.note}
                       </p>
                     )}
                   </div>

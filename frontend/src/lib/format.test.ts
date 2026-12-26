@@ -2,15 +2,18 @@ import { describe, expect, it } from "vitest";
 
 import {
   badgeCount,
+  daysBetween,
   firstName,
   formatDate,
   formatDateTime,
   formatDay,
+  formatRupees,
   initials,
   isDay,
   partOfDay,
   timeAgo,
   todayAsDay,
+  withFriendlyDays,
 } from "./format";
 
 describe("initials", () => {
@@ -113,5 +116,44 @@ describe("days without a time", () => {
   it("takes today from the clock of the person, not from another time zone", () => {
     expect(todayAsDay(new Date(2026, 11, 5, 0, 30))).toBe("2026-12-05");
     expect(todayAsDay(new Date(2027, 0, 1, 23, 59))).toBe("2027-01-01");
+  });
+});
+
+describe("money", () => {
+  it("writes rupees with two decimals and commas", () => {
+    expect(formatRupees(185000)).toBe("Rs. 185,000.00");
+    expect(formatRupees(1250.5)).toBe("Rs. 1,250.50");
+    expect(formatRupees(0)).toBe("Rs. 0.00");
+  });
+
+  it("writes nothing for no amount", () => {
+    expect(formatRupees(null)).toBe("");
+    expect(formatRupees(undefined)).toBe("");
+    expect(formatRupees(Number.NaN)).toBe("");
+  });
+});
+
+describe("days inside a sentence", () => {
+  it("writes every day the way the rest of the app does", () => {
+    expect(withFriendlyDays("Held by Nimal Perera from 2026-12-05 to 2026-12-19")).toBe(
+      "Held by Nimal Perera from 5 December 2026 to 19 December 2026",
+    );
+  });
+
+  it("leaves alone what is not a real day, and sentences without one", () => {
+    expect(withFriendlyDays("Order 2026-02-30 arrived")).toBe("Order 2026-02-30 arrived");
+    expect(withFriendlyDays("Replaced the power supply")).toBe("Replaced the power supply");
+  });
+
+  it("counts the days from one day to another", () => {
+    expect(daysBetween("2026-12-20", "2026-12-20")).toBe(0);
+    expect(daysBetween("2026-12-20", "2027-01-19")).toBe(30);
+    expect(daysBetween("2026-12-20", "2026-12-19")).toBe(-1);
+    expect(daysBetween("2028-02-28", "2028-03-01")).toBe(2);
+  });
+
+  it("does not count from or to something that is not a day", () => {
+    expect(daysBetween("2026-12-20", "soon")).toBeNull();
+    expect(daysBetween("", "2026-12-20")).toBeNull();
   });
 });

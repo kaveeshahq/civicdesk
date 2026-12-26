@@ -31,7 +31,9 @@ test.describe("on a phone", () => {
     await menu.getByRole("link", { name: "My equipment" }).click();
     await expect(page).toHaveURL(new RegExp(`/i/${seed.institution.id}/assets$`));
     await expect(menu).toBeHidden();
-    await expect(page.getByRole("heading", { name: "My equipment is on its way" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "My equipment" })).toBeVisible();
+    await expect(page.getByText("Nothing is in your care")).toBeVisible();
+    expect(await fitsTheScreen(page)).toBe(true);
 
     await page.getByTestId("notification-bell").click();
     await expect(page.getByRole("dialog").getByRole("heading", { name: "Notifications", exact: true })).toBeVisible();
@@ -329,5 +331,92 @@ test.describe("letters and transfers on a phone", () => {
     await expect(seen(page.getByRole("button", { name: "Ask for a transfer" }))).toHaveCount(0);
     expect(await fitsTheScreen(page)).toBe(true);
     await snap(page, "mobile-case-staff-transfers");
+  });
+});
+
+test.describe("assets on a phone", () => {
+  const store = seed.store;
+  const base = `/i/${store.institution.id}`;
+  const seen = (locator: Locator) => locator.filter({ visible: true });
+
+  test("whoever keeps the register finds, enters and gives out equipment", async ({ page }) => {
+    await signInFromStart(page, store.keeper.email);
+    await expect(page.getByTestId("number-assets-in-register")).not.toHaveText("");
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-home-asset-manager");
+
+    await page.goto(`${base}/assets`);
+    await expect(seen(page.getByTestId("asset-row")).first()).toBeVisible();
+    expect(await fitsTheScreen(page)).toBe(true);
+    await seen(page.getByRole("button", { name: "More filters" })).click();
+    await expect(seen(page.getByRole("combobox", { name: "Warranty" }))).toBeVisible();
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-assets");
+
+    await seen(page.getByRole("button", { name: "Enter equipment" })).first().click();
+    const form = page.getByRole("dialog", { name: "Enter equipment" });
+    const name = `Lenovo ThinkCentre desktop, entered on a phone ${seed.tag}`;
+    await form.getByLabel("What kind of equipment?").selectOption({ label: "Desktop computer" });
+    await form.getByLabel("Make and model").fill(name);
+    await form.getByLabel("Where is it kept?").selectOption({ label: store.headOffice.name });
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-asset-form");
+    await expect(form.getByRole("button", { name: "Enter in register" })).toBeInViewport();
+    await form.getByRole("button", { name: "Enter in register" }).click();
+    await expect(form).toBeHidden();
+
+    // Its page: who has it comes first, and the steps are within reach.
+    await expect(page.getByRole("heading", { level: 1, name }).filter({ visible: true })).toBeVisible();
+    await expect(seen(page.getByTestId("whereabouts"))).toContainText("Nobody holds it.");
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-asset-detail");
+
+    await seen(page.getByRole("button", { name: "Give to someone" })).click();
+    const giving = page.getByRole("dialog", { name: /Give AST-.* to someone/ });
+    await giving.getByRole("radio", { name: /A department as a whole/ }).check();
+    await giving.getByRole("combobox", { name: /^Department/ }).selectOption({ label: store.administration.name });
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-asset-give");
+    await expect(giving.getByRole("button", { name: "Give", exact: true })).toBeInViewport();
+    await giving.getByRole("button", { name: "Give", exact: true }).click();
+    await expect(giving).toBeHidden();
+    await expect(seen(page.getByTestId("whereabouts"))).toContainText(`It is with ${store.administration.name}.`);
+    await expect(seen(page.getByTestId("asset-story"))).toBeVisible();
+    expect(await fitsTheScreen(page)).toBe(true);
+
+    await seen(page.getByRole("button", { name: "More actions" })).click();
+    await expect(page.getByRole("menuitem", { name: "Record disposal" })).toBeVisible();
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-asset-actions");
+    // A mistake made on the way is withdrawn again, so the register is left as it was found.
+    await page.getByRole("menuitem", { name: "Withdraw entry" }).click();
+    const withdrawing = page.getByRole("alertdialog", { name: /Withdraw AST-.*\?/ });
+    await withdrawing.getByLabel("Why was it a mistake?").fill("Entered only to try the phone.");
+    expect(await fitsTheScreen(page)).toBe(true);
+    await withdrawing.getByRole("button", { name: "Withdraw the entry" }).click();
+    await expect(withdrawing).toBeHidden();
+    await expect(seen(page.getByText("This entry was withdrawn"))).toBeVisible();
+    expect(await fitsTheScreen(page)).toBe(true);
+  });
+
+  test("a member of staff sees the equipment in their care", async ({ page }) => {
+    await signInFromStart(page, store.clerk.email);
+    await expect(seen(page.getByTestId("your-equipment"))).toContainText(store.printer.description);
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-home-staff-equipment");
+
+    await page.goto(`${base}/assets`);
+    await expect(seen(page.getByTestId("held-asset"))).toHaveCount(1);
+    await expect(seen(page.getByRole("button", { name: /Report a problem with/ }))).toBeVisible();
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-my-equipment");
+  });
+
+  test("a department's manager sees what the department holds", async ({ page }) => {
+    await signInFromStart(page, store.manager.email);
+    await page.goto(`${base}/assets`);
+    await expect(seen(page.getByTestId("department-equipment")).getByTestId("held-asset")).toHaveCount(2);
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-my-equipment-department");
   });
 });

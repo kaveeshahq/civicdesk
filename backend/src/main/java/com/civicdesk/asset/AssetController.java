@@ -88,8 +88,10 @@ class AssetController {
 			+ " condition, the location they are kept at, whether they are under warranty, the member or the"
 			+ " department that holds them, whether anybody holds them at all, or by text in the asset number, the"
 			+ " description, the inventory or serial number, the supplier, the purchase reference or the name of"
-			+ " a holder who is not a member.")
+			+ " a holder who is not a member. inRegister=true leaves out what was disposed of and the entries"
+			+ " withdrawn as mistakes.")
 	public PagedModel<AssetView> list(@RequestParam(required = false) AssetStatus status,
+			@RequestParam(defaultValue = "false") boolean inRegister,
 			@RequestParam(required = false) AssetCategory category,
 			@RequestParam(required = false) AssetCondition condition, @RequestParam(required = false) UUID locationId,
 			@RequestParam(required = false) WarrantyState warranty,
@@ -97,8 +99,8 @@ class AssetController {
 			@RequestParam(required = false) UUID departmentId, @RequestParam(required = false) Boolean assigned,
 			@RequestParam(required = false) String q,
 			@PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
-		return new PagedModel<>(this.assets.search(new AssetFilter(status, category, condition, locationId, warranty,
-				holderMembershipId, departmentId, assigned, q), pageable));
+		return new PagedModel<>(this.assets.search(new AssetFilter(status, inRegister, category, condition, locationId,
+				warranty, holderMembershipId, departmentId, assigned, q), pageable));
 	}
 
 	@GetMapping("/mine")

@@ -42,6 +42,12 @@ export interface TransferForCase {
   start: TransferStart;
 }
 
+/** The asset a new transfer is asked for from its own page: what it is, and where it is kept. */
+export interface TransferForAsset {
+  equipment: ChosenEquipment;
+  start: TransferStart;
+}
+
 /**
  * Asks for a transfer, or corrects one. It asks for what a handover note says: the item,
  * what goes with it, why, and from where to where. What can no longer be changed is shown
@@ -52,6 +58,7 @@ export function TransferFormSheet({
   onClose,
   existing,
   forCase = null,
+  forAsset = null,
   onSaved,
 }: {
   open: boolean;
@@ -59,6 +66,7 @@ export function TransferFormSheet({
   /** The transfer to correct, or null to ask for a new one. */
   existing: Transfer | null;
   forCase?: TransferForCase | null;
+  forAsset?: TransferForAsset | null;
   onSaved: (saved: Transfer, requested: boolean) => void;
 }) {
   const t = useT();
@@ -73,14 +81,14 @@ export function TransferFormSheet({
   const [formError, setFormError] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
   const [equipment, setEquipment] = useState<ChosenEquipment | null>(
-    existing ? chosenFrom(existing) : (forCase?.equipment ?? null),
+    existing ? chosenFrom(existing) : (forCase?.equipment ?? forAsset?.equipment ?? null),
   );
   const fixed = current ? routeFixed(current) : null;
   // Once the item has left the register follows its asset; a return carries the asset it came with.
   const assetFixed = current !== null && (current.returnOf !== null || hasLeft(current.status));
   const form = useForm<TransferValues>({
     resolver: zodResolver(transferSchema(t, fixed === null)),
-    defaultValues: transferFormValues(existing, forCase?.start),
+    defaultValues: transferFormValues(existing, forCase?.start ?? forAsset?.start),
   });
   const { errors, isDirty } = form.formState;
 
