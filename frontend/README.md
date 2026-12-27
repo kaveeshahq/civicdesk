@@ -4,7 +4,7 @@ The web application people use: a Next.js app that talks to the CivicDesk backen
 no data and no rules of its own. Every permission is decided by the backend; the app only
 avoids showing what a person may not do.
 
-## What is here so far (Phases 9A to 9F-2)
+## What is here so far (Phases 9A to 9G-1)
 
 - Signing in and out
 - Accepting an invitation (choosing a password, or joining with an account you already have)
@@ -97,6 +97,17 @@ avoids showing what a person may not do.
   equipment; the case shows its requests, and an asset bought on a request links back to it.
   The home page counts what waits for a decision for those who decide, and what is to be
   ordered and on order for those who look after procurement
+- **Reports:** one page with a tab per report: Cases, Repair times, Breakdowns, Workload,
+  Assets and Maintenance. A person gets only the tabs their role opens, and a Department
+  Manager gets their own department, which the page says ("For Records Branch"). The period
+  is one click ("Last 30 days", "Last 90 days", "This year", "Last 12 months") or two days
+  chosen by hand; a department and a location narrow a report where it takes them. All of
+  it is kept in the address, so a link shows someone else the same numbers. Each report
+  reads top to bottom: headline numbers with what was counted in plain words, bar charts
+  with the number written at the end of every bar, and the same numbers as a table. A
+  report with nothing in it says so instead of drawing empty charts, and a time that does
+  not exist is a dash, not a zero. "Most repaired equipment" links to the asset. "Download
+  as CSV" gives the report on screen as a file, with the same period and narrowing
 
 People who may only look (an IT Officer at the people, everyone at the departments and
 locations) get the same screens without the buttons. A member of staff sees a simpler case
@@ -197,6 +208,12 @@ npm run e2e
   blocked and says why, rejecting, taking back, cancelling, starting from a case and from
   an asset, a manager's own request, the home numbers leading to their lists, and staff
   and another institution kept out.
+  For reports they read an institution whose numbers are known: every report for the
+  administrator, the two about the register for an Asset Manager, their own department
+  without money for a Department Manager, and a plain refusal for a manager placed in no
+  department; a period chosen by hand, one that cannot be and one that is too long; an
+  empty period; narrowing that survives a reload; the CSV file with the numbers of the
+  screen; and staff and another institution kept out.
 - They wait patiently (up to 25 seconds for one thing to appear). Everything runs on one
   computer next to the browser, and when memory is short any part can freeze for a few seconds.
 
@@ -218,6 +235,8 @@ src/components/problems/  the problem form, the progress line, corrective action
 src/components/procurement/ the request form with its rows, quotations and their scans, the
                           decision box, items and the asset register, order and delivery,
                           the requests of a case
+src/components/reports/   the bar chart, headline numbers, the table under a chart, and one
+                          file per report
 src/components/timeline.tsx  what happened so far, for incidents, problems and procurement
 src/components/detail.tsx the pieces every record's page is made of
 src/components/forms/     the side panel for forms, labelled fields, "someone else changed this"
@@ -235,6 +254,8 @@ src/lib/incidents/        incidents: requests, form checks, rules, the "how thin
 src/lib/problems/         problems and their actions: requests, form checks, rules
 src/lib/procurement/      procurement: requests, form checks, who may do what where it
                           stands, what blocks a step, adding up, the "how things stand" sentence
+src/lib/reports/          reports: requests, which reports a role gets, what a period is,
+                          how a report's lines become the rows of a chart
 src/lib/timeline.ts       how a timeline entry is said in a sentence
 src/lib/messages/en.ts    every text a person can read
 src/lib/navigation.ts     which menu entries a set of permissions gives
@@ -301,6 +322,20 @@ A few things worth knowing before changing something:
   a request, which stay for whoever works on it at every stage.
 - **The files box takes its limit from where it is used:** 20 files for a letter or a
   transfer, 5 for a quotation.
+- **A report is counted by the backend; the app only draws it.** Which tabs a role gets,
+  what a period stands for and how lines become bars is in `src/lib/reports/rules.ts`. A
+  report's lines bring a name along, but where the app has its own word for a stage or a
+  kind ("Request for help") that word is used, so a report reads like every other screen.
+- **A chart never stands alone.** `ChartCard` (`src/components/reports/figures.tsx`) puts
+  the same numbers in a table under it; to a screen reader the drawing is one picture with
+  a name, and the table is where the numbers are read. Where the bars already say
+  everything (three fixed bars), the table is there for screen readers only.
+- **The chart colours are `--series-1` and `--series-2` in `src/app/globals.css`,** set for
+  light and for dark. They were checked to stay apart for colour-blind readers on the
+  card's background; check again before changing them. Text on a chart uses the text
+  colours, never a bar's colour.
+- **Each report has its own piece of the page** (`key={report}`): the numbers of one report
+  must never be handed to the drawing of another while the next one is counted.
 - **A button with a longer hidden name must still contain its visible words** ("Take off"
   → "Take off IT-2026-0001"), or voice control cannot find it. The accessibility check
   fails otherwise.

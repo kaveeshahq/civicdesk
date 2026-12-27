@@ -914,3 +914,130 @@ export interface Quotation {
   version: number;
   createdAt: string;
 }
+
+// --- reports -------------------------------------------------------------------------------
+
+/** The days a report covers, both included. */
+export interface ReportPeriod {
+  from: string;
+  to: string;
+}
+
+export interface ReportUnit {
+  id: string;
+  code: string;
+  name: string;
+}
+
+/** What a report was narrowed to; `null` means "not narrowed". */
+export interface ReportScope {
+  department: ReportUnit | null;
+  location: ReportUnit | null;
+}
+
+/** A line of a report: `key` is for programs, `name` for people. Both are null for records that have none. */
+export interface ReportLine {
+  key: string | null;
+  name: string | null;
+}
+
+export interface CountLine extends ReportLine {
+  count: number;
+}
+
+export interface CaseLine extends ReportLine {
+  opened: number;
+  closed: number;
+  openNow: number;
+}
+
+export interface CaseReport {
+  period: ReportPeriod;
+  scope: ReportScope;
+  totals: { opened: number; closed: number; openNow: number };
+  /** The cases open now, by the stage they are at. */
+  byStatus: CountLine[];
+  byType: CaseLine[];
+  byCategory: CaseLine[];
+  byPriority: CaseLine[];
+  byDepartment: CaseLine[];
+  byLocation: CaseLine[];
+  /** The cases open now, by how long ago they were reported. */
+  openByAge: { underSevenDays: number; sevenToThirtyDays: number; overThirtyDays: number };
+}
+
+/** How long repairs took, in days with one decimal. The three figures are null when none was closed. */
+export interface TurnaroundFigures {
+  closed: number;
+  averageDays: number | null;
+  medianDays: number | null;
+  longestDays: number | null;
+}
+
+export interface TurnaroundLine extends ReportLine, TurnaroundFigures {}
+
+export interface TurnaroundReport {
+  period: ReportPeriod;
+  scope: ReportScope;
+  overall: TurnaroundFigures;
+  byCategory: TurnaroundLine[];
+}
+
+export interface BreakdownReport {
+  period: ReportPeriod;
+  scope: ReportScope;
+  /** Equipment repairs reported in the period, leaving out those that were cancelled. */
+  repairs: number;
+  byCategory: CountLine[];
+  byDepartment: CountLine[];
+  byLocation: CountLine[];
+  /** The ten assets named most often, the most first. */
+  mostRepaired: { asset: { id: string; assetNumber: string; description: string | null }; repairs: number }[];
+}
+
+export interface WorkloadLine {
+  member: { membershipId: string; displayName: string; active: boolean };
+  openNow: number;
+  closed: number;
+  averageDaysToClose: number | null;
+}
+
+export interface WorkloadReport {
+  period: ReportPeriod;
+  members: WorkloadLine[];
+  unassigned: { openNow: number; closed: number };
+}
+
+export interface AssetLine extends ReportLine {
+  assets: number;
+  /** Null for a reader who is not shown money. */
+  purchaseValue: number | null;
+}
+
+export interface AssetReport {
+  asOf: string;
+  scope: ReportScope;
+  totals: { inRegister: number; disposed: number; purchaseValue: number | null; withoutCost: number | null };
+  byStatus: AssetLine[];
+  byCategory: AssetLine[];
+  byCondition: AssetLine[];
+  byDepartment: AssetLine[];
+  byLocation: AssetLine[];
+  /** Null for a reader who is not shown warranties. */
+  warranty: { soonDays: number; expired: number; endingSoon: number; later: number; notRecorded: number } | null;
+}
+
+export interface MaintenanceLine extends ReportLine {
+  records: number;
+  cost: number | null;
+}
+
+export interface MaintenanceReport {
+  period: ReportPeriod;
+  scope: ReportScope;
+  totals: { records: number; cost: number | null; withoutCost: number };
+  byKind: MaintenanceLine[];
+  byCategory: MaintenanceLine[];
+  byDepartment: MaintenanceLine[];
+  byLocation: MaintenanceLine[];
+}

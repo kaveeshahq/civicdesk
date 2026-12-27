@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { callApi, fitsTheScreen, invitationUrl, PASSWORD, signInFromStart, snap } from "./helpers";
 import { loadSeed } from "./seed";
@@ -740,5 +740,76 @@ test.describe("procurement on a phone", () => {
     await expect(seen(page.getByTestId("procurement-ended"))).toContainText("Arrived in good order.");
     expect(await fitsTheScreen(page)).toBe(true);
     await snap(page, "mobile-procurement-closed");
+  });
+});
+
+test.describe("reports on a phone", () => {
+  const tally = seed.tally;
+  const base = `/i/${tally.institution.id}`;
+  const seen = (locator: Locator) => locator.filter({ visible: true });
+  const report = (page: Page) => seen(page.getByTestId("report"));
+  const tabs = (page: Page) => seen(page.getByRole("navigation", { name: "Reports" }));
+
+  async function counted(page: Page) {
+    await expect(report(page)).toHaveAttribute("aria-busy", "false");
+  }
+
+  test("every report fits, and its numbers are read in the table under the chart", async ({ page }) => {
+    test.setTimeout(240_000);
+    await signInFromStart(page, tally.admin.email);
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await page.getByRole("dialog", { name: "Menu" }).getByRole("link", { name: "Reports" }).click();
+    await expect(seen(page.getByRole("heading", { level: 1, name: "Reports" }))).toBeVisible();
+    await counted(page);
+
+    await expect(seen(page.getByTestId("figure-opened"))).toContainText("4");
+    await expect(report(page).getByTestId("chart").locator("svg")).toHaveCount(3);
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-report-cases");
+
+    // The tabs do not all fit: the row scrolls sideways, and the page does not.
+    for (const [name, charts] of [
+      ["Repair times", 1],
+      ["Breakdowns", 1],
+      ["Workload", 1],
+      ["Assets", 2],
+      ["Maintenance", 1],
+    ] as const) {
+      await tabs(page).getByRole("link", { name }).click();
+      await expect(tabs(page).getByRole("link", { name })).toHaveAttribute("aria-current", "page");
+      await counted(page);
+      await expect(report(page).getByTestId("chart").locator("svg")).toHaveCount(charts);
+      expect(await fitsTheScreen(page), name).toBe(true);
+      await snap(page, `mobile-report-${name.toLowerCase().replace(" ", "-")}`);
+    }
+
+    // A wide table is still all there.
+    await tabs(page).getByRole("link", { name: "Assets" }).click();
+    await counted(page);
+    await seen(page.getByRole("group", { name: "Split by" })).getByRole("button", { name: "Location" }).click();
+    const table = report(page).getByRole("region", { name: "Assets, by location: the numbers" });
+    await expect(table.getByRole("row", { name: "Kandy District Office 1 25% Rs. 285,000.50", exact: true })).toBeVisible();
+    await seen(page.getByRole("group", { name: "Show" })).getByRole("button", { name: "Purchase value" }).click();
+    await expect(report(page).getByTestId("chart").first().locator("svg")).toBeVisible();
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-report-assets-value");
+
+    // Days chosen by hand, and what is wrong with them, fit as well.
+    await tabs(page).getByRole("link", { name: "Cases" }).click();
+    await seen(page.getByRole("group", { name: "Period" })).getByRole("button", { name: "Choose days" }).click();
+    await seen(page.getByLabel("To", { exact: true })).fill(dayFromToday(-60));
+    await expect(page.getByRole("alert").filter({ hasText: "The last day is before the first day." })).toBeVisible();
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-report-period-wrong");
+  });
+
+  test("a department's manager is told whose numbers they see", async ({ page }) => {
+    await signInFromStart(page, tally.manager.email);
+    await page.goto(`${base}/reports`);
+    await counted(page);
+    await expect(report(page).getByText(`For ${tally.records.name}`, { exact: true })).toBeVisible();
+    await expect(seen(page.getByTestId("figure-opened"))).toContainText("2");
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-report-manager");
   });
 });

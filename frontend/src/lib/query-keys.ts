@@ -38,6 +38,8 @@ export const queryKeys = {
   myEquipment: (institutionId: string) => ["institution", institutionId, "assets", "mine"] as const,
   assetSearch: (institutionId: string, text: string) => ["institution", institutionId, "assets", "search", text] as const,
   overview: (institutionId: string) => ["institution", institutionId, "overview"] as const,
+  report: (institutionId: string, report: string, query: object) =>
+    ["institution", institutionId, "report", report, query] as const,
 
   /** Under "cases", so that anything that touches a case refreshes them too. */
   caseLetters: (institutionId: string, caseId: string) =>

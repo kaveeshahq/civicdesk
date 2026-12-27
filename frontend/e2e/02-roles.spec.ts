@@ -36,13 +36,13 @@ test.describe("the menu shows only what a person may do", () => {
   });
 
   test("a section that is not built yet says so, instead of leading nowhere", async ({ page }) => {
-    await signInFromStart(page, seed.officer.email);
-    await page.getByRole("navigation", { name: "Main menu" }).getByRole("link", { name: "Reports" }).click();
+    await signInFromStart(page, seed.admin.email);
+    await page.getByRole("navigation", { name: "Main menu" }).getByRole("link", { name: "Audit log" }).click();
 
-    await expect(page).toHaveURL(new RegExp(`/i/${seed.institution.id}/reports$`));
-    await expect(page.getByRole("heading", { name: "Reports is on its way" })).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/i/${seed.institution.id}/audit-log$`));
+    await expect(page.getByRole("heading", { name: "Audit log is on its way" })).toBeVisible();
     await expect(
-      page.getByRole("navigation", { name: "Main menu" }).getByRole("link", { name: "Reports" }),
+      page.getByRole("navigation", { name: "Main menu" }).getByRole("link", { name: "Audit log" }),
     ).toHaveAttribute("aria-current", "page");
   });
 

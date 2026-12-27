@@ -1598,3 +1598,52 @@ Worked out while building 9F-2 (procurement):
   delivery cannot be corrected once recorded; suppliers are typed in, there is no supplier
   register; a quotation holds 5 files, a request 20 quotations and 50 rows; reports about
   procurement come in 9G.
+
+Worked out while building 9G-1 (reports):
+
+- **A correction first: there are no reports about procurement, incidents or letters.** The
+  line above, and the plan for 9F, promised them for 9G. The backend never had them (they
+  were left out in 8F, see section 27), and the backend stays unchanged in 9G. The screen
+  shows the six reports that exist, and the home page keeps showing the overview.
+- **The last 30 days are asked for by sending nothing.** That is the backend's own default,
+  so its calendar (Sri Lanka) decides what "today" is. "Last 90 days", "This year" and "Last
+  12 months" (365 days, the backend takes 366 at most) send two days worked out from the
+  day on the reader's computer. Days chosen by hand start at the days on screen; a period
+  that ends before it begins or is longer than a year is said next to the fields and never
+  sent.
+- **Everything that shapes a report is in the address:** `report`, `period`, `from`, `to`,
+  `department`, `location`, `by` (the split) and `measure`. Changing tab keeps the period
+  and the narrowing and drops the split, which means nothing to the next report.
+- **A reader kept to their department is never asked which department.** The filter is not
+  shown and a `department` in the address is not sent on: the backend would refuse it
+  (`report.other-department`) instead of swapping it for their own. The page says whose
+  numbers they are with what the report itself answers in `scope`.
+- **One split at a time.** A report comes with its numbers split five ways; the screen
+  draws one, chosen under "Split by", instead of five charts in a row. A split the report
+  is already narrowed to is not offered: one department has one line by department.
+- **A chart draws ten bars at most;** what is left is added up into "All others (4)". The
+  table under it lists every line.
+- **A zero gets a sliver and its "0".** A row without a bar and without a number looks like
+  a mistake. A report that is empty altogether is said in words instead, without a row of
+  zeros.
+- **Money is short at the end of a bar ("Rs. 96.5K") and exact in the table.** The assets
+  and maintenance charts can be measured by how many or by what they cost; the choice is
+  only offered to a reader who is shown money.
+- **Workload gathers "Not given to anyone" as a line of its own,** next to the people: that
+  work is somebody's to hand out. The headline "Closed" counts those cases too.
+- **The words on screen are the app's, the words in the file are the backend's.** A CSV
+  file says "Service request" where the screen says "Request for help". The file is the
+  backend's and is not rewritten on the way.
+- **Downloading says so,** with the name of the file, since a browser may save it without
+  showing anything. Every download is written to the audit log by the backend.
+- **Recharts was added now** (planned since 9A, pinned to an exact version). It draws the
+  bars only. Its own keyboard layer is switched off: the picture has one name and the
+  table carries the numbers, which is what a screen reader needs and what the checks test.
+- **The browser tests got an institution of their own for reports,** which no other test
+  touches, so that every number on screen is known: four cases, three repairs, four
+  assets, two maintenance records, and a Department Manager placed in no department.
+- **Known limits:** no report over more than 366 days; no comparison with the period
+  before; no chart over time (the backend gives totals for a period, not a number per
+  week); the split cannot be combined with a second one; the day is the reader's
+  computer's day, so around midnight far from Sri Lanka a quick period can be a day off
+  from the backend's.

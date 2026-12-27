@@ -47,6 +47,34 @@ export interface Seed {
   watch: Watch;
   /** And one for the tests about procurement. */
   depot: Depot;
+  /** And one for the tests about reports: nothing else changes it, so its numbers are known. */
+  tally: Tally;
+}
+
+/**
+ * An institution whose numbers are known: four cases (three repairs, one of them closed),
+ * four assets in the register and one disposed of, and two maintenance records.
+ */
+export interface Tally {
+  institution: { id: string; code: string; name: string };
+  admin: Person;
+  officer: Person;
+  /** Asset Manager. */
+  keeper: Person;
+  /** Department Manager of Records. */
+  manager: Person;
+  /** A Department Manager who was placed in no department. */
+  floating: Person;
+  /** Staff in Records at the head office, with the printer in their care. */
+  clerk: Person;
+  records: { id: string; name: string };
+  finance: { id: string; name: string };
+  headOffice: { id: string; name: string };
+  branch: { id: string; name: string };
+  /** In Records at the head office. Named by two repairs, and it has a cost. */
+  printer: SeededAsset;
+  /** In Finance at the district office. Named by one repair, and it has a cost. */
+  laptop: SeededAsset;
 }
 
 export interface SeededRequest {
@@ -341,6 +369,7 @@ export async function seed(baseUrl: string): Promise<Seed> {
   const store = await seedStore(baseUrl, tag, institution, accept, person);
   const watch = await seedWatch(baseUrl, tag, institution, accept, person);
   const depot = await seedDepot(baseUrl, tag, institution, accept, person);
+  const tally = await seedTally(baseUrl, tag, institution, accept, person);
 
   const result: Seed = {
     tag,
@@ -362,6 +391,7 @@ export async function seed(baseUrl: string): Promise<Seed> {
     store,
     watch,
     depot,
+    tally,
   };
   mkdirSync(path.dirname(STATE_FILE), { recursive: true });
   writeFileSync(STATE_FILE, JSON.stringify(result, null, 2));
@@ -841,6 +871,190 @@ async function seedDepot(
     late,
     rejected,
     supplier,
+  };
+}
+
+/**
+ * An institution that only the tests about reports read. What is counted from it:
+ *
+ * - cases: 4 opened, 1 closed, 3 open now. Records has 2 (one closed), Finance 2.
+ * - repairs: 3 reported (the printer twice, the laptop once), 1 closed the day it was reported.
+ * - work: the IT Officer has 1 open and closed 1; 2 open cases are with no one.
+ * - assets: 4 in the register (Rs. 381,500.50, two without a cost), 1 disposed of.
+ * - maintenance: 2 records, Rs. 4,500.00, one without a cost.
+ */
+async function seedTally(
+  baseUrl: string,
+  tag: string,
+  institution: (code: string, name: string, administrator: Person) => Promise<{ id: string; code: string; name: string }>,
+  accept: (token: string) => Promise<unknown>,
+  person: (name: string, displayName: string) => Person,
+): Promise<Tally> {
+  const admin = person("tally.admin", "Kumari Jayawardena");
+  const officer = person("tally.officer", "Asanka Rajapaksha");
+  const keeper = person("tally.keeper", "Nilmini Fonseka");
+  const manager = person("tally.manager", "Upul Tennakoon");
+  const floating = person("tally.floating", "Geetha Madushani");
+  const clerk = person("tally.clerk", "Sampath Kodikara");
+  const teller = person("tally.teller", "Hiruni Pathirana");
+
+  const created = await institution(`E2R${tag}`, `Department of Census ${tag}`, admin);
+  const base = `/institutions/${created.id}`;
+  const asAdmin = new Session(baseUrl);
+  await asAdmin.signIn(admin.email, PASSWORD);
+
+  const records = await asAdmin.call<Created>("POST", `${base}/departments`, { code: "REC", name: "Records Branch" });
+  const finance = await asAdmin.call<Created>("POST", `${base}/departments`, { code: "FIN", name: "Finance Division" });
+  const headOffice = await asAdmin.call<Created>("POST", `${base}/locations`, {
+    code: "HQ",
+    name: "Head Office",
+    type: "HEAD_OFFICE",
+  });
+  const branch = await asAdmin.call<Created>("POST", `${base}/locations`, {
+    code: "KDY",
+    name: "Kandy District Office",
+    type: "DISTRICT_OFFICE",
+  });
+
+  const join = async (who: Person, role: string, placement: { departmentId?: string; locationId?: string } = {}) => {
+    const invited = await asAdmin.call<Invited>("POST", `${base}/members/invitations`, {
+      email: who.email,
+      displayName: who.displayName,
+      roles: [role],
+      ...placement,
+    });
+    await accept(invited.token);
+    return invited.membershipId;
+  };
+  const officerId = await join(officer, "IT_OFFICER", { locationId: headOffice.id });
+  await join(keeper, "ASSET_MANAGER", { locationId: headOffice.id });
+  await join(manager, "DEPARTMENT_MANAGER", { departmentId: records.id, locationId: headOffice.id });
+  await join(floating, "DEPARTMENT_MANAGER");
+  const clerkId = await join(clerk, "STAFF", { departmentId: records.id, locationId: headOffice.id });
+  const tellerId = await join(teller, "STAFF", { departmentId: finance.id, locationId: branch.id });
+
+  // --- the register
+  const asOfficer = new Session(baseUrl);
+  await asOfficer.signIn(officer.email, PASSWORD);
+  const enter = (asset: Record<string, unknown>) =>
+    asOfficer.call<Asset>("POST", `${base}/assets`, { locationId: headOffice.id, ...asset });
+  const printer = await enter({
+    category: "PRINTER",
+    description: `Brother laser printer ${tag}`,
+    serialNumber: `SN-TPR-${tag}`,
+    purchasedOn: dayFromToday(-400),
+    purchaseCost: 96500,
+    warrantyUntil: dayFromToday(330),
+  });
+  await asOfficer.call("PUT", `${base}/assets/${printer.id}/assignment`, {
+    holderMembershipId: clerkId,
+    departmentId: records.id,
+  });
+  const laptop = await enter({
+    category: "LAPTOP",
+    description: `Lenovo ThinkPad laptop ${tag}`,
+    serialNumber: `SN-TLP-${tag}`,
+    locationId: branch.id,
+    purchasedOn: dayFromToday(-355),
+    purchaseCost: 285000.5,
+    warrantyUntil: dayFromToday(10),
+  });
+  await asOfficer.call("PUT", `${base}/assets/${laptop.id}/assignment`, {
+    holderMembershipId: tellerId,
+    departmentId: finance.id,
+  });
+  await enter({
+    category: "UPS",
+    description: `Prolink UPS ${tag}`,
+    purchasedOn: dayFromToday(-800),
+    warrantyUntil: dayFromToday(-70),
+  });
+  await enter({ category: "MONITOR", description: `LG 22-inch monitor ${tag}` });
+  const old = await enter({ category: "DESKTOP", description: `Worn-out desktop computer ${tag}` });
+  await asOfficer.call("POST", `${base}/assets/${old.id}/dispose`, {
+    disposedOn: dayFromToday(-3),
+    method: "CONDEMNED",
+    reason: "Beyond economical repair, as the board of survey found.",
+    reference: "CEN/BOS/2026/02",
+  });
+
+  await asOfficer.call("POST", `${base}/assets/${printer.id}/maintenance`, {
+    performedOn: dayFromToday(-2),
+    kind: "REPAIR",
+    description: "Replaced the fuser unit.",
+    performedBy: "Metropolitan Office (Pvt) Ltd",
+    cost: 4500,
+  });
+  await asOfficer.call("POST", `${base}/assets/${laptop.id}/maintenance`, {
+    performedOn: dayFromToday(-1),
+    kind: "SERVICE",
+    description: "Cleaned the fan and renewed the thermal paste.",
+    performedBy: "IT Unit",
+  });
+
+  // --- the cases
+  const asClerk = new Session(baseUrl);
+  await asClerk.signIn(clerk.email, PASSWORD);
+  const asTeller = new Session(baseUrl);
+  await asTeller.signIn(teller.email, PASSWORD);
+  const report = (session: Session, details: Record<string, unknown>) =>
+    session.call<{ id: string }>("POST", `${base}/cases`, details);
+
+  const fixed = await report(asClerk, {
+    type: "EQUIPMENT_REPAIR",
+    category: "PRINTER",
+    title: `Printer prints grey pages (${tag})`,
+    description: "Every page comes out with a grey background.",
+    assetId: printer.id,
+    locationId: headOffice.id,
+  });
+  await asOfficer.call("PUT", `${base}/cases/${fixed.id}/assignee`, { membershipId: officerId });
+  await asOfficer.call("POST", `${base}/cases/${fixed.id}/status`, { status: "UNDER_INSPECTION" });
+  await asOfficer.call("POST", `${base}/cases/${fixed.id}/status`, {
+    status: "CLOSED",
+    resolution: "The fuser unit was replaced on site.",
+  });
+  const again = await report(asClerk, {
+    type: "EQUIPMENT_REPAIR",
+    category: "PRINTER",
+    title: `Printer jams on every second page (${tag})`,
+    description: "Paper gets stuck at the back since the repair.",
+    assetId: printer.id,
+    locationId: headOffice.id,
+  });
+  await asOfficer.call("PUT", `${base}/cases/${again.id}/assignee`, { membershipId: officerId });
+  await report(asTeller, {
+    type: "SERVICE_REQUEST",
+    category: "NETWORK",
+    title: `Internet at the counter is very slow (${tag})`,
+    description: "Pages take minutes to open since Monday.",
+    locationId: branch.id,
+  });
+  const hot = await report(asTeller, {
+    type: "EQUIPMENT_REPAIR",
+    category: "COMPUTER",
+    title: `Laptop switches itself off (${tag})`,
+    description: "It gets very hot and then goes dark.",
+    assetId: laptop.id,
+    locationId: branch.id,
+  });
+  await asOfficer.call("POST", `${base}/cases/${hot.id}/status`, { status: "UNDER_INSPECTION" });
+
+  const picked = ({ id, assetNumber, description }: Asset): SeededAsset => ({ id, assetNumber, description });
+  return {
+    institution: created,
+    admin,
+    officer,
+    keeper,
+    manager,
+    floating,
+    clerk,
+    records: { id: records.id, name: "Records Branch" },
+    finance: { id: finance.id, name: "Finance Division" },
+    headOffice: { id: headOffice.id, name: "Head Office" },
+    branch: { id: branch.id, name: "Kandy District Office" },
+    printer: picked(printer),
+    laptop: picked(laptop),
   };
 }
 

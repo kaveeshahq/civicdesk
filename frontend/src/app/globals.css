@@ -78,6 +78,9 @@
   --chart-3: oklch(0.65 0.15 150);
   --chart-4: oklch(0.72 0.15 75);
   --chart-5: oklch(0.6 0.19 25);
+  /* The two colours of a report's bars. Checked to stay apart for colour-blind readers, on the card. */
+  --series-1: #2553c4;
+  --series-2: #e0611f;
   --radius: 0.625rem;
   --sidebar: oklch(0.975 0.005 258);
   --sidebar-foreground: oklch(0.21 0.03 262);
@@ -113,6 +116,8 @@
   --chart-3: oklch(0.75 0.14 150);
   --chart-4: oklch(0.8 0.14 80);
   --chart-5: oklch(0.72 0.16 25);
+  --series-1: #5b9cf0;
+  --series-2: #ec7a3c;
   --sidebar: oklch(0.195 0.017 262);
   --sidebar-foreground: oklch(0.96 0.005 260);
   --sidebar-primary: oklch(0.74 0.12 258);
