@@ -54,6 +54,7 @@ export function ConfirmDialog({
   title,
   children,
   confirmLabel,
+  dismissLabel,
   busyLabel,
   destructive = false,
   pending,
@@ -68,6 +69,11 @@ export function ConfirmDialog({
   /** What will happen, said plainly. */
   children: ReactNode;
   confirmLabel: string;
+  /**
+   * What the way out is called, when "Cancel" would be read as the thing being asked about:
+   * next to "Cancel the request" it is "Keep the request".
+   */
+  dismissLabel?: string;
   busyLabel: string;
   destructive?: boolean;
   pending: boolean;
@@ -91,6 +97,7 @@ export function ConfirmDialog({
           <Body
             title={title}
             confirmLabel={confirmLabel}
+            dismissLabel={dismissLabel}
             busyLabel={busyLabel}
             destructive={destructive}
             pending={pending}
@@ -111,6 +118,7 @@ function Body({
   title,
   children,
   confirmLabel,
+  dismissLabel,
   busyLabel,
   destructive,
   pending,
@@ -122,6 +130,7 @@ function Body({
   title: string;
   children: ReactNode;
   confirmLabel: string;
+  dismissLabel?: string;
   busyLabel: string;
   destructive: boolean;
   pending: boolean;
@@ -216,7 +225,7 @@ function Body({
       {error && <Notice tone="danger">{error}</Notice>}
 
       <AlertDialogFooter>
-        <AlertDialogCancel disabled={pending}>{t.common.cancel}</AlertDialogCancel>
+        <AlertDialogCancel disabled={pending}>{dismissLabel ?? t.common.cancel}</AlertDialogCancel>
         <Button type="submit" variant={destructive ? "destructive" : "default"} disabled={pending}>
           {pending && <Spinner aria-hidden="true" />}
           {pending ? busyLabel : confirmLabel}

@@ -167,6 +167,7 @@ function Loaded({ item }: { item: ProcurementRequest }) {
     body: string;
     words: ConfirmWords;
     confirmLabel: string;
+    dismissLabel?: string;
     destructive: boolean;
     status: "SUBMITTED" | "DRAFT" | "CANCELLED" | "CLOSED";
     done: string;
@@ -198,6 +199,7 @@ function Loaded({ item }: { item: ProcurementRequest }) {
           body: isApproved(item.status) ? text.cancel.bodyOrdered : text.cancel.body,
           words: { label: text.cancel.reason, hint: text.cancel.hint, max: NOTE_MAX },
           confirmLabel: text.cancel.confirm,
+          dismissLabel: text.cancel.keep,
           destructive: true,
           status: "CANCELLED",
           done: fill(text.cancel.done, { number }),
@@ -472,6 +474,7 @@ function Loaded({ item }: { item: ProcurementRequest }) {
             onClose={closeQuestion}
             title={question?.title ?? ""}
             confirmLabel={question?.confirmLabel ?? ""}
+            dismissLabel={question?.dismissLabel}
             busyLabel={text.working}
             destructive={question?.destructive ?? false}
             pending={move.isPending}

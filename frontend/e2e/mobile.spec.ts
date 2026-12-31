@@ -813,3 +813,81 @@ test.describe("reports on a phone", () => {
     await snap(page, "mobile-report-manager");
   });
 });
+
+test.describe("the audit logs on a phone", () => {
+  const tally = seed.tally;
+  const base = `/i/${tally.institution.id}`;
+  const seen = (locator: Locator) => locator.filter({ visible: true });
+  const log = (page: Page) => seen(page.getByRole("region", { name: "Audit log", exact: true }));
+  const lines = (page: Page) => seen(page.getByTestId("audit-line"));
+  const filters = (page: Page) => seen(page.getByRole("group", { name: "Narrow the log" }));
+
+  async function settled(page: Page) {
+    await expect(log(page)).toHaveAttribute("aria-busy", "false");
+  }
+
+  test("an institution's log is read top to bottom, narrowed, and nothing overflows", async ({ page }) => {
+    test.setTimeout(240_000);
+    await signInFromStart(page, tally.admin.email);
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await page.getByRole("dialog", { name: "Menu" }).getByRole("link", { name: "Audit log" }).click();
+    await expect(seen(page.getByRole("heading", { level: 1, name: "Audit log" }))).toBeVisible();
+    await settled(page);
+    expect(await lines(page).count()).toBeGreaterThan(20);
+    // The longest things in it, an email address and a long sentence, wrap instead of pushing the page wide.
+    await expect(lines(page).filter({ hasText: tally.clerk.email }).first()).toBeVisible();
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-audit-log");
+
+    await filters(page).getByRole("combobox", { name: "Area" }).selectOption({ label: "Cases" });
+    await expect(page).toHaveURL(/[?&]area=CASE\b/);
+    await settled(page);
+    const closed = lines(page).filter({ hasText: "The fuser unit was replaced on site." });
+    await expect(closed.getByTestId("audit-who")).toHaveText(tally.officer.displayName);
+    expect(await fitsTheScreen(page)).toBe(true);
+
+    await closed.getByRole("link", { name: /Everything done to this/ }).click();
+    await expect(page).toHaveURL(/[?&]subject=/);
+    await settled(page);
+    await expect(lines(page)).toHaveCount(4);
+    await expect(seen(page.getByRole("link", { name: "Show the whole log" }))).toBeVisible();
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-audit-log-one-record");
+
+    // Days the wrong way round, and what is said about them, fit as well.
+    await page.goto(`${base}/audit-log?from=${dayFromToday(-2)}`);
+    await settled(page);
+    await filters(page).getByLabel("To").fill(dayFromToday(-30));
+    await expect(filters(page).getByRole("alert")).toContainText("The last day is before the first day.");
+    await expect(seen(page.getByRole("button", { name: "Download as CSV" }))).toBeDisabled();
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-audit-log-wrong-period");
+
+    // An address that leads nowhere.
+    await page.goto(`${base}/no-such-section`);
+    await expect(seen(page.getByRole("heading", { name: "We could not find that page" }))).toBeVisible();
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-not-found");
+  });
+
+  test("the platform's log fits, with its long addresses", async ({ page }) => {
+    test.setTimeout(240_000);
+    await signInFromStart(page, seed.platformAdmin.email, seed.platformAdmin.password);
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await page.getByRole("dialog", { name: "Menu" }).getByRole("link", { name: "Audit log" }).click();
+    await expect(page).toHaveURL(/\/platform\/audit-log$/);
+    await expect(seen(page.getByRole("heading", { level: 1, name: "Audit log" }))).toBeVisible();
+    await settled(page);
+    await expect(lines(page).first()).toHaveAttribute("data-action", "SIGNED_IN");
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-platform-audit-log");
+
+    await filters(page).getByRole("searchbox", { name: "Email or institution code" }).fill(tally.institution.code);
+    await expect(page).toHaveURL(new RegExp(`[?&]ref=${tally.institution.code}\\b`));
+    await settled(page);
+    await expect(lines(page)).toHaveCount(3);
+    await expect(lines(page).filter({ hasText: "Institution created" })).toContainText(tally.institution.name);
+    expect(await fitsTheScreen(page)).toBe(true);
+    await snap(page, "mobile-platform-audit-log-institution");
+  });
+});

@@ -4,7 +4,7 @@ The web application people use: a Next.js app that talks to the CivicDesk backen
 no data and no rules of its own. Every permission is decided by the backend; the app only
 avoids showing what a person may not do.
 
-## What is here so far (Phases 9A to 9G-1)
+## What is here (Phases 9A to 9G-2)
 
 - Signing in and out
 - Accepting an invitation (choosing a password, or joining with an account you already have)
@@ -108,6 +108,19 @@ avoids showing what a person may not do.
   report with nothing in it says so instead of drawing empty charts, and a time that does
   not exist is a dash, not a zero. "Most repaired equipment" links to the asset. "Download
   as CSV" gives the report on screen as a file, with the same period and narrowing
+- **Audit log (Institution Administrator):** who did what in the institution and when, the
+  newest line first, 50 to a page. A line says when, who, in which area, and what happened
+  as a sentence, and it links to the record it is about (a department or location leads to
+  its list, searched for its code). The log is narrowed by period, person and area, all
+  kept in the address. "Everything done to this" on any line shows every line about that
+  one record. "Download as CSV" gives the same search as a file; taking it is itself
+  written down, and a search with more than 10,000 lines asks to be narrowed first. The
+  page says that nothing in it can be changed, and offers nothing that would
+- **Platform audit log (Platform Administrator):** sign-ins, failed and blocked sign-ins,
+  and what was done to institutions. Trouble at the door stands out by colour and word.
+  It is narrowed by period, kind of action, and a whole email or institution code;
+  "Everything about this" on a line does the last one for you. An institution's code
+  links to the institution. There is no file to download: the backend has none
 
 People who may only look (an IT Officer at the people, everyone at the departments and
 locations) get the same screens without the buttons. A member of staff sees a simpler case
@@ -115,7 +128,11 @@ page: they can comment, and correct or withdraw their own case until IT staff st
 They see the basic facts of the letters and transfers of their case, but cannot open them or
 their files.
 
-Sections that are not built yet say "is on its way" instead of leading nowhere.
+Every entry of the menu leads to a screen. An address that leads nowhere says "We could not
+find that page" and offers the way home, and so does a section a person's role does not open.
+
+A question that asks whether to cancel something never has a button that just says
+"Cancel": next to "Cancel the request" stands "Keep the request".
 
 ## Running it
 
@@ -165,7 +182,8 @@ twice and every test fails with "failed to find the current suite". `npm test` g
 ## Browser tests
 
 The browser tests drive a real browser against the real backend and database. Nothing is
-mocked. Before running them, start the database, the backend and this app.
+mocked, with one exception: the answer "more than 10,000 lines" to a download of the audit
+log, which would take ten thousand lines to get for real. Before running them, start the database, the backend and this app.
 
 ```
 E2E_BASE_URL=http://localhost:3000 \
@@ -214,6 +232,12 @@ npm run e2e
   department; a period chosen by hand, one that cannot be and one that is too long; an
   empty period; narrowing that survives a reload; the CSV file with the numbers of the
   screen; and staff and another institution kept out.
+  For the audit logs they read the same institution's log as its administrator: newest
+  first, a line followed to its record, narrowed by area, person and period, everything
+  done to one case, more lines than a page holds, the CSV file and the line that taking it
+  leaves; an IT Officer, staff and another institution kept out. Then the platform's log:
+  a sign-in, a wrong password, an address nobody has, what was done to an institution,
+  and everybody but a Platform Administrator kept out.
 - They wait patiently (up to 25 seconds for one thing to appear). Everything runs on one
   computer next to the browser, and when memory is short any part can freeze for a few seconds.
 
@@ -237,6 +261,7 @@ src/components/procurement/ the request form with its rows, quotations and their
                           the requests of a case
 src/components/reports/   the bar chart, headline numbers, the table under a chart, and one
                           file per report
+src/components/audit/     the two days a log is narrowed to
 src/components/timeline.tsx  what happened so far, for incidents, problems and procurement
 src/components/detail.tsx the pieces every record's page is made of
 src/components/forms/     the side panel for forms, labelled fields, "someone else changed this"
@@ -256,6 +281,8 @@ src/lib/procurement/      procurement: requests, form checks, who may do what wh
                           stands, what blocks a step, adding up, the "how things stand" sentence
 src/lib/reports/          reports: requests, which reports a role gets, what a period is,
                           how a report's lines become the rows of a chart
+src/lib/audit/            the two audit logs: requests, what a search sends, where a line's
+                          record is found, how an action is coloured
 src/lib/timeline.ts       how a timeline entry is said in a sentence
 src/lib/messages/en.ts    every text a person can read
 src/lib/navigation.ts     which menu entries a set of permissions gives

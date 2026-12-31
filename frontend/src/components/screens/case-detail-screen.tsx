@@ -257,6 +257,7 @@ function Loaded({ item }: { item: Case }) {
     body: string;
     words?: ConfirmWords;
     confirmLabel: string;
+    dismissLabel?: string;
     destructive: boolean;
     pending: boolean;
     error: unknown;
@@ -289,6 +290,7 @@ function Loaded({ item }: { item: Case }) {
         body: candidate.withdraw ? m.withdrawBody : (moveText(m.body, item.status, candidate.status) ?? ""),
         words,
         confirmLabel: candidate.withdraw ? m.withdrawConfirm : (m.confirm[candidate.status] ?? label),
+        dismissLabel: candidate.withdraw ? undefined : m.keep[candidate.status],
         destructive: candidate.destructive,
         pending: move.isPending,
         error: move.error,
@@ -553,6 +555,7 @@ function Loaded({ item }: { item: Case }) {
         onClose={() => setAsking(null)}
         title={dialog?.title ?? ""}
         confirmLabel={dialog?.confirmLabel ?? ""}
+        dismissLabel={dialog?.dismissLabel}
         busyLabel={t.cases.move.working}
         destructive={dialog?.destructive ?? false}
         pending={dialog?.pending ?? false}

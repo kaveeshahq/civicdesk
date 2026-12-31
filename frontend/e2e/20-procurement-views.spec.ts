@@ -119,7 +119,9 @@ test.describe("the screens for procurement are usable by everyone", () => {
       const cancelling = question(page, `Cancel ${gathering.number}?`);
       await expect(cancelling.getByLabel("Why is it cancelled?")).toBeVisible();
       expect(await seriousProblems(page), "cancelling a request").toEqual([]);
-      await cancelling.getByRole("button", { name: "Cancel", exact: true }).click();
+      // Two buttons that both say "cancel" would leave a person guessing: the way out says what it keeps.
+      await expect(cancelling.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0);
+      await cancelling.getByRole("button", { name: "Keep the request", exact: true }).click();
       await expect(cancelling).toBeHidden();
 
       await button(page, "Hand in").click();

@@ -1,6 +1,7 @@
-import { PlatformComingSoon } from "@/components/screens/platform-coming-soon";
+import { SectionNotFound } from "@/components/states/section-not-found";
+import { routes } from "@/lib/routes";
 
-/** Catches every address in the console that has no screen of its own yet. */
+/** Catches every address in the console that no screen answers to. */
 export default function PlatformSectionPage() {
-  return <PlatformComingSoon />;
+  return <SectionNotFound home={routes.platform} />;
 }

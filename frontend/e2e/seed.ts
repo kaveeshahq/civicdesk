@@ -67,6 +67,8 @@ export interface Tally {
   floating: Person;
   /** Staff in Records at the head office, with the printer in their care. */
   clerk: Person;
+  /** Staff in Finance at the district office. No test signs in as them: their door may be locked. */
+  teller: Person;
   records: { id: string; name: string };
   finance: { id: string; name: string };
   headOffice: { id: string; name: string };
@@ -1049,6 +1051,7 @@ async function seedTally(
     manager,
     floating,
     clerk,
+    teller,
     records: { id: records.id, name: "Records Branch" },
     finance: { id: finance.id, name: "Finance Division" },
     headOffice: { id: headOffice.id, name: "Head Office" },

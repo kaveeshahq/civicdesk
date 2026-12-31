@@ -298,6 +298,7 @@ function People() {
         onClose={() => setConfirming(null)}
         title={confirmKind ? fill(text.confirm[`${confirmKind}Title`], confirmNames) : ""}
         confirmLabel={confirmKind ? text.confirm[`${confirmKind}Confirm`] : ""}
+        dismissLabel={confirmKind === "cancel" ? text.confirm.cancelKeep : undefined}
         busyLabel={text.confirm.working}
         destructive={confirmKind !== "reinstate"}
         pending={changeStatus.isPending}

@@ -492,6 +492,7 @@ function Loaded({ item }: { item: Transfer }) {
         onClose={() => setClosing(null)}
         title={fill(closingWords.title, { number })}
         confirmLabel={closingWords.confirm}
+        dismissLabel={closing === "cancel" ? t.transfers.cancel.keep : undefined}
         busyLabel={closingWords.working}
         destructive
         pending={closer.isPending}

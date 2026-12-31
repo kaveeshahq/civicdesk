@@ -45,6 +45,19 @@ describe("asking before something that matters", () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
+  it("names the way out differently when \u201cCancel\u201d is what is being asked about", async () => {
+    const { onConfirm, onClose } = show({
+      title: "Cancel PR-2026-0003?",
+      confirmLabel: "Cancel the request",
+      dismissLabel: "Keep the request",
+    });
+    // Two buttons that both say "cancel" would leave a person guessing which one backs out.
+    expect(screen.queryByRole("button", { name: en.common.cancel })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Keep the request" }));
+    expect(onClose).toHaveBeenCalled();
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
   it("does not go ahead without the reason it asked for", async () => {
     const { onConfirm } = show({ reason: { label: "Reason" } });
     await userEvent.click(screen.getByRole("button", { name: "Close permanently" }));

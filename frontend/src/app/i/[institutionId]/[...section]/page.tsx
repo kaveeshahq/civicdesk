@@ -1,6 +1,6 @@
-import { WorkspaceComingSoon } from "@/components/screens/workspace-coming-soon";
+import { WorkspaceNotFound } from "@/components/screens/workspace-not-found";
 
-/** Catches every address inside an institution that has no screen of its own yet. */
+/** Catches every address inside an institution that no screen answers to. */
 export default function WorkspaceSectionPage() {
-  return <WorkspaceComingSoon />;
+  return <WorkspaceNotFound />;
 }

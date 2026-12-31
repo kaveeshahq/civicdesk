@@ -35,15 +35,30 @@ test.describe("the menu shows only what a person may do", () => {
     expect(await menuLabels(page)).toEqual(OFFICER_MENU);
   });
 
-  test("a section that is not built yet says so, instead of leading nowhere", async ({ page }) => {
+  test("every entry of the menu leads to a screen, and an address that leads nowhere says so", async ({ page }) => {
+    test.setTimeout(240_000);
     await signInFromStart(page, seed.admin.email);
-    await page.getByRole("navigation", { name: "Main menu" }).getByRole("link", { name: "Audit log" }).click();
+    const menu = page.getByRole("navigation", { name: "Main menu" }).first();
+    // The menu is drawn once the app knows who is signed in: its last entry says it is all there.
+    await expect(menu.getByRole("link", { name: "Audit log", exact: true })).toBeVisible();
 
-    await expect(page).toHaveURL(new RegExp(`/i/${seed.institution.id}/audit-log$`));
-    await expect(page.getByRole("heading", { name: "Audit log is on its way" })).toBeVisible();
-    await expect(
-      page.getByRole("navigation", { name: "Main menu" }).getByRole("link", { name: "Audit log" }),
-    ).toHaveAttribute("aria-current", "page");
+    // Nothing is "on its way" any more: each entry opens a page with its own heading.
+    const entries = await menu.getByRole("link").evaluateAll((links) =>
+      links.map((link) => ({ label: (link.textContent ?? "").trim(), href: link.getAttribute("href") ?? "" })),
+    );
+    expect(entries.length).toBeGreaterThan(8);
+    for (const entry of entries.filter((item) => item.label !== "Home")) {
+      await page.goto(entry.href);
+      await expect(menu.getByRole("link", { name: entry.label, exact: true }), entry.label).toHaveAttribute("aria-current", "page");
+      await expect(page.getByRole("heading", { level: 1 }).filter({ visible: true }), entry.label).toBeVisible();
+      await expect(page.getByRole("heading", { name: "We could not find that page" }), entry.label).toHaveCount(0);
+      await expect(page.getByText(/is on its way/), entry.label).toHaveCount(0);
+    }
+
+    await page.goto(`/i/${seed.institution.id}/no-such-section`);
+    await expect(page.getByRole("heading", { name: "We could not find that page" }).filter({ visible: true })).toBeVisible();
+    await page.getByRole("link", { name: "Back to home" }).filter({ visible: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/i/${seed.institution.id}$`));
   });
 
   test("an address outside a person's role is simply not there", async ({ page }) => {

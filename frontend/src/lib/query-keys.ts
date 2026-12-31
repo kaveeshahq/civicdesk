@@ -38,6 +38,12 @@ export const queryKeys = {
   myEquipment: (institutionId: string) => ["institution", institutionId, "assets", "mine"] as const,
   assetSearch: (institutionId: string, text: string) => ["institution", institutionId, "assets", "search", text] as const,
   overview: (institutionId: string) => ["institution", institutionId, "overview"] as const,
+  auditLog: (institutionId: string, filters?: object) =>
+    filters
+      ? (["institution", institutionId, "audit-log", filters] as const)
+      : (["institution", institutionId, "audit-log"] as const),
+  /** Under "members", so a new person shows up among those whose doings can be asked for. */
+  auditActors: (institutionId: string) => ["institution", institutionId, "members", "audit-actors"] as const,
   report: (institutionId: string, report: string, query: object) =>
     ["institution", institutionId, "report", report, query] as const,
 
@@ -126,6 +132,7 @@ export const queryKeys = {
   caseProcurement: (institutionId: string, caseId: string) =>
     ["institution", institutionId, "procurement", "for-case", caseId] as const,
 
+  platformAuditLog: (filters: object) => ["platform", "audit-log", filters] as const,
   platformInstitutions: ["platform", "institutions"] as const,
   platformInstitutionList: (filters: object) => ["platform", "institutions", "list", filters] as const,
   platformInstitution: (institutionId: string) => ["platform", "institutions", "one", institutionId] as const,

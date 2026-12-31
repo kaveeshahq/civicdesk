@@ -14,8 +14,8 @@ The full background and roadmap are in the
 
 ## Status
 
-The project is built backend-first, one phase at a time. The backend is complete; the
-frontend is being built on top of it, part by part.
+The project is built backend-first, one phase at a time. The backend and the frontend are
+complete. What is left is putting it on a server for others to use (deployment).
 
 | Phase | Scope | State |
 |---|---|---|
@@ -52,7 +52,7 @@ frontend is being built on top of it, part by part.
 | 9F-1 | Incidents, service status and problems: a "Service status" page for everyone, with a notice at home and in the report form while something is disrupted; incidents for IT staff, from a short form through "one button for the next step" to closed, with updates, cases and a timeline in sentences; problems with their progress, corrective actions, "Where trouble repeats" and "Actions still to do" | Done |
 | 9F-2 | Procurement: a list that opens on what is still open, with views for what waits for a decision, is to be ordered and is on order; a request written as a draft with rows that add themselves up; quotations with their scanned copies, the cheapest marked and a reason asked for going with another; a clear box for whoever's turn it is to approve, send back or reject; recording the order and the delivery; entering what arrived in the asset register piece by piece; starting a request from a case or an asset. The backend gained two list filters (`open`, `awaitingDecision`) | Done |
 | 9G-1 | Reports: one page with a tab per report (cases, repair times, breakdowns, workload, assets, maintenance), only the tabs a role opens; a period chosen in one click or by hand, and a department and location to narrow to, all kept in the address; headline numbers, simple bar charts with the numbers written on them, and the same numbers as a table; every report as a CSV file. The backend is unchanged | Done |
-| 9G-2 | The screens for the audit log of an institution and of the platform, and a last round of polish | Next |
+| 9G-2 | Audit logs and polish: the institution's log for its administrator (who did what and when, newest first, each line a sentence with a link to its record; narrowed by period, person and area; "everything done to this record" one click away; the same search as a CSV file) and the platform's log for the Platform Administrator (sign-ins, failed and blocked sign-ins, what was done to institutions); cancel questions whose way out says what is kept ("Keep the request"); an address that leads nowhere says "We could not find that page". The backend is unchanged | Done |
 
 ## Technology
 

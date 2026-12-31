@@ -1041,3 +1041,62 @@ export interface MaintenanceReport {
   byDepartment: MaintenanceLine[];
   byLocation: MaintenanceLine[];
 }
+
+// --- audit log -----------------------------------------------------------------------------
+
+/** What an institution's audit log keeps apart: one kind of thing each. */
+export type AuditArea =
+  | "MEMBER"
+  | "STRUCTURE"
+  | "CASE"
+  | "LETTER"
+  | "TRANSFER"
+  | "ASSET"
+  | "INCIDENT"
+  | "PROBLEM"
+  | "PROCUREMENT"
+  | "REPORT"
+  | "AUDIT";
+
+/** One line of an institution's audit log: who did what, and when. Never changed, never removed. */
+export interface AuditEntry {
+  id: string;
+  occurredAt: string;
+  /** Null for what the platform's administration did. */
+  actor: { membershipId: string; displayName: string } | null;
+  area: AuditArea;
+  areaLabel: string;
+  /** As it stands in the log: `STATUS_CHANGED`. */
+  action: string;
+  /** The record it was done to. Its id is null for a downloaded report; all of it for a download of the log. */
+  subject: { id: string | null; reference: string | null } | null;
+  /** A sentence: the action in words, then what there is to add. */
+  summary: string;
+}
+
+export type PlatformAuditAction =
+  | "SIGNED_IN"
+  | "SIGNED_OUT"
+  | "SIGN_IN_FAILED"
+  | "SIGN_IN_BLOCKED"
+  | "INSTITUTION_CREATED"
+  | "INSTITUTION_CHANGED"
+  | "INSTITUTION_ACTIVATED"
+  | "INSTITUTION_SUSPENDED"
+  | "INSTITUTION_REINSTATED"
+  | "INSTITUTION_DEACTIVATED"
+  | "ADMINISTRATOR_INVITED";
+
+/** One line of the platform's audit log: what belongs to no institution. */
+export interface PlatformAuditEntry {
+  id: string;
+  occurredAt: string;
+  /** Null when nobody was signed in: a sign-in that failed. */
+  actor: { id: string; email: string; displayName: string } | null;
+  action: PlatformAuditAction;
+  /** An account or an institution. Null for a sign-in with an address no account has. */
+  subject: { type: string; id: string; reference: string } | null;
+  summary: string;
+  /** Given for signing in and out only. */
+  ipAddress: string | null;
+}

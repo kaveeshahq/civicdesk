@@ -1647,3 +1647,61 @@ Worked out while building 9G-1 (reports):
   week); the split cannot be combined with a second one; the day is the reader's
   computer's day, so around midnight far from Sri Lanka a quick period can be a day off
   from the backend's.
+
+Worked out while building 9G-2 (audit logs and polish):
+
+- **A line of the log is the backend's sentence, as it is.** The app adds who, when and the
+  area in its own words, and writes days and amounts inside the sentence the way the rest
+  of the app does. It does not rebuild the sentence from the action code: the backend
+  already says it in plain words, and two wordings of the same event would drift apart.
+- **The record a line is about is a link where the app has a page for it:** a case, letter,
+  transfer, asset, incident, problem or procurement request. A department or location has
+  no page of its own, so its code leads to the list, searched for that code. A person is
+  written as their email without a link (the people list cannot be searched by name), and
+  a downloaded report or the downloaded log has nothing to lead to.
+- **"Everything done to this" is the backend's `subjectId`,** put in the address together
+  with how the record is quoted, so that the page can say whose lines these are. It drops
+  the other filters: the point is the whole story of one record.
+- **The person filter lists the first 100 members by name.** The backend has no search by
+  name and the log is narrowed by membership id. An institution with more people still
+  reads everything; a person who is not in the list, or who has left, can be reached from
+  one of their lines only by the address. This is a known limit.
+- **Filtering by one action code is left out,** as approved. The area and the record cover
+  what an administrator asks ("what happened to this case", "what did this person do").
+- **The file is the backend's.** "Download as CSV" sends the same narrowing as the screen
+  and saves what comes back. A search with more than 10,000 lines is refused by the
+  backend, and the message says how to narrow it. After a download the list is read again,
+  because taking the log is itself a line in it.
+- **Two days the wrong way round are never sent.** The message stands next to the fields,
+  the list is not shown and the download is switched off until the days are put right.
+- **The platform's log shows the kind of action as a coloured word,** because here the
+  action is the news: a blocked sign-in is red, a failed one and a suspended or closed
+  institution amber, a new or reinstated institution blue, an ordinary sign-in grey. The
+  word always stands with the colour.
+- **A sentence that only repeats its line is left out there.** "Signed in" under a badge
+  that says "Signed in", or "Sign-in failed for" an address written right below it, says
+  the same thing twice. A sentence with a reason, a name or a length of time ("blocked for
+  15 minutes") stays. The institution's log always shows the sentence: there it is the news.
+- **Every "Everything done to this" link names its record for a screen reader,** so that
+  fifty links on a page do not all sound the same.
+- **"Email or institution code" must be written in full.** The backend looks for exactly
+  that address or code; the field says so, and so does the empty result. "Everything about
+  this" on a line fills it in.
+- **A failed sign-in for an address nobody has shows no address,** because the backend does
+  not keep one (people type passwords into the wrong box). The line says "An address that
+  no account has".
+- **The platform's log has no download.** The backend has none.
+- **Nobody but the reader the backend allows gets a screen.** An IT Officer or member of
+  staff who types the address of the institution's log gets "We could not find that
+  page", the same as for an address that does not exist, and the menu never shows it.
+- **Cancel questions (left over from 9F-2).** Where the thing being asked about is itself a
+  cancellation, the way out no longer says "Cancel": it says what is kept ("Keep the
+  request", "Keep the transfer", "Keep the case", "Keep the invitation"). Every other
+  question keeps "Cancel".
+- **Nothing is "on its way" any more.** The three placeholder screens are gone. An address
+  under an institution or under the platform console that leads nowhere says "We could not
+  find that page" and offers the way home. A browser test walks every entry of the menu
+  and expects a real screen.
+- **Phase 9 leaves out,** as planned: Sinhala and Tamil, a mobile app, working offline,
+  live push, resetting a forgotten password, reports about procurement, incidents and
+  letters, and reports as PDF, Excel or by email.
